@@ -1,0 +1,16 @@
+{
+  "name": "second-brain",
+  "owner": {
+    "name": "CedarLoom",
+    "url": "https://github.com/CedarLoom"
+  },
+  "description": "second-brain: a local Markdown vault for work that your agent keeps.",
+  "plugins": [
+    {
+      "name": "second-brain",
+      "source": "./",
+      "description": "A local Markdown vault for work that your agent keeps: notes, tasks, people and follow-ups, so nothing gets lost and the right people see your work.",
+      "category": "productivity"
+    }
+  ]
+}

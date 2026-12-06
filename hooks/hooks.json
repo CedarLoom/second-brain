@@ -1,0 +1,9 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [{ "type": "command", "command": "node \"${extensionPath}/hooks/session-start.mjs\"" }]
+      }
+    ]
+  }
+}
