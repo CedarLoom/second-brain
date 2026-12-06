@@ -2,7 +2,7 @@
   "hooks": {
     "SessionStart": [
       {
-        "hooks": [{ "type": "command", "command": "node \"${extensionPath}/hooks/session-start.mjs\"" }]
+        "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT:-${extensionPath}}/hooks/session-start.mjs\"" }]
       }
     ]
   }

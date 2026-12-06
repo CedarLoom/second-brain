@@ -55,7 +55,7 @@ The vault is a plain folder of Markdown files:
 | `goals.md` | Your goals, and who should see your work |
 | `rules.md` | Your rules for what may go into the vault |
 
-At each session start the plugin creates the folders and files that are missing. It never overwrites or deletes a file in the vault.
+At each session start the plugin creates the folders and files that are missing in the vault. It never overwrites or deletes a file there. When the vault folder itself is missing, for example moved or on a drive that is not mounted, it creates nothing and tells the agent instead.
 
 [Obsidian](https://obsidian.md/) is optional: open the vault folder as an Obsidian vault to browse it.
 

@@ -1,11 +1,13 @@
-// SessionStart hook (Claude Code, Codex, Gemini CLI): creates what is missing of the configured vault and tells the session where it is.
+// SessionStart hook (Claude Code, Codex, Gemini CLI): creates what is missing in the configured vault and tells the session where it is.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { configPath, ensureVault, loadConfig } from '../scripts/vault.mjs';
 
 const script = fileURLToPath(new URL('../scripts/vault.mjs', import.meta.url));
+let event = 'SessionStart';
 let line;
 try {
+  event = JSON.parse(readFileSync(0, 'utf8') || '{}').hook_event_name ?? event;
   const config = loadConfig();
   line = config
     ? `second-brain vault: ${ensureVault(config.vault)} (config ${configPath()}).`
@@ -14,6 +16,4 @@ try {
   // Surfaced to the session, so the agent can tell the user what to fix.
   line = `second-brain: ${e.message}`;
 }
-
-const { hook_event_name: event = 'SessionStart' } = JSON.parse(readFileSync(0, 'utf8') || '{}');
 process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: event, additionalContext: line } }));

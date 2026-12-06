@@ -2,7 +2,7 @@
 // The brain's config and vault. One config folder ($SECOND_BRAIN_HOME) names exactly one vault.
 //   node scripts/vault.mjs init --vault <path>   write the config once, then create the vault
 //   node scripts/vault.mjs ensure                create what is missing of the configured vault, print its path
-import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readlinkSync, realpathSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,12 +26,24 @@ const expand = (p) => (p === '~' || p.startsWith('~/') ? join(homedir(), p.slice
 // The path with symlinks resolved as far as it exists, so a link into ~/Documents counts as ~/Documents.
 function realPath(p) {
   const rest = [];
-  for (let dir = p; ; dir = dirname(dir)) {
+  for (let dir = p; ; ) {
     try {
       return join(realpathSync(dir), ...rest.reverse());
     } catch (e) {
       if (e.code !== 'ENOENT' || dir === dirname(dir)) throw e;
+      // A dangling symlink: follow it to where its target would be.
+      let target = null;
+      try {
+        target = readlinkSync(dir);
+      } catch (err) {
+        if (err.code !== 'ENOENT' && err.code !== 'EINVAL') throw err;
+      }
+      if (target !== null) {
+        dir = resolve(dirname(dir), target);
+        continue;
+      }
       rest.push(relative(dirname(dir), dir));
+      dir = dirname(dir);
     }
   }
 }
@@ -42,8 +54,10 @@ export function checkVaultPath(raw) {
   const p = expand(raw.trim());
   if (!isAbsolute(p)) throw new Error(`the vault path must be absolute or start with ~/: ${raw}`);
   const vault = resolve(p);
+  const up = relative(vault, homedir());
+  if (!up.startsWith('..') && !isAbsolute(up)) throw new Error(`the vault must be a folder of its own, not your home folder or one above it: ${raw}`);
   if (process.platform === 'darwin') {
-    // APFS is case-insensitive by default: ~/documents is ~/Documents.
+    // shortcut: compares case-insensitively as APFS does by default (~/documents is ~/Documents); a case-sensitive volume gets a needless refusal.
     const real = realPath(vault).toLowerCase();
     for (const name of ['Desktop', 'Documents']) {
       const blocked = realPath(join(homedir(), name)).toLowerCase();
@@ -74,7 +88,11 @@ export function loadConfig() {
 }
 
 // Creates the missing folders and files; never overwrites one that exists.
-export function ensureVault(vault) {
+// Only init creates the vault folder itself: a missing one may be moved or unmounted, and an empty copy would split the notes.
+export function ensureVault(vault, createRoot = false) {
+  if (!createRoot && !existsSync(vault)) {
+    throw new Error(`the vault folder ${vault} is missing: it may be moved or on a drive that is not mounted. Fix the path in ${configPath()}, or run init with it to create an empty vault there`);
+  }
   for (const dir of DIRS) mkdirSync(join(vault, dir), { recursive: true });
   for (const [name, text] of Object.entries(FILES)) {
     try {
@@ -92,11 +110,13 @@ export function init(rawVault) {
   if (config && config.vault !== vault) {
     throw new Error(`${configPath()} already names the vault ${config.vault}; set SECOND_BRAIN_HOME to another folder for a second brain`);
   }
+  // The vault first: a vault that cannot be created leaves no config behind that names it.
+  ensureVault(vault, true);
   if (!config) {
     mkdirSync(homeDir(), { recursive: true });
     writeFileSync(configPath(), JSON.stringify({ vault, thresholds: {} }, null, 2) + '\n', { flag: 'wx' });
   }
-  return ensureVault(vault);
+  return vault;
 }
 
 function main([command, flag, value]) {

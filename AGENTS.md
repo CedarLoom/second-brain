@@ -1,6 +1,6 @@
 # AGENTS.md
 
-second-brain is one plugin for Claude Code, Codex and Gemini CLI, at the repository root. `.claude-plugin/` holds the Claude Code manifest and the marketplace, `.codex-plugin/` the Codex manifest, `gemini-extension.json` the Gemini CLI manifest. `skills/` holds the skills, `hooks/` the hooks (`claude-code.json`, `codex.json`, `hooks.json` for Gemini CLI) and their scripts, `scripts/` the scripts. `scripts/vault.mjs` reads the config and creates the vault.
+second-brain is one plugin for Claude Code, Codex and Gemini CLI, at the repository root. `.claude-plugin/` holds the Claude Code manifest and the marketplace, `.codex-plugin/` the Codex manifest, `gemini-extension.json` the Gemini CLI manifest. `skills/` holds the skills, `hooks/` the hooks and their scripts (`hooks.json` loads in Claude Code and Gemini CLI, `codex.json` in Codex), `scripts/` the scripts. `scripts/vault.mjs` reads the config and creates the vault.
 
 ## Commands
 

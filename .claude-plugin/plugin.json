@@ -8,6 +8,5 @@
   },
   "homepage": "https://github.com/CedarLoom/second-brain#readme",
   "repository": "https://github.com/CedarLoom/second-brain",
-  "license": "MIT",
-  "hooks": "./hooks/claude-code.json"
+  "license": "MIT"
 }
