@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -48,8 +48,6 @@ test('two mails and a session pointer give notes, tasks, archive moves and the r
     writeFileSync(at('inbox/scan.pdf'), 'not in the plan');
     writeFileSync(at('projects/billing.md'), '# billing\n\nThe new billing page.\n');
     writeFileSync(at('projects/old-site.md'), '# old-site\n\n## Tasks\n\n- [ ] Renew the domain [due:: 2999-01-01]\n');
-    const old = new Date(2020, 0, 1, 12);
-    utimesSync(at('projects/old-site.md'), old, old);
     const planFile = join(home, 'plan.json');
     writeFileSync(planFile, JSON.stringify(plan));
 
@@ -100,10 +98,6 @@ test('two mails and a session pointer give notes, tasks, archive moves and the r
       '### Due or overdue',
       '',
       '- Overdue 2020-01-02: Send the billing draft to Riya ([billing](<../projects/billing.md>))',
-      '',
-      '### Stale projects',
-      '',
-      '- [old-site](<../projects/old-site.md>): no change since 2020-01-01',
       '',
       '### Mentioned, not yet a task',
       '',

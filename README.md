@@ -108,7 +108,6 @@ The daily command reads the `.eml`, `.msg`, `.txt`, `.md` and `.json` files and 
 A due date is written in the Dataview format of Obsidian Tasks; the review also reads the Tasks emoji format. Then it moves each file it read to `archive/<date>/` and appends a review to `daily/<date>.md`, one per run:
 
 - Due or overdue: open tasks due today or earlier.
-- Stale projects: project notes with no change for `thresholds.staleDays` days.
 - Mentioned, not yet a task: the items under `## Mentioned`. To make one a task, turn its `- ` into `- [ ] `.
 
 The plugin fetches nothing: the inbox holds what you and your tools drop there. Files of other types stay in the inbox.
@@ -194,7 +193,7 @@ The config is `config.json` in the folder `$SECOND_BRAIN_HOME`, by default `~/.c
 ```
 
 - `vault`: the vault folder, an absolute path or one that starts with `~/`.
-- `thresholds`: numbers of 0 or more that the plugin's features read. `staleDays` is the number of days without a change after which the daily review lists a project as stale; it defaults to 14.
+- `thresholds`: numbers of 0 or more that the plugin's features read.
 
 ## Two brains
 

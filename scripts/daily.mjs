@@ -8,7 +8,7 @@
 import { appendFileSync, existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { configuredVault, loadConfig, localDate, moveInto } from './vault.mjs';
+import { configuredVault, localDate, moveInto } from './vault.mjs';
 
 // A real calendar date YYYY-MM-DD: 2026-02-30 is refused.
 const isDate = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().startsWith(v);
@@ -110,18 +110,14 @@ function apply(vault, plan, date) {
   }
 }
 
-// The review lines from the project notes: open tasks due by the date, notes unchanged for staleDays, and mentions not made a task.
-function review(vault, staleDays, date) {
+// The review lines from the project notes: open tasks due by the date, and mentions not made a task.
+function review(vault, date) {
   const due = [];
-  const stale = [];
   const mentioned = [];
-  const cutoff = Date.now() - staleDays * 86400000;
   for (const name of readdirSync(join(vault, 'projects')).filter((n) => n.endsWith('.md')).sort()) {
     const path = join(vault, 'projects', name);
-    const stat = statSync(path);
-    if (!stat.isFile()) continue;
+    if (!statSync(path).isFile()) continue;
     const link = `[${name.slice(0, -3)}](<../projects/${name}>)`;
-    if (stat.mtimeMs < cutoff) stale.push(`- ${link}: no change since ${localDate(stat.mtimeMs)}`);
     let section = null;
     const rows = readFileSync(path, 'utf8').split(/\r?\n/);
     const level = levels(rows);
@@ -139,14 +135,14 @@ function review(vault, staleDays, date) {
   }
   due.sort(([a], [b]) => a.localeCompare(b));
   const part = (title, lines) => `### ${title}\n\n${(lines.length ? lines : ['- None']).join('\n')}\n`;
-  return ['## Review\n', part('Due or overdue', due.map(([, line]) => line)), part('Stale projects', stale), part('Mentioned, not yet a task', mentioned)].join('\n');
+  return ['## Review\n', part('Due or overdue', due.map(([, line]) => line)), part('Mentioned, not yet a task', mentioned)].join('\n');
 }
 
 // Appends to the day's note, so a note the user started that day keeps its text.
-function writeReview(vault, staleDays, date) {
+function writeReview(vault, date) {
   const file = join(vault, 'daily', `${date}.md`);
   if (!existsSync(file)) writeFileSync(file, `# ${date}\n`, { flag: 'wx' });
-  appendFileSync(file, `\n${review(vault, staleDays, date)}`);
+  appendFileSync(file, `\n${review(vault, date)}`);
   return `review in ${relative(vault, file)}`;
 }
 
@@ -161,7 +157,7 @@ function main([command, planFile]) {
   const vault = configuredVault();
   const date = localDate();
   apply(vault, plan, date);
-  return [writeReview(vault, loadConfig().thresholds.staleDays ?? 14, date)];
+  return [writeReview(vault, date)];
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
