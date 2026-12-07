@@ -5,7 +5,8 @@
 // The plan is a JSON array with one entry per inbox file:
 //   { "file": "<name in inbox/>", "source": "<sender, date, subject or session>", "project": "<note name in projects/>",
 //     "tasks": [{ "text": "...", "due": "YYYY-MM-DD" }], "mentions": ["..."], "notes": ["..."] }
-import { appendFileSync, closeSync, constants, existsSync, fstatSync, ftruncateSync, lstatSync, openSync, readdirSync, readFileSync, realpathSync, writeFileSync, writeSync } from 'node:fs';
+import { closeSync, constants, existsSync, fstatSync, ftruncateSync, lstatSync, openSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync, writeSync } from 'node:fs';
+import { constants as osConstants } from 'node:os';
 import { basename, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { configuredVault, localDate, moveInto } from './vault.mjs';
@@ -111,6 +112,11 @@ function addToNote(vault, entry) {
     const buf = Buffer.from(text, 'utf8');
     for (let pos = 0; pos < buf.length; ) pos += writeSync(fd, buf, pos, buf.length - pos, pos);
     ftruncateSync(fd, buf.length);
+    const written = fstatSync(fd, { bigint: true });
+    const atPath = statSync(note, { bigint: true, throwIfNoEntry: false });
+    if (!written.nlink || !atPath || atPath.dev !== written.dev || atPath.ino !== written.ino) {
+      throw new Error(`projects/${entry.project}.md was replaced during write; ${entry.file} stayed in inbox/`);
+    }
   } finally {
     closeSync(fd);
   }
@@ -128,6 +134,8 @@ function apply(vault, plan, date) {
   }
 }
 
+const SKIP_OPEN = new Set(['ENOENT', 'EACCES', 'EPERM', 'EISDIR', 'ELOOP', 'ENXIO', 'EOPNOTSUPP', 'ENOTSUP', 'ENODEV', 'ENOTDIR']);
+
 // The review lines from the project notes: open tasks due by the date, and mentions not made a task.
 function review(vault, date) {
   const due = [];
@@ -138,7 +146,11 @@ function review(vault, date) {
     try {
       fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
     } catch (e) {
-      if (e.code === 'ENOENT' || e.code === 'EISDIR') continue;
+      // On macOS, libuv leaves Darwin EOPNOTSUPP (102, e.g. a socket) unmapped as "Unknown system error -102".
+      if (SKIP_OPEN.has(e.code) || (osConstants.errno.EOPNOTSUPP && e.errno === -osConstants.errno.EOPNOTSUPP)) {
+        console.error(`second-brain: skipped projects/${name}: ${e.code ?? e.message}`);
+        continue;
+      }
       throw e;
     }
     let rows;
@@ -177,7 +189,18 @@ function writeReview(vault, date) {
     writeFileSync(file, `# ${date}\n\n${body}`, { flag: 'wx' });
   } catch (e) {
     if (e.code !== 'EEXIST') throw e;
-    appendFileSync(file, `\n${body}`);
+    let fd;
+    try {
+      fd = openSync(file, constants.O_WRONLY | constants.O_APPEND | constants.O_NOFOLLOW);
+    } catch (err) {
+      if (err.code === 'ELOOP') throw new Error(`daily/${date}.md is a symlink; refusing to write through it`);
+      throw err;
+    }
+    try {
+      writeFileSync(fd, `\n${body}`);
+    } finally {
+      closeSync(fd);
+    }
   }
   return `review in ${relative(vault, file)}`;
 }

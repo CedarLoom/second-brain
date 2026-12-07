@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -133,6 +133,67 @@ test('a note written before its archive move fails is printed, so a rerun does n
     assert.equal(r.status, 1);
     assert.equal(r.stdout, 'added call.txt to projects/calls.md\n');
     assert.ok(existsSync(join(vault, 'inbox/call.txt')));
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('an unreadable .md folder in projects/ is skipped with a log line so the review still writes', () => {
+  const home = mkdtempSync(join(tmpdir(), 'second-brain-'));
+  const locked = join(home, 'brain', 'projects', 'locked.md');
+  try {
+    const env = { PATH: process.env.PATH, HOME: home };
+    const run = (file, args) => spawnSync(process.execPath, [file, ...args], { env, encoding: 'utf8' });
+    assert.equal(run(vaultScript, ['init', '--vault', '~/brain']).status, 0);
+    const vault = join(home, 'brain');
+    writeFileSync(join(vault, 'projects/billing.md'), '# billing\n\n## Tasks\n\n- [ ] Send draft [due:: 2020-01-02]\n');
+    mkdirSync(locked);
+    chmodSync(locked, 0o000);
+    const planFile = join(home, 'plan.json');
+    writeFileSync(planFile, '[]');
+    const r = run(dailyScript, ['apply', planFile]);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stderr, /projects\/locked\.md/);
+    const [dayFile] = readdirSync(join(vault, 'daily'));
+    assert.equal(readFileSync(join(vault, 'daily', dayFile), 'utf8'), [
+      `# ${dayFile.slice(0, -3)}`,
+      '',
+      '## Review',
+      '',
+      '### Due or overdue',
+      '',
+      '- Overdue 2020-01-02: Send draft ([billing](<../projects/billing.md>))',
+      '',
+      '### Mentioned, not yet a task',
+      '',
+      '- None',
+      '',
+    ].join('\n'));
+  } finally {
+    if (existsSync(locked)) chmodSync(locked, 0o700);
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('a broken symlink at daily/<date>.md is refused and writes nothing outside the vault', () => {
+  const home = mkdtempSync(join(tmpdir(), 'second-brain-'));
+  try {
+    const env = { PATH: process.env.PATH, HOME: home };
+    const run = (file, args) => spawnSync(process.execPath, [file, ...args], { env, encoding: 'utf8' });
+    assert.equal(run(vaultScript, ['init', '--vault', '~/brain']).status, 0);
+    const vault = join(home, 'brain');
+    const planFile = join(home, 'plan.json');
+    writeFileSync(planFile, '[]');
+    assert.equal(run(dailyScript, ['apply', planFile]).status, 0);
+    const [dayFile] = readdirSync(join(vault, 'daily'));
+    const dailyPath = join(vault, 'daily', dayFile);
+    const outside = join(home, 'outside.md');
+    rmSync(dailyPath);
+    symlinkSync(outside, dailyPath);
+    const r = run(dailyScript, ['apply', planFile]);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /symlink/);
+    assert.equal(existsSync(outside), false);
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
