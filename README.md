@@ -37,7 +37,26 @@ gemini extensions install https://github.com/CedarLoom/second-brain
 
 ## First use
 
-Ask your agent to set up the vault, for example `Set up my second brain in ~/second-brain`. At each session start the plugin tells the agent whether a vault exists and how to create one. The agent then writes the config and creates the vault.
+Run the setup skill: `/second-brain:setup` in Claude Code, the setup skill from the `/skills` list in Codex, or ask Gemini CLI to run the second-brain setup skill. It asks, one round at a time, for:
+
+1. The vault folder. It writes the config and creates the vault.
+2. Your goals, each with a target date and the people who matter for it, written to `goals.md`.
+3. Your manager and key people, each with a note in `people/`.
+4. Your company and personal rules, pasted or as a file path, kept in your words in `rules.md`.
+
+Run it again to change your goals, people or rules; it leaves your other notes as they are. Every session loads `rules.md` and `goals.md`, so each skill works by your rules and toward your goals.
+
+## Rules
+
+Each rule in `rules.md` sits under its own heading. A `Skip:` line in a rule names text that marks a file the rule forbids, such as a channel name:
+
+```markdown
+## No notes from #payroll
+Nothing from the payroll channel goes into my notes.
+Skip: #payroll
+```
+
+Before ingest, `node scripts/rules.mjs screen` moves each file at the top of `inbox/` that holds such text to `inbox/skipped/`. It matches the content of plain-text files (`.txt`, `.md`, `.json`, `.eml`) and the name of every file; the agent judges other formats by your rules. It logs one line per file in `skipped.log`: the date, the file name and the rule's heading, never the content. A skipped file stays in the vault under `inbox/skipped/` until you delete it. `node scripts/rules.mjs audit` lists the notes that may break a rule, each with its rule. Neither deletes a file, and audit moves nothing.
 
 ## The vault
 
@@ -54,6 +73,7 @@ The vault is a plain folder of Markdown files:
 | `poc/` | Proofs of concept |
 | `goals.md` | Your goals, and who should see your work |
 | `rules.md` | Your rules for what may go into the vault |
+| `skipped.log` | One line per inbox file a rule made ingest skip |
 
 At each session start the plugin creates the folders and files that are missing in the vault. It never overwrites or deletes a file there. When the vault folder itself is missing, for example moved or on a drive that is not mounted, it creates nothing and tells the agent instead.
 
@@ -71,6 +91,28 @@ On macOS the vault may not be under `~/Desktop` or `~/Documents`. macOS privacy 
 In Gemini CLI, ask in plain words, for example `Research <question>` or `Build a proof of concept of <idea>`.
 
 Neither command sends a message or spends money; the one issue that `poc` may file is the only thing it posts. Both keep to your `rules.md`.
+
+## Session pointers
+
+When an agent session ends, the plugin writes one JSON file into `inbox/`, so a later run can pick up what happened:
+
+```json
+{
+  "agent": "claude-code",
+  "project": "web-shop",
+  "session_id": "4f1c...",
+  "transcript_path": "/Users/you/.claude/projects/.../4f1c....jsonl",
+  "ended_at": "2026-12-07T17:30:00.000Z"
+}
+```
+
+`project` is the name of the folder the session ran in. The pointer copies nothing from the transcript. Without a config the plugin writes nothing.
+
+Each agent fires the hook in its own way:
+
+- Claude Code: the `SessionEnd` hook, when the session exits or is cleared.
+- Codex: the `SessionEnd` hook, when Codex closes, when a conversation is archived or deleted, or after 30 idle minutes with no client showing it. Codex runs a plugin's hooks only after you trust them with `/hooks`.
+- Gemini CLI: the `SessionEnd` hook, when the CLI exits or the session is cleared. Gemini CLI runs it best effort and does not wait for it to finish.
 
 ## Config
 

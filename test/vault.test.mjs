@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, test } from 'node:test';
@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const script = fileURLToPath(new URL('../scripts/vault.mjs', import.meta.url));
 const hook = fileURLToPath(new URL('../hooks/session-start.mjs', import.meta.url));
+const endHook = fileURLToPath(new URL('../hooks/session-end.mjs', import.meta.url));
 const dirs = [];
 afterEach(() => dirs.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true })));
 
@@ -97,11 +98,37 @@ test('the hook fills in the configured vault, refuses a missing one, or says non
   assert.match(none.additionalContext, /no vault set up yet/);
   assert.equal(run(script, ['init', '--vault', '~/brain'], home).status, 0);
   rmSync(join(home, 'brain/rules.md'));
+  writeFileSync(join(home, 'brain/goals.md'), '# Goals\n\n## Launch the billing page\n');
   const some = JSON.parse(run(hook, [], home, {}, event).stdout).hookSpecificOutput;
   assert.ok(some.additionalContext.includes(`vault: ${join(home, 'brain')}`), some.additionalContext);
+  assert.ok(some.additionalContext.includes('## Launch the billing page'), some.additionalContext);
+  assert.ok(some.additionalContext.includes("under your employer's rules"), some.additionalContext);
   assert.ok(existsSync(join(home, 'brain/rules.md')));
   rmSync(join(home, 'brain'), { recursive: true });
   const gone = JSON.parse(run(hook, [], home, {}, event).stdout).hookSpecificOutput;
   assert.match(gone.additionalContext, /is missing/);
   assert.ok(!existsSync(join(home, 'brain')));
+});
+
+test('the end hook writes one pointer into the configured inbox, and nothing without a config or with a path as session id', () => {
+  const home = scratch();
+  const event = (id) => JSON.stringify({ hook_event_name: 'SessionEnd', session_id: id, transcript_path: '/t/abc.jsonl', cwd: '/work/web-shop', reason: 'exit' });
+  const none = run(endHook, [], home, {}, event('abc'));
+  assert.equal(none.status, 0, none.stderr);
+  assert.equal(none.stdout, '{}');
+  assert.deepEqual(readdirSync(home), []);
+  assert.equal(run(script, ['init', '--vault', '~/brain'], home).status, 0);
+  const bad = run(endHook, [], home, {}, event('../../x'));
+  assert.equal(bad.status, 1);
+  assert.match(bad.stderr, /unusable session_id/);
+  assert.equal(run(endHook, [], home, {}, event('..')).status, 1);
+  assert.deepEqual(readdirSync(join(home, 'brain/inbox')), []);
+  const r = run(endHook, [], home, {}, event('abc'));
+  assert.equal(r.status, 0, r.stderr);
+  const [file, ...rest] = readdirSync(join(home, 'brain/inbox'));
+  assert.deepEqual(rest, []);
+  assert.match(file, /^session-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-\d{3}Z-claude-code-abc\.json$/);
+  const { ended_at, ...pointer } = JSON.parse(readFileSync(join(home, 'brain/inbox', file), 'utf8'));
+  assert.deepEqual(pointer, { agent: 'claude-code', project: 'web-shop', session_id: 'abc', transcript_path: '/t/abc.jsonl' });
+  assert.ok(Math.abs(Date.parse(ended_at) - Date.now()) < 60_000, ended_at);
 });

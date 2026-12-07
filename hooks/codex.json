@@ -4,6 +4,11 @@
       {
         "hooks": [{ "type": "command", "command": "node \"$PLUGIN_ROOT/hooks/session-start.mjs\"" }]
       }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [{ "type": "command", "command": "node \"$PLUGIN_ROOT/hooks/session-end.mjs\" codex" }]
+      }
     ]
   }
 }
