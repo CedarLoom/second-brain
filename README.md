@@ -61,6 +61,15 @@ At each session start the plugin creates the folders and files that are missing 
 
 On macOS the vault may not be under `~/Desktop` or `~/Documents`. macOS privacy protection blocks scheduled jobs in those folders, so they could not read or write the vault.
 
+## Commands
+
+| Command | Does |
+|---|---|
+| `/second-brain:research <question>` | Researches the question and writes `research/<date>-<slug>.md` with its sources, linked from the project note |
+| `/second-brain:poc <idea>` | Builds a small proof of concept in `poc/<slug>/`. When [CedarLoom](https://github.com/CedarLoom/cedarloom) is installed and you name a repository, it files one issue there instead |
+
+Neither command sends a message or spends money. Both keep to your `rules.md`.
+
 ## Config
 
 The config is `config.json` in the folder `$SECOND_BRAIN_HOME`, by default `~/.config/second-brain/config.json`:
