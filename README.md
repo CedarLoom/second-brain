@@ -63,12 +63,14 @@ On macOS the vault may not be under `~/Desktop` or `~/Documents`. macOS privacy 
 
 ## Commands
 
-| Command | Does |
-|---|---|
-| `/second-brain:research <question>` | Researches the question and writes `research/<date>-<slug>.md` with its sources, linked from the project note |
-| `/second-brain:poc <idea>` | Builds a small proof of concept in `poc/<slug>/`. When [CedarLoom](https://github.com/CedarLoom/cedarloom) is installed and you name a repository, it files one issue there instead |
+| Claude Code | Codex | Does |
+|---|---|---|
+| `/second-brain:research <question>` | `$research <question>` | Researches the question and writes `research/<date>-<slug>.md` with its sources, linked from the project note |
+| `/second-brain:poc <idea>` | `$poc <idea>` | Builds a small proof of concept in `poc/<slug>/`. When [CedarLoom](https://github.com/CedarLoom/cedarloom) is installed and you name a repository, it files one issue there instead |
 
-Neither command sends a message or spends money. Both keep to your `rules.md`.
+In Gemini CLI, ask in plain words, for example `Research <question>` or `Build a proof of concept of <idea>`.
+
+Neither command sends a message or spends money; the one issue that `poc` may file is the only thing it posts. Both keep to your `rules.md`.
 
 ## Config
 

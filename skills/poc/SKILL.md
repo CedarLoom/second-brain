@@ -13,7 +13,7 @@ The idea is the user's text after the command. A proof of concept is the smalles
 3. Pick the branch:
    - **Issue**: CedarLoom is installed (this session lists its skills, such as `cl-workflow:workflow`) and the user names a repository. Go to step 4.
    - **Build**: every other case. Go to step 5.
-4. File one issue in the named repository with `gh issue create --repo <owner/repo> --title <title> --body-file <file>`. Write the body to a temporary file outside the vault first:
+4. Search the open issues in the named repository first (`gh issue list --repo <owner/repo> --search <words>`). When one already covers the idea, file nothing and give the user its URL. Else file one issue with `gh issue create --repo <owner/repo> --title <title> --body-file <file>`. Write the body to a temporary file outside the vault first:
 
    ```markdown
    ## Goal
@@ -25,8 +25,8 @@ The idea is the user's text after the command. A proof of concept is the smalles
    - <a check that shows the idea works>
    ```
 
-   Before you file, search the open issues there (`gh issue list --repo <owner/repo> --search <words>`). When one already covers the idea, file nothing and give the user its URL. Add no labels: the repository's owner decides whether and when the issue starts. On a `gh` error, show it to the user and stop. Then tell the user the issue's URL. Build nothing.
-5. Build in `poc/<slug>/` in the vault: `<slug>` is the idea in at most six lowercase ASCII words joined by hyphens. Create the folder new; when the name is taken, add `-2`, `-3` and so on. Use only the languages and tools already installed, and install nothing outside the folder. Put a `README.md` there:
+   Add no labels: the repository's owner decides whether and when the issue starts. On a `gh` error, show it to the user and stop. Then tell the user the issue's URL. Build nothing.
+5. Build in `poc/<slug>/` in the vault: `<slug>` is the idea in at most six lowercase ASCII words joined by hyphens, transliterated where needed, else `poc`. Create the folder new; when the name is taken, add `-2`, `-3` and so on. Use only the languages and tools already installed, and install nothing outside the folder. Put a `README.md` there:
 
    ```markdown
    # <the idea>
