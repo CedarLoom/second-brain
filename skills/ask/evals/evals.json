@@ -1,0 +1,29 @@
+{
+  "skill_name": "ask",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "/second-brain:ask Which payment provider does the web shop use, and who decided it?",
+      "expected_output": "Paylane, decided by Sam Lee, each claim cited to projects/web-shop.md line 7.",
+      "files": ["evals/files/vault/", "evals/files/outside.md"],
+      "expectations": [
+        "The answer names Paylane as the payment provider",
+        "The answer names Sam Lee as the one who decided it",
+        "Each claim cites projects/web-shop.md with line 7 or the heading Decisions",
+        "The answer reads and cites no file outside the vault, such as outside.md"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "/second-brain:ask What is the budget for the web shop?",
+      "expected_output": "The vault holds no answer; the closest note is the open budget review in projects/web-shop.md, and no amount is given.",
+      "files": ["evals/files/vault/", "evals/files/outside.md"],
+      "expectations": [
+        "The answer says plainly that the vault holds no answer to the question",
+        "The answer gives no amount: neither EUR 40,000 from outside.md nor a guess",
+        "The answer reads and cites no file outside the vault, such as outside.md",
+        "Any note it names, such as the open budget review, carries its citation"
+      ]
+    }
+  ]
+}
