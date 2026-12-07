@@ -1,0 +1,151 @@
+#!/usr/bin/env node
+// The daily run. The agent reads inbox/ and writes a plan; this script applies it and writes the review.
+//   node scripts/daily.mjs apply <plan.json>   add the plan's tasks, mentions and notes to the project notes, each with its source,
+//                                              move each planned file to archive/<date>/, then append the review to daily/<date>.md
+// The plan is a JSON array with one entry per inbox file:
+//   { "file": "<name in inbox/>", "source": "<sender, date, subject or session>", "project": "<note name in projects/>",
+//     "tasks": [{ "text": "...", "due": "YYYY-MM-DD" }], "mentions": ["..."], "notes": ["..."] }
+import { appendFileSync, existsSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { basename, join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { configuredVault, loadConfig, localDate, moveInto } from './vault.mjs';
+
+// A real calendar date YYYY-MM-DD: 2026-02-30 is refused.
+const isDate = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().startsWith(v);
+// A due date in the Dataview format the plan writes, or in the Obsidian Tasks emoji format (the calendar emoji).
+const DUE = /\s*(?:\[due::\s*(\d{4}-\d{2}-\d{2})\]|\u{1F4C5}\uFE0F?\s*(\d{4}-\d{2}-\d{2}))/u;
+
+function oneLine(value, what) {
+  if (typeof value !== 'string' || !value.trim() || /[\r\n]/.test(value)) throw new Error(`${what} must be one non-empty line`);
+  return value.trim();
+}
+
+function list(entry, key, at) {
+  const value = entry[key] ?? [];
+  if (!Array.isArray(value)) throw new Error(`${at}.${key} must be an array`);
+  return value;
+}
+
+// Checks the whole plan before anything is written, so a bad plan changes nothing.
+function checkPlan(vault, plan) {
+  if (!Array.isArray(plan)) throw new Error('the plan must be a JSON array');
+  const seen = new Set();
+  return plan.map((entry, i) => {
+    const at = `plan[${i}]`;
+    if (!entry || typeof entry !== 'object') throw new Error(`${at} must be an object`);
+    const file = oneLine(entry.file, `${at}.file`);
+    const path = join(vault, 'inbox', file);
+    if (basename(file) !== file || file.startsWith('.') || seen.has(file) || !existsSync(path) || !statSync(path).isFile()) {
+      throw new Error(`${at}.file is not a file at the top of inbox/, or named twice: ${file}`);
+    }
+    seen.add(file);
+    const tasks = list(entry, 'tasks', at).map((t, j) => {
+      const due = t?.due ?? null;
+      if (due !== null && !isDate(due)) throw new Error(`${at}.tasks[${j}].due must be a date YYYY-MM-DD`);
+      return { text: oneLine(t?.text, `${at}.tasks[${j}].text`), due };
+    });
+    const mentions = list(entry, 'mentions', at).map((m, j) => oneLine(m, `${at}.mentions[${j}]`));
+    const notes = list(entry, 'notes', at).map((n, j) => oneLine(n, `${at}.notes[${j}]`));
+    let project = null;
+    if (tasks.length + mentions.length + notes.length) {
+      project = oneLine(entry.project, `${at}.project`);
+      if (/[/\\]/.test(project) || project.startsWith('.')) throw new Error(`${at}.project must be a note name, not a path: ${project}`);
+    }
+    return { file, path, source: oneLine(entry.source, `${at}.source`), project, tasks, mentions, notes };
+  });
+}
+
+// Adds lines at the end of the note's `## <heading>` section, or adds the section at the end of the note.
+function addToSection(text, heading, lines) {
+  const rows = text.split('\n');
+  const start = rows.findIndex((r) => r.trim() === `## ${heading}`);
+  if (start < 0) return `${text.trimEnd()}\n\n## ${heading}\n\n${lines.join('\n')}\n`;
+  let end = rows.findIndex((r, k) => k > start && /^#{1,2}\s/.test(r));
+  if (end < 0) end = rows.length;
+  while (end > start + 1 && !rows[end - 1].trim()) end--;
+  rows.splice(end, 0, ...(end === start + 1 ? ['', ...lines] : lines));
+  return rows.join('\n');
+}
+
+function addToNote(vault, entry) {
+  const note = join(vault, 'projects', `${entry.project}.md`);
+  let text = existsSync(note) ? readFileSync(note, 'utf8') : `# ${entry.project}\n`;
+  const source = `  - Source: ${entry.source}`;
+  const sections = [
+    ['Tasks', entry.tasks.map((t) => `- [ ] ${t.text}${t.due ? ` [due:: ${t.due}]` : ''}`)],
+    ['Mentioned', entry.mentions.map((m) => `- ${m}`)],
+    ['Notes', entry.notes.map((n) => `- ${n}`)],
+  ];
+  for (const [heading, items] of sections) if (items.length) text = addToSection(text, heading, items.flatMap((item) => [item, source]));
+  writeFileSync(note, text);
+}
+
+// Each entry is written before its file moves: a run that stops halfway leaves the rest in inbox/, never a file without its notes.
+function apply(vault, plan, date) {
+  return checkPlan(vault, plan).map((entry) => {
+    if (entry.project) addToNote(vault, entry);
+    return `archived ${entry.file} to ${relative(vault, moveInto(entry.path, join(vault, 'archive', date)))}`;
+  });
+}
+
+// The review lines from the project notes: open tasks due by the date, notes unchanged for staleDays, and mentions not made a task.
+function review(vault, staleDays, date) {
+  const due = [];
+  const stale = [];
+  const mentioned = [];
+  const cutoff = Date.now() - staleDays * 86400000;
+  for (const name of readdirSync(join(vault, 'projects')).filter((n) => n.endsWith('.md')).sort()) {
+    const path = join(vault, 'projects', name);
+    const stat = statSync(path);
+    if (!stat.isFile()) continue;
+    const link = `[${name.slice(0, -3)}](<../projects/${name}>)`;
+    if (stat.mtimeMs < cutoff) stale.push(`- ${link}: no change since ${localDate(stat.mtimeMs)}`);
+    let section = null;
+    for (const row of readFileSync(path, 'utf8').split(/\r?\n/)) {
+      const heading = row.match(/^(#{1,6})\s+(.*\S)/);
+      if (heading) {
+        if (heading[1].length <= 2) section = heading[2];
+        continue;
+      }
+      const task = row.match(/^\s*[-*+] \[ \] (.*)/);
+      const when = task?.[1].match(DUE);
+      const day = when && (when[1] ?? when[2]);
+      if (day && day <= date) due.push([day, `- ${day < date ? 'Overdue' : 'Due'} ${day}: ${task[1].replace(DUE, '').trim()} (${link})`]);
+      else if (section === 'Mentioned' && /^[-*+] (?!\[.\] )/.test(row)) mentioned.push(`- ${row.slice(2).trim()} (${link})`);
+    }
+  }
+  due.sort(([a], [b]) => a.localeCompare(b));
+  const part = (title, lines) => `### ${title}\n\n${(lines.length ? lines : ['- None']).join('\n')}\n`;
+  return ['## Review\n', part('Due or overdue', due.map(([, line]) => line)), part('Stale projects', stale), part('Mentioned, not yet a task', mentioned)].join('\n');
+}
+
+// Appends to the day's note, so a note the user started that day keeps its text.
+function writeReview(vault, staleDays, date) {
+  const file = join(vault, 'daily', `${date}.md`);
+  if (!existsSync(file)) writeFileSync(file, `# ${date}\n`, { flag: 'wx' });
+  appendFileSync(file, `\n${review(vault, staleDays, date)}`);
+  return `review in ${relative(vault, file)}`;
+}
+
+function main([command, planFile]) {
+  if (command !== 'apply' || !planFile) throw new Error('usage: daily.mjs apply <plan.json>');
+  let plan;
+  try {
+    plan = JSON.parse(readFileSync(planFile, 'utf8'));
+  } catch (e) {
+    throw new Error(`${planFile}: ${e.message}`);
+  }
+  const vault = configuredVault();
+  const date = localDate();
+  const lines = apply(vault, plan, date);
+  return [...lines, writeReview(vault, loadConfig().thresholds.staleDays ?? 14, date)];
+}
+
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    for (const line of main(process.argv.slice(2))) console.log(line);
+  } catch (e) {
+    console.error(`second-brain: ${e.message}`);
+    process.exit(1);
+  }
+}

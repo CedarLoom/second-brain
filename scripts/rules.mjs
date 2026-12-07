@@ -4,10 +4,10 @@
 //   node scripts/rules.mjs screen                  move inbox files a rule forbids to inbox/skipped/, log each, print the log lines
 //   node scripts/rules.mjs skip <file> <heading>   the same for one inbox file, under the rule with that heading
 //   node scripts/rules.mjs audit                   print the notes that may break a rule, with the rule's heading
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync } from 'node:fs';
-import { basename, dirname, extname, join, relative, resolve } from 'node:path';
+import { appendFileSync, existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { configuredVault } from './vault.mjs';
+import { configuredVault, localDate, moveInto } from './vault.mjs';
 
 export function readRules(vault) {
   const rules = [];
@@ -28,21 +28,14 @@ const ruleFor = (rules, file) => {
   return rules.find((r) => r.terms.some((t) => text.includes(t)));
 };
 
-const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-
 // Moves the file out of the inbox's way without overwriting anything, and logs the date, its stored name and the rule, never its content.
 export function skip(vault, file, heading) {
   const inbox = realpathSync(join(vault, 'inbox'));
   const src = resolve(file);
   if (!existsSync(src) || !statSync(src).isFile() || realpathSync(dirname(src)) !== inbox) throw new Error(`not a file in ${inbox}: ${file}`);
   if (!readRules(vault).some((r) => r.heading === heading)) throw new Error(`no rule with the heading "${heading}" in ${join(vault, 'rules.md')}`);
-  const name = basename(src);
-  const ext = extname(name);
-  mkdirSync(join(inbox, 'skipped'), { recursive: true });
-  let dest = join(inbox, 'skipped', name);
-  for (let n = 1; existsSync(dest); n++) dest = join(inbox, 'skipped', `${basename(name, ext)}-${n}${ext}`);
-  renameSync(src, dest);
-  const line = `${today()}\t${basename(dest).replace(/[\t\r\n]/g, ' ')}\t${heading}`;
+  const dest = moveInto(src, join(inbox, 'skipped'));
+  const line = `${localDate()}\t${basename(dest).replace(/[\t\r\n]/g, ' ')}\t${heading}`;
   appendFileSync(join(vault, 'skipped.log'), line + '\n');
   return line;
 }
