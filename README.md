@@ -1,0 +1,94 @@
+# second-brain
+
+second-brain is a local Markdown vault for your work, kept by your coding agent. The agent files notes, tasks, people and follow-ups into it, so nothing gets lost and the right people see what you do.
+
+It is one plugin for Claude Code, Codex and Gemini CLI. It installs alone and never requires the [CedarLoom](https://github.com/CedarLoom/cedarloom) plugins.
+
+## Requirements
+
+- [Node.js](https://nodejs.org/) 22 or later on the PATH. Check with `node --version`. The scripts use Node.js alone and install nothing.
+- Claude Code, Codex or Gemini CLI.
+
+## Install
+
+### Claude Code
+
+Type these two lines at the Claude Code prompt, one at a time:
+
+```text
+/plugin marketplace add CedarLoom/second-brain
+/plugin install second-brain@second-brain
+```
+
+Then run `/reload-plugins` or start a new session.
+
+### Codex
+
+```sh
+codex plugin marketplace add CedarLoom/second-brain
+codex plugin add second-brain@second-brain
+```
+
+### Gemini CLI
+
+```sh
+gemini extensions install https://github.com/CedarLoom/second-brain
+```
+
+## First use
+
+Ask your agent to set up the vault, for example `Set up my second brain in ~/second-brain`. At each session start the plugin tells the agent whether a vault exists and how to create one. The agent then writes the config and creates the vault.
+
+## The vault
+
+The vault is a plain folder of Markdown files:
+
+| Path | Holds |
+|---|---|
+| `inbox/` | What comes in, waiting to be sorted |
+| `archive/` | What is done or no longer needed |
+| `projects/` | One note per project; its tasks as [Obsidian Tasks](https://publish.obsidian.md/tasks/) lines, such as `- [ ] Send the draft` |
+| `people/` | One note per person you work with |
+| `daily/` | One note per day |
+| `research/` | Research notes |
+| `poc/` | Proofs of concept |
+| `goals.md` | Your goals, and who should see your work |
+| `rules.md` | Your rules for what may go into the vault |
+
+At each session start the plugin creates the folders and files that are missing in the vault. It never overwrites or deletes a file there. When the vault folder itself is missing, for example moved or on a drive that is not mounted, it creates nothing and tells the agent instead.
+
+[Obsidian](https://obsidian.md/) is optional: open the vault folder as an Obsidian vault to browse it.
+
+On macOS the vault may not be under `~/Desktop` or `~/Documents`. macOS privacy protection blocks scheduled jobs in those folders, so they could not read or write the vault.
+
+## Config
+
+The config is `config.json` in the folder `$SECOND_BRAIN_HOME`, by default `~/.config/second-brain/config.json`:
+
+```json
+{
+  "vault": "~/second-brain",
+  "thresholds": {}
+}
+```
+
+- `vault`: the vault folder, an absolute path or one that starts with `~/`.
+- `thresholds`: numbers of 0 or more that the plugin's features read.
+
+## Two brains
+
+One config names one vault, and no command reads two vaults. For a second, separate brain (for example a private one), start your agent with another `SECOND_BRAIN_HOME`:
+
+```sh
+alias claude-private='SECOND_BRAIN_HOME="$HOME/.config/second-brain-private" claude'
+```
+
+In a `claude-private` session, the agent sets up and uses the second vault. Sessions started without the variable keep using the first one.
+
+## Your responsibility
+
+What goes into the vault is your responsibility, under your employer's rules. The tool does not check it beyond the rules you give it in `rules.md`.
+
+## License
+
+[MIT](LICENSE)
