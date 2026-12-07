@@ -80,7 +80,7 @@ When an agent session ends, the plugin writes one JSON file into `inbox/`, so a 
 Each agent fires the hook in its own way:
 
 - Claude Code: the `SessionEnd` hook, when the session exits or is cleared.
-- Codex: the `SessionEnd` hook, when Codex closes, a conversation is archived, or it has been idle for 30 minutes. Codex runs a plugin's hooks only after you trust them with `/hooks`.
+- Codex: the `SessionEnd` hook, when Codex closes, when a conversation is archived or deleted, or after 30 idle minutes with no client showing it. Codex runs a plugin's hooks only after you trust them with `/hooks`.
 - Gemini CLI: the `SessionEnd` hook, when the CLI exits or the session is cleared. Gemini CLI runs it best effort and does not wait for it to finish.
 
 ## Config
