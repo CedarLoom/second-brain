@@ -61,6 +61,28 @@ At each session start the plugin creates the folders and files that are missing 
 
 On macOS the vault may not be under `~/Desktop` or `~/Documents`. macOS privacy protection blocks scheduled jobs in those folders, so they could not read or write the vault.
 
+## Session pointers
+
+When an agent session ends, the plugin writes one JSON file into `inbox/`, so a later run can pick up what happened:
+
+```json
+{
+  "agent": "claude-code",
+  "project": "web-shop",
+  "session_id": "4f1c...",
+  "transcript_path": "/Users/you/.claude/projects/.../4f1c....jsonl",
+  "ended_at": "2026-12-07T17:30:00.000Z"
+}
+```
+
+`project` is the name of the folder the session ran in. The pointer copies nothing from the transcript. Without a config the plugin writes nothing.
+
+Each agent fires the hook in its own way:
+
+- Claude Code: the `SessionEnd` hook, when the session exits or is cleared.
+- Codex: the `SessionEnd` hook, when Codex closes, a conversation is archived, or it has been idle for 30 minutes. Codex runs a plugin's hooks only after you trust them with `/hooks`.
+- Gemini CLI: the `SessionEnd` hook, when the CLI exits or the session is cleared. Gemini CLI runs it best effort and does not wait for it to finish.
+
 ## Config
 
 The config is `config.json` in the folder `$SECOND_BRAIN_HOME`, by default `~/.config/second-brain/config.json`:
