@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -32,6 +32,7 @@ const plan = [
     project: 'web-shop',
     tasks: [{ text: 'Add the checkout tests' }],
   },
+  { file: '.meeting.txt', source: '.meeting.txt, 2026-12-06' },
 ];
 
 test('two mails and a session pointer give notes, tasks, archive moves and the review', () => {
@@ -45,9 +46,10 @@ test('two mails and a session pointer give notes, tasks, archive moves and the r
     writeFileSync(at('inbox/billing.eml'), 'From: Sam Lee <sam@example.com>\nDate: Sat, 5 Dec 2026 09:00:00 +0100\nSubject: Billing draft\n\nPlease send the draft to Riya by January 2.\n');
     writeFileSync(at('inbox/staging.eml'), 'From: Riya Patel <riya@example.com>\nDate: Sun, 6 Dec 2026 10:00:00 +0100\nSubject: Staging access\n\nThe page launches in March. I may need staging access.\n');
     writeFileSync(at(`inbox/${pointer}`), JSON.stringify({ agent: 'claude-code', project: 'web-shop', session_id: 's1', transcript_path: null, ended_at: '2026-12-06T17:30:00.000Z' }));
+    writeFileSync(at('inbox/.meeting.txt'), 'Nothing to keep.\n');
     writeFileSync(at('inbox/scan.pdf'), 'not in the plan');
-    writeFileSync(at('projects/billing.md'), '# billing\n\nThe new billing page.\n');
-    writeFileSync(at('projects/old-site.md'), '# old-site\n\n## Tasks\n\n- [ ] Renew the domain [due:: 2999-01-01]\n');
+    writeFileSync(at('projects/billing.md'), '# billing\n\nThe new billing page.\n\n```md\n~~~\n## Tasks\n- [ ] Example [due:: 2020-01-03]\n```\n');
+    writeFileSync(at('projects/old-site.md'), '# old-site\n\n## Tasks\n\n- [ ] Renew the domain [due:: 2999-01-01]\n\n## Mentioned\n\n~~~\n- Example mention\n~~~\n');
     const planFile = join(home, 'plan.json');
     writeFileSync(planFile, JSON.stringify(plan));
 
@@ -58,6 +60,12 @@ test('two mails and a session pointer give notes, tasks, archive moves and the r
       '# billing',
       '',
       'The new billing page.',
+      '',
+      '```md',
+      '~~~',
+      '## Tasks',
+      '- [ ] Example [due:: 2020-01-03]',
+      '```',
       '',
       '## Tasks',
       '',
@@ -88,7 +96,7 @@ test('two mails and a session pointer give notes, tasks, archive moves and the r
     assert.deepEqual(readdirSync(at('inbox')).sort(), ['scan.pdf']);
     const [day] = readdirSync(at('archive'));
     assert.match(day, /^\d{4}-\d{2}-\d{2}$/);
-    assert.deepEqual(readdirSync(at(`archive/${day}`)).sort(), ['billing.eml', pointer, 'staging.eml']);
+    assert.deepEqual(readdirSync(at(`archive/${day}`)).sort(), ['.meeting.txt', 'billing.eml', pointer, 'staging.eml']);
 
     assert.equal(readFileSync(at(`daily/${day}.md`), 'utf8'), [
       `# ${day}`,
@@ -104,6 +112,27 @@ test('two mails and a session pointer give notes, tasks, archive moves and the r
       '- Riya may need staging access ([billing](<../projects/billing.md>))',
       '',
     ].join('\n'));
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('a note written before its archive move fails is printed, so a rerun does not add its items again', () => {
+  const home = mkdtempSync(join(tmpdir(), 'second-brain-'));
+  try {
+    const env = { PATH: process.env.PATH, HOME: home };
+    const run = (file, args) => spawnSync(process.execPath, [file, ...args], { env, encoding: 'utf8' });
+    assert.equal(run(vaultScript, ['init', '--vault', '~/brain']).status, 0);
+    const vault = join(home, 'brain');
+    writeFileSync(join(vault, 'inbox/call.txt'), 'Call Sam.\n');
+    const planFile = join(home, 'plan.json');
+    writeFileSync(planFile, JSON.stringify([{ file: 'call.txt', source: 'call.txt, 2026-12-06', project: 'calls', tasks: [{ text: 'Call Sam' }] }]));
+    chmodSync(join(vault, 'archive'), 0o500);
+    const r = run(dailyScript, ['apply', planFile]);
+    chmodSync(join(vault, 'archive'), 0o700);
+    assert.equal(r.status, 1);
+    assert.equal(r.stdout, 'added call.txt to projects/calls.md\n');
+    assert.ok(existsSync(join(vault, 'inbox/call.txt')));
   } finally {
     rmSync(home, { recursive: true, force: true });
   }

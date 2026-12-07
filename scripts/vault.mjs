@@ -2,7 +2,7 @@
 // The brain's config and vault. One config folder ($SECOND_BRAIN_HOME) names exactly one vault.
 //   node scripts/vault.mjs init --vault <path>   write the config once, then create the vault
 //   node scripts/vault.mjs ensure                create what is missing of the configured vault, print its path
-import { existsSync, mkdirSync, readFileSync, readlinkSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, linkSync, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,14 +25,33 @@ export const configPath = () => join(homeDir(), 'config.json');
 export const localDate = (time = Date.now()) => new Date(time - new Date(time).getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 
 // Moves a file into the folder without overwriting anything there: a taken name gets -1, -2 and so on. Returns the new path.
+// A hard link fails on a taken name where rename replaces it, so a concurrent move that takes the name first keeps its file.
 export function moveInto(src, dir) {
   const name = basename(src);
   const ext = extname(name);
   mkdirSync(dir, { recursive: true });
-  let dest = join(dir, name);
-  for (let n = 1; existsSync(dest); n++) dest = join(dir, `${basename(name, ext)}-${n}${ext}`);
-  renameSync(src, dest);
-  return dest;
+  // link(2) follows a symlink on macOS, so a symlink moves by rename.
+  let link = !lstatSync(src).isSymbolicLink();
+  for (let n = 0; ; n++) {
+    const dest = join(dir, n ? `${basename(name, ext)}-${n}${ext}` : name);
+    if (link) {
+      try {
+        linkSync(src, dest);
+      } catch (e) {
+        if (e.code === 'EEXIST') continue;
+        if (e.code !== 'ENOTSUP' && e.code !== 'EPERM') throw e;
+        link = false;
+      }
+      if (link) {
+        unlinkSync(src);
+        return dest;
+      }
+    }
+    // shortcut: without a hard link (a symlink, exFAT, FAT) the move is a rename after a name check, which a concurrent move can still race; fine while runs do not overlap.
+    if (existsSync(dest)) continue;
+    renameSync(src, dest);
+    return dest;
+  }
 }
 
 const expand = (p) => (p === '~' || p.startsWith('~/') ? join(homedir(), p.slice(1)) : p);

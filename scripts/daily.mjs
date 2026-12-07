@@ -27,13 +27,21 @@ function item(value, what) {
   return text;
 }
 
-// The heading level of each row: 0 for other rows and for rows in fenced code.
+// The heading level of each row: 0 for other rows, null for fenced code and its fences.
+// A fence closes on the same marker, at least as long, with nothing after it but whitespace.
 function levels(rows) {
-  let fence = false;
+  let fence = null;
   return rows.map((r) => {
-    if (/^\s*(```|~~~)/.test(r)) fence = !fence;
-    else if (!fence) return r.match(/^(#{1,6})\s+\S/)?.[1].length ?? 0;
-    return 0;
+    const f = r.match(/^\s*(`{3,}|~{3,})(.*)/);
+    if (fence) {
+      if (f && f[1][0] === fence[0] && f[1].length >= fence.length && !f[2].trim()) fence = null;
+      return null;
+    }
+    if (f) {
+      fence = f[1];
+      return null;
+    }
+    return r.match(/^(#{1,6})\s+\S/)?.[1].length ?? 0;
   });
 }
 
@@ -53,7 +61,7 @@ function checkPlan(vault, plan) {
     const file = oneLine(entry.file, `${at}.file`);
     const path = join(vault, 'inbox', file);
     // lstat: the rules screen passes over symlinks, so ingest takes none either.
-    if (basename(file) !== file || file.startsWith('.') || seen.has(file) || !existsSync(path) || !lstatSync(path).isFile()) {
+    if (basename(file) !== file || seen.has(file) || !existsSync(path) || !lstatSync(path).isFile()) {
       throw new Error(`${at}.file is not a file at the top of inbox/, or named twice: ${file}`);
     }
     seen.add(file);
@@ -101,11 +109,14 @@ function addToNote(vault, entry) {
   writeFileSync(note, text);
 }
 
-// Each entry is written before its file moves, and printed once moved: a run that stops halfway leaves the rest in inbox/,
-// never a file without its notes.
+// Each entry is written before its file moves, and printed once written and once moved: a run that stops halfway leaves
+// the rest in inbox/, never a file without its notes, and names a file whose notes are written but which did not move.
 function apply(vault, plan, date) {
   for (const entry of checkPlan(vault, plan)) {
-    if (entry.project) addToNote(vault, entry);
+    if (entry.project) {
+      addToNote(vault, entry);
+      console.log(`added ${entry.file} to projects/${entry.project}.md`);
+    }
     console.log(`archived ${entry.file} to ${relative(vault, moveInto(entry.path, join(vault, 'archive', date)))}`);
   }
 }
@@ -122,6 +133,7 @@ function review(vault, date) {
     const rows = readFileSync(path, 'utf8').split(/\r?\n/);
     const level = levels(rows);
     for (const [k, row] of rows.entries()) {
+      if (level[k] === null) continue;
       if (level[k]) {
         if (level[k] <= 2) section = row.replace(/^#+\s+/, '').trim();
         continue;
