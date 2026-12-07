@@ -86,12 +86,13 @@ On macOS the vault may not be under `~/Desktop` or `~/Documents`. macOS privacy 
 | Claude Code | Codex | Does |
 |---|---|---|
 | `/second-brain:research <question>` | `$research <question>` | Researches the question and writes `research/<date>-<slug>.md` with its sources, linked from the project note |
+| `/second-brain:ask <question>` | `$ask <question>` | Answers the question from the vault alone, citing the note and line behind each claim, or says that the vault holds no answer |
 | `/second-brain:poc <idea>` | `$poc <idea>` | Builds a small proof of concept in `poc/<slug>/`. When [CedarLoom](https://github.com/CedarLoom/cedarloom) is installed and you name a repository, it files one issue there instead |
 | `/second-brain:daily` | `$daily` | Turns the inbox into project notes and tasks, archives the raw files and appends the day's review to `daily/<date>.md` |
 
-In Gemini CLI, ask in plain words, for example `Research <question>`, `Build a proof of concept of <idea>` or `Run the second-brain daily skill`.
+In Gemini CLI, ask in plain words, for example `Ask the brain <question>`, `Research <question>`, `Build a proof of concept of <idea>` or `Run the second-brain daily skill`.
 
-No command sends a message or spends money; the one issue that `poc` may file is the only thing they post. All keep to your `rules.md`.
+No command sends a message or spends money; the one issue that `poc` may file is the only thing it posts. All keep to your `rules.md`.
 
 ## Daily run
 
