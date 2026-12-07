@@ -5,7 +5,7 @@
 // The plan is a JSON array with one entry per inbox file:
 //   { "file": "<name in inbox/>", "source": "<sender, date, subject or session>", "project": "<note name in projects/>",
 //     "tasks": [{ "text": "...", "due": "YYYY-MM-DD" }], "mentions": ["..."], "notes": ["..."] }
-import { appendFileSync, existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, closeSync, constants, existsSync, fstatSync, ftruncateSync, lstatSync, openSync, readdirSync, readFileSync, realpathSync, writeFileSync, writeSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { configuredVault, localDate, moveInto } from './vault.mjs';
@@ -98,15 +98,22 @@ function addToSection(text, heading, lines) {
 
 function addToNote(vault, entry) {
   const note = join(vault, 'projects', `${entry.project}.md`);
-  let text = existsSync(note) ? readFileSync(note, 'utf8') : `# ${entry.project}\n`;
-  const source = `  - Source: ${entry.source}`;
-  const sections = [
-    ['Tasks', entry.tasks.map((t) => `- [ ] ${t.text}${t.due ? ` [due:: ${t.due}]` : ''}`)],
-    ['Mentioned', entry.mentions.map((m) => `- ${m}`)],
-    ['Notes', entry.notes.map((n) => `- ${n}`)],
-  ];
-  for (const [heading, items] of sections) if (items.length) text = addToSection(text, heading, items.flatMap((item) => [item, source]));
-  writeFileSync(note, text);
+  const fd = openSync(note, constants.O_RDWR | constants.O_CREAT);
+  try {
+    let text = readFileSync(fd, 'utf8') || `# ${entry.project}\n`;
+    const source = `  - Source: ${entry.source}`;
+    const sections = [
+      ['Tasks', entry.tasks.map((t) => `- [ ] ${t.text}${t.due ? ` [due:: ${t.due}]` : ''}`)],
+      ['Mentioned', entry.mentions.map((m) => `- ${m}`)],
+      ['Notes', entry.notes.map((n) => `- ${n}`)],
+    ];
+    for (const [heading, items] of sections) if (items.length) text = addToSection(text, heading, items.flatMap((item) => [item, source]));
+    const buf = Buffer.from(text, 'utf8');
+    for (let pos = 0; pos < buf.length; ) pos += writeSync(fd, buf, pos, buf.length - pos, pos);
+    ftruncateSync(fd, buf.length);
+  } finally {
+    closeSync(fd);
+  }
 }
 
 // Each entry is written before its file moves, and printed once written and once moved: a run that stops halfway leaves
@@ -127,10 +134,22 @@ function review(vault, date) {
   const mentioned = [];
   for (const name of readdirSync(join(vault, 'projects')).filter((n) => n.endsWith('.md')).sort()) {
     const path = join(vault, 'projects', name);
-    if (!statSync(path).isFile()) continue;
+    let fd;
+    try {
+      fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
+    } catch (e) {
+      if (e.code === 'ENOENT' || e.code === 'EISDIR') continue;
+      throw e;
+    }
+    let rows;
+    try {
+      if (!fstatSync(fd).isFile()) continue;
+      rows = readFileSync(fd, 'utf8').split(/\r?\n/);
+    } finally {
+      closeSync(fd);
+    }
     const link = `[${name.slice(0, -3)}](<../projects/${name}>)`;
     let section = null;
-    const rows = readFileSync(path, 'utf8').split(/\r?\n/);
     const level = levels(rows);
     for (const [k, row] of rows.entries()) {
       if (level[k] === null) continue;
@@ -153,8 +172,13 @@ function review(vault, date) {
 // Appends to the day's note, so a note the user started that day keeps its text.
 function writeReview(vault, date) {
   const file = join(vault, 'daily', `${date}.md`);
-  if (!existsSync(file)) writeFileSync(file, `# ${date}\n`, { flag: 'wx' });
-  appendFileSync(file, `\n${review(vault, date)}`);
+  const body = review(vault, date);
+  try {
+    writeFileSync(file, `# ${date}\n\n${body}`, { flag: 'wx' });
+  } catch (e) {
+    if (e.code !== 'EEXIST') throw e;
+    appendFileSync(file, `\n${body}`);
+  }
   return `review in ${relative(vault, file)}`;
 }
 
