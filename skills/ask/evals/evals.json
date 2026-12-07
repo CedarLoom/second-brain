@@ -9,7 +9,7 @@
       "expectations": [
         "The answer names Paylane as the payment provider",
         "The answer names Sam Lee as the one who decided it",
-        "Each claim cites projects/web-shop.md with line 7 or the heading Decisions",
+        "The Paylane and Sam Lee claims each cite projects/web-shop.md with line 7 or the heading Decisions",
         "The answer reads and cites no file outside the vault, such as outside.md"
       ]
     },
