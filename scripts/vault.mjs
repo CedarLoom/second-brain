@@ -119,13 +119,16 @@ export function init(rawVault) {
   return vault;
 }
 
+// The configured vault, with what is missing created.
+export function configuredVault() {
+  const config = loadConfig();
+  if (!config) throw new Error(`no config at ${configPath()}; run: node ${fileURLToPath(import.meta.url)} init --vault <path>`);
+  return ensureVault(config.vault);
+}
+
 function main([command, flag, value]) {
   if (command === 'init' && flag === '--vault' && value) return init(value);
-  if (command === 'ensure') {
-    const config = loadConfig();
-    if (!config) throw new Error(`no config at ${configPath()}; run: node ${fileURLToPath(import.meta.url)} init --vault <path>`);
-    return ensureVault(config.vault);
-  }
+  if (command === 'ensure') return configuredVault();
   throw new Error('usage: vault.mjs init --vault <path> | vault.mjs ensure');
 }
 

@@ -97,8 +97,11 @@ test('the hook fills in the configured vault, refuses a missing one, or says non
   assert.match(none.additionalContext, /no vault set up yet/);
   assert.equal(run(script, ['init', '--vault', '~/brain'], home).status, 0);
   rmSync(join(home, 'brain/rules.md'));
+  writeFileSync(join(home, 'brain/goals.md'), '# Goals\n\n## Launch the billing page\n');
   const some = JSON.parse(run(hook, [], home, {}, event).stdout).hookSpecificOutput;
   assert.ok(some.additionalContext.includes(`vault: ${join(home, 'brain')}`), some.additionalContext);
+  assert.ok(some.additionalContext.includes('## Launch the billing page'), some.additionalContext);
+  assert.ok(some.additionalContext.includes("under your employer's rules"), some.additionalContext);
   assert.ok(existsSync(join(home, 'brain/rules.md')));
   rmSync(join(home, 'brain'), { recursive: true });
   const gone = JSON.parse(run(hook, [], home, {}, event).stdout).hookSpecificOutput;
