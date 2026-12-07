@@ -37,7 +37,7 @@ gemini extensions install https://github.com/CedarLoom/second-brain
 
 ## First use
 
-Run the setup skill: `/second-brain:setup` in Claude Code; in Codex and Gemini CLI, ask your agent to run the second-brain setup skill. It asks, one round at a time, for:
+Run the setup skill: `/second-brain:setup` in Claude Code, the setup skill from the `/skills` list in Codex, or ask Gemini CLI to run the second-brain setup skill. It asks, one round at a time, for:
 
 1. The vault folder. It writes the config and creates the vault.
 2. Your goals, each with a target date and the people who matter for it, written to `goals.md`.
@@ -56,7 +56,7 @@ Nothing from the payroll channel goes into my notes.
 Skip: #payroll
 ```
 
-Before ingest, `node scripts/rules.mjs screen` moves each inbox file that holds such text, in its name or content, to `inbox/skipped/`. It logs one line per file in `skipped.log`: the date, the file name and the rule's heading, never the content. `node scripts/rules.mjs audit` lists the notes that may break a rule, each with its rule. Neither deletes a file, and audit moves nothing.
+Before ingest, `node scripts/rules.mjs screen` moves each file at the top of `inbox/` that holds such text to `inbox/skipped/`. It matches the content of plain-text files (`.txt`, `.md`, `.json`, `.eml`) and the name of every file; the agent judges other formats by your rules. It logs one line per file in `skipped.log`: the date, the file name and the rule's heading, never the content. A skipped file stays in the vault under `inbox/skipped/` until you delete it. `node scripts/rules.mjs audit` lists the notes that may break a rule, each with its rule. Neither deletes a file, and audit moves nothing.
 
 ## The vault
 

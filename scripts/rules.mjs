@@ -21,7 +21,8 @@ export function readRules(vault) {
   return rules;
 }
 
-// shortcut: reads files as UTF-8, so text stored as UTF-16 (as in many .msg files) never matches; decode per format if that matters.
+// shortcut: reads files as UTF-8, so only plain-text content matches; in .msg (UTF-16), .docx, .pdf and other binary formats only the
+// file name does, and the ingest agent judges the content by the rules it has in context. Decode per format if that matters.
 const ruleFor = (rules, file) => {
   const text = `${basename(file)}\n${readFileSync(file, 'utf8')}`.toLowerCase();
   return rules.find((r) => r.terms.some((t) => text.includes(t)));
@@ -29,7 +30,7 @@ const ruleFor = (rules, file) => {
 
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 
-// Moves the file out of the inbox's way without overwriting anything, and logs its name, the date and the rule, never its content.
+// Moves the file out of the inbox's way without overwriting anything, and logs the date, its stored name and the rule, never its content.
 export function skip(vault, file, heading) {
   const inbox = realpathSync(join(vault, 'inbox'));
   const src = resolve(file);
@@ -41,19 +42,26 @@ export function skip(vault, file, heading) {
   let dest = join(inbox, 'skipped', name);
   for (let n = 1; existsSync(dest); n++) dest = join(inbox, 'skipped', `${basename(name, ext)}-${n}${ext}`);
   renameSync(src, dest);
-  const line = `${today()}\t${name}\t${heading}`;
+  const line = `${today()}\t${basename(dest).replace(/[\t\r\n]/g, ' ')}\t${heading}`;
   appendFileSync(join(vault, 'skipped.log'), line + '\n');
   return line;
 }
 
+// The top level of the inbox: ingest reads no subfolders. An unreadable file is reported and the screen goes on.
 export function screen(vault) {
   const rules = readRules(vault);
   const inbox = join(vault, 'inbox');
   return readdirSync(inbox, { withFileTypes: true })
     .filter((e) => e.isFile())
     .flatMap((e) => {
-      const rule = ruleFor(rules, join(inbox, e.name));
-      return rule ? [skip(vault, join(inbox, e.name), rule.heading)] : [];
+      try {
+        const rule = ruleFor(rules, join(inbox, e.name));
+        return rule ? [skip(vault, join(inbox, e.name), rule.heading)] : [];
+      } catch (err) {
+        console.error(`second-brain: ${e.name} not screened: ${err.message}`);
+        process.exitCode = 1;
+        return [];
+      }
     });
 }
 
@@ -66,7 +74,7 @@ export function audit(vault) {
       const p = join(dir, e.name);
       if (e.name.startsWith('.')) continue;
       if (e.isDirectory() && p !== join(vault, 'inbox')) walk(p);
-      else if (e.isFile() && e.name.endsWith('.md') && dir !== vault) {
+      else if (e.isFile() && e.name.endsWith('.md') && !(dir === vault && (e.name === 'rules.md' || e.name === 'goals.md'))) {
         const rule = ruleFor(rules, p);
         if (rule) found.push(`${relative(vault, p)}\t${rule.heading}`);
       }
