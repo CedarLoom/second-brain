@@ -4,6 +4,11 @@
       {
         "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT:-${extensionPath}}/hooks/session-start.mjs\"" }]
       }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT:-${extensionPath}}/hooks/session-end.mjs\"" }]
+      }
     ]
   }
 }
