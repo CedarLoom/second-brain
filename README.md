@@ -104,7 +104,7 @@ The daily command reads the `.eml`, `.msg`, `.txt`, `.md` and `.json` files and 
   - Source: Sam Lee <sam@example.com>, 2026-12-05, Billing draft
 ```
 
-A due date is written in the Dataview format of Obsidian Tasks; the review also reads the Tasks emoji format. Then it moves each file it read to `archive/<date>/` and appends a review to `daily/<date>.md`:
+A due date is written in the Dataview format of Obsidian Tasks; the review also reads the Tasks emoji format. Then it moves each file it read to `archive/<date>/` and appends a review to `daily/<date>.md`, one per run:
 
 - Due or overdue: open tasks due today or earlier.
 - Stale projects: project notes with no change for `thresholds.staleDays` days.
@@ -157,7 +157,7 @@ launchd (macOS), saved as `~/Library/LaunchAgents/local.second-brain.daily.plist
 </plist>
 ```
 
-Load it with `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.second-brain.daily.plist`. The login shell (`zsh -l`) gives the job your `PATH`, so it finds `node` and `claude`.
+Load it with `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.second-brain.daily.plist`. The login shell (`zsh -l`) reads `~/.zprofile` for your `PATH`. When `node` or `claude` comes from a version manager set up in `~/.zshrc`, start the command with `PATH=...` as in the crontab line.
 
 ## Session pointers
 
