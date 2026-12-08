@@ -167,6 +167,10 @@ test('on Antigravity the first Stop of a conversation writes its one pointer, ma
   rmSync(join(inbox, file));
   assert.equal(run(endHook, ['antigravity'], home, {}, stop('c1')).status, 0);
   assert.deepEqual(readdirSync(inbox), []);
+  // A conversation that has its pointer needs no vault on later Stops.
+  rmSync(join(home, 'brain'), { recursive: true });
+  assert.equal(run(endHook, ['antigravity'], home, {}, stop('c1')).status, 0);
+  mkdirSync(join(home, 'brain'));
   // Another conversation gets its own pointer; without cwd its project is the workspace folder, never the plugin folder.
   assert.equal(run(endHook, ['antigravity'], home, {}, stop('c2', { cwd: undefined, workspacePaths: ['/work/api'] })).status, 0);
   const [other] = readdirSync(inbox);

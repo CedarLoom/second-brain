@@ -178,7 +178,7 @@ When an agent session ends, or on Antigravity after its first turn, the plugin w
 }
 ```
 
-`project` is the name of the folder the session ran in. The pointer copies nothing from the transcript. Without a config the plugin writes nothing.
+`project` is the name of the folder the session ran in, or `null` for an Antigravity conversation without a workspace. The pointer copies nothing from the transcript. Without a config the plugin writes nothing.
 
 Each agent fires the hook in its own way:
 

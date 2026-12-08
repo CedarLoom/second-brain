@@ -2,7 +2,7 @@
 // Claude Code and Codex run it on SessionEnd. Antigravity has no SessionEnd, so it runs it on Stop, after every turn,
 // and the first Stop of a conversation writes the pointer.
 // The pointer names the session and its transcript; it copies nothing from the transcript.
-import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { ensureVault, homeDir, loadConfig } from '../scripts/vault.mjs';
 
@@ -16,15 +16,16 @@ function writePointer() {
   const event = JSON.parse(readFileSync(0, 'utf8') || '{}');
   const id = antigravity ? event.conversationId : event.session_id;
   // The id goes into file names, so it may not hold a path.
-  if (typeof id !== 'string' || !/^[\w.-]+$/.test(id) || /^\.+$/.test(id)) throw new Error(`unusable session_id: ${JSON.stringify(id)}`);
+  if (typeof id !== 'string' || !/^[\w.-]+$/.test(id) || /^\.+$/.test(id)) throw new Error(`unusable ${antigravity ? 'conversationId' : 'session_id'}: ${JSON.stringify(id)}`);
+  // One empty mark per conversation, in the config folder: it outlives the pointer's move out of inbox/ and keeps the vault untouched.
+  const mark = antigravity ? join(homeDir(), 'antigravity', id) : null;
+  // A later Stop has nothing to write, so it needs no vault.
+  if (mark && existsSync(mark)) return;
   const inbox = join(ensureVault(config.vault), 'inbox');
   // Antigravity starts hooks in the plugin folder, so its cwd falls back to a workspace folder, never to process.cwd().
   const cwd = antigravity ? event.cwd || event.workspacePaths?.[0] : event.cwd || process.cwd();
-  let mark;
-  if (antigravity) {
-    // One empty mark per conversation, in the config folder: it outlives the pointer's move out of inbox/ and keeps the vault untouched.
+  if (mark) {
     mkdirSync(join(homeDir(), 'antigravity'), { recursive: true });
-    mark = join(homeDir(), 'antigravity', id);
     try {
       writeFileSync(mark, '', { flag: 'wx' });
     } catch (e) {
