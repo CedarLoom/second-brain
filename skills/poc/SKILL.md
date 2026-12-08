@@ -11,7 +11,7 @@ The idea is the user's text after the command. A proof of concept is the smalles
 1. Find the vault: run `node <plugin root>/scripts/vault.mjs ensure`, where the plugin root is two folders above this skill's folder. It prints the vault path. On an error, show the message to the user and stop.
 2. Read the vault's `rules.md`. Keep to it in everything you build or file.
 3. Pick the branch:
-   - **Issue**: CedarLoom is installed (this session lists its skills, such as `cl-workflow:workflow`) and the user names a repository. Go to step 4.
+   - **Issue**: CedarLoom is installed (this session lists its skills, such as `cedarloom:workflow`) and the user names a repository. Go to step 4.
    - **Build**: every other case. Go to step 5.
 4. Search the open issues in the named repository first (`gh issue list --repo <owner/repo> --search <words>`). When one already covers the idea, file nothing and give the user its URL. Else file one issue with `gh issue create --repo <owner/repo> --title <title> --body-file <file>`. Write the body to a temporary file outside the vault first:
 
