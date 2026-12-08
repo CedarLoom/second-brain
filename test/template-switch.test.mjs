@@ -1,7 +1,7 @@
 // Switching template packs on and off in config.json, and the session-start lines that name the active packs.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, test } from 'node:test';
@@ -18,7 +18,8 @@ function scratch() {
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'second-brain-')));
   dirs.push(home);
   const plugin = join(home, 'plugin');
-  for (const d of ['hooks', 'scripts', 'templates']) cpSync(join(root, d), join(plugin, d), { recursive: true });
+  for (const d of ['hooks', 'scripts']) cpSync(join(root, d), join(plugin, d), { recursive: true });
+  cpSync(join(root, 'templates/core.md'), join(plugin, 'templates/core.md'));
   writeFileSync(join(plugin, 'templates/crm.md'), pack('crm', 'People', 'off'));
   writeFileSync(join(plugin, 'templates/wins.md'), pack('wins', 'Wins', 'on'));
   return { home, plugin };
@@ -75,10 +76,25 @@ test('templates lists the packs, adds and removes an id, and keeps the other con
   assert.equal(run(home, script, ['templates']).stdout, 'crm\tPeople\ton\tThe People pack.\nwins\tWins\toff\tThe Wins pack.\n');
 });
 
+test('templates keeps a symlinked config a symlink, with its mode, and refuses extra arguments', () => {
+  const { home, plugin } = scratch();
+  const script = join(plugin, 'scripts/vault.mjs');
+  mkdirSync(join(home, 'brain'));
+  mkdirSync(join(home, 'dotfiles'));
+  writeFileSync(join(home, 'dotfiles/config.json'), JSON.stringify({ vault: '~/brain' }), { mode: 0o600 });
+  mkdirSync(join(home, '.config/second-brain'), { recursive: true });
+  symlinkSync(join(home, 'dotfiles/config.json'), config(home));
+  assert.equal(run(home, script, ['templates', 'add', 'wins', 'crm']).status, 1);
+  assert.equal(run(home, script, ['templates', 'add', 'wins']).status, 0);
+  assert.ok(lstatSync(config(home)).isSymbolicLink());
+  assert.equal(statSync(config(home)).mode & 0o777, 0o600);
+  assert.deepEqual(JSON.parse(readFileSync(join(home, 'dotfiles/config.json'), 'utf8')).templates, ['wins']);
+});
+
 test('a templates value that is not a list of strings is a config error', () => {
   const { home, plugin } = scratch();
   mkdirSync(join(home, 'brain'));
-  for (const templates of ['wins', [1], { wins: true }]) {
+  for (const templates of ['wins', [1], { wins: true }, null]) {
     writeConfig(home, { vault: '~/brain', templates });
     const r = run(home, join(plugin, 'scripts/vault.mjs'), ['ensure']);
     assert.equal(r.status, 1);

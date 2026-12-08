@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { configPath, ensureVault, loadConfig, packs, templatesDir } from '../scripts/vault.mjs';
 
 // The user's rules and goals, so every skill and the daily run work by them.
-function guide(vault) {
+// room: the characters the rest of the context leaves below the cut.
+function guide(vault, room) {
   const how = 'Follow the rules in all work on the vault and its notes; weigh the work against the goals.';
   let text;
   try {
@@ -13,7 +14,7 @@ function guide(vault) {
     return `second-brain: cannot load the rules and goals: ${e.message}. Tell the user, and work on the vault only once they are fixed.`;
   }
   // Claude Code cuts hook context over 10,000 characters to a preview, so longer files are named instead.
-  return text.length < 9000 ? text : `Read ${join(vault, 'rules.md')} and ${join(vault, 'goals.md')} before any work on the vault. ${how}`;
+  return text.length < room ? text : `Read ${join(vault, 'rules.md')} and ${join(vault, 'goals.md')} before any work on the vault. ${how}`;
 }
 
 // The core file and each active pack file, in the config's order, so the agent reads a pack only when its work comes up.
@@ -33,9 +34,12 @@ let line;
 try {
   event = JSON.parse(readFileSync(0, 'utf8') || '{}').hook_event_name ?? event;
   const config = loadConfig();
-  line = config
-    ? `second-brain vault: ${ensureVault(config.vault)} (config ${configPath()}).\n${templateLines(config.templates)}\n\n${guide(config.vault)}`
-    : `second-brain: no vault set up yet (no ${configPath()}). When the user asks for one, have them run the second-brain brain-setup skill (/second-brain:brain-setup in Claude Code, $brain-setup in Codex).`;
+  if (config) {
+    const head = `second-brain vault: ${ensureVault(config.vault)} (config ${configPath()}).\n${templateLines(config.templates)}`;
+    line = `${head}\n\n${guide(config.vault, 9000 - head.length)}`;
+  } else {
+    line = `second-brain: no vault set up yet (no ${configPath()}). When the user asks for one, have them run the second-brain brain-setup skill (/second-brain:brain-setup in Claude Code, $brain-setup in Codex).`;
+  }
 } catch (e) {
   // Surfaced to the session, so the agent can tell the user what to fix.
   line = `second-brain: ${e.message}`;
