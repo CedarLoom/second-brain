@@ -1,5 +1,5 @@
 ---
-name: research
+name: dig
 description: Research a question into a dated note in the vault, with sources, linked from the project note.
 disable-model-invocation: true
 ---
