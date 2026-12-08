@@ -65,10 +65,10 @@ The vault is a plain folder of Markdown files:
 | Path | Holds |
 |---|---|
 | `inbox/` | What comes in, waiting to be sorted |
-| `archive/` | What is done or no longer needed |
+| `archive/` | What is done or no longer needed; the daily run moves the raw inbox files to `archive/<date>/` |
 | `projects/` | One note per project; its tasks as [Obsidian Tasks](https://publish.obsidian.md/tasks/) lines, such as `- [ ] Send the draft` |
 | `people/` | One note per person you work with |
-| `daily/` | One note per day |
+| `daily/` | One note per day, with the daily review |
 | `research/` | Research notes |
 | `poc/` | Proofs of concept |
 | `goals.md` | Your goals, and who should see your work |
@@ -89,10 +89,76 @@ On macOS the vault may not be under `~/Desktop` or `~/Documents`. macOS privacy 
 | `/second-brain:dig <question>` | `$dig <question>` | Researches the question and writes `research/<date>-<slug>.md` with its sources, linked from the project note |
 | `/second-brain:ask <question>` | `$ask <question>` | Answers the question from the vault alone, citing the note and line behind each claim, or says that the vault holds no answer |
 | `/second-brain:poc <idea>` | `$poc <idea>` | Builds a small proof of concept in `poc/<slug>/`. When [CedarLoom](https://github.com/CedarLoom/cedarloom) is installed and you name a repository, it files one issue there instead |
+| `/second-brain:daily` | `$daily` | Turns the inbox into project notes and tasks, archives the raw files and appends the day's review to `daily/<date>.md` |
 
-In Gemini CLI, ask in plain words, for example `Ask the brain <question>`, `Research <question>` or `Build a proof of concept of <idea>`.
+In Gemini CLI, ask in plain words, for example `Ask the brain <question>`, `Research <question>`, `Build a proof of concept of <idea>` or `Run the second-brain daily skill`.
 
 No command sends a message or spends money; the one issue that `poc` may file is the only thing it posts. All keep to your `rules.md`.
+
+## Daily run
+
+The daily command reads the `.eml`, `.msg`, `.txt`, `.md` and `.json` files and session pointers at the top of `inbox/`, after the rules screen. It adds tasks, mentions and notes to the project notes in `projects/`, each with a source line:
+
+```markdown
+## Tasks
+
+- [ ] Send the billing draft to Riya [due:: 2026-12-09]
+  - Source: Sam Lee <sam@example.com>, 2026-12-05, Billing draft
+```
+
+A due date is written in the Dataview format of Obsidian Tasks; the review also reads the Tasks emoji format. Then it moves each file it read to `archive/<date>/` and appends a review to `daily/<date>.md`, one per run:
+
+- Due or overdue: open tasks due today or earlier.
+- Mentioned, not yet a task: the items under `## Mentioned`. To make one a task, turn its `- ` into `- [ ] `.
+
+The plugin fetches nothing: the inbox holds what you and your tools drop there. Files of other types stay in the inbox.
+
+### Schedule it
+
+Run the daily command headless from your scheduler, in the vault folder. These examples call Claude Code at 7:00 with the vault in `~/second-brain`:
+
+- `--permission-mode acceptEdits` with `--add-dir` lets the run write its plan into the config folder.
+- `Bash(node *)` lets it run the plugin's scripts, and `Read` lets it read session transcripts outside the vault.
+
+`Bash(node *)` allows any Node.js code, and the inbox holds mail from others. The command tells the agent to treat file content as data; schedule it only for an inbox you trust that far.
+
+crontab (Linux and macOS), one line, added with `crontab -e`:
+
+```text
+0 7 * * * cd "$HOME/second-brain" && PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" claude -p "/second-brain:daily" --permission-mode acceptEdits --add-dir "$HOME/.config/second-brain" --allowedTools "Bash(node *)" Read >> /tmp/second-brain-daily.log 2>&1
+```
+
+launchd (macOS), saved as `~/Library/LaunchAgents/local.second-brain.daily.plist`:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>local.second-brain.daily</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/zsh</string>
+    <string>-lc</string>
+    <string>cd ~/second-brain &amp;&amp; claude -p "/second-brain:daily" --permission-mode acceptEdits --add-dir ~/.config/second-brain --allowedTools "Bash(node *)" Read</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key>
+    <integer>7</integer>
+    <key>Minute</key>
+    <integer>0</integer>
+  </dict>
+  <key>StandardOutPath</key>
+  <string>/tmp/second-brain-daily.log</string>
+  <key>StandardErrorPath</key>
+  <string>/tmp/second-brain-daily.log</string>
+</dict>
+</plist>
+```
+
+Load it with `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.second-brain.daily.plist`. The login shell (`zsh -l`) reads `~/.zprofile` for your `PATH`. When `node` or `claude` comes from a version manager set up in `~/.zshrc`, start the command with `PATH=...` as in the crontab line.
 
 ## Session pointers
 

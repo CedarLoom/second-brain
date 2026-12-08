@@ -2,9 +2,9 @@
 // The brain's config and vault. One config folder ($SECOND_BRAIN_HOME) names exactly one vault.
 //   node scripts/vault.mjs init --vault <path>   write the config once, then create the vault
 //   node scripts/vault.mjs ensure                create what is missing of the configured vault, print its path
-import { existsSync, mkdirSync, readFileSync, readlinkSync, realpathSync, writeFileSync } from 'node:fs';
+import { constants, copyFileSync, existsSync, linkSync, mkdirSync, readFileSync, readlinkSync, realpathSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const DIRS = ['inbox', 'archive', 'projects', 'people', 'daily', 'research', 'poc'];
@@ -20,6 +20,51 @@ export function homeDir() {
 }
 
 export const configPath = () => join(homeDir(), 'config.json');
+
+// The local date of a time as YYYY-MM-DD, by default today.
+export const localDate = (time = Date.now()) => new Date(time - new Date(time).getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+
+// Moves a regular file into the folder without overwriting anything there: a taken name gets -1, -2 and so on. Returns the new path.
+// A hard link, or on a volume without them (exFAT, FAT) an exclusive copy, fails on a taken name where rename replaces it,
+// so a concurrent move that takes the name first keeps its file. A failed removal of the source takes the new name back.
+export function moveInto(src, dir) {
+  const name = basename(src);
+  const ext = extname(name);
+  mkdirSync(dir, { recursive: true });
+  let link = true;
+  for (let n = 0; ; n++) {
+    const dest = join(dir, n ? `${basename(name, ext)}-${n}${ext}` : name);
+    try {
+      if (link) linkSync(src, dest);
+      else copyInto(src, dest);
+    } catch (e) {
+      if (e.code === 'EEXIST') continue;
+      if (!link || (e.code !== 'ENOTSUP' && e.code !== 'EPERM')) throw e;
+      link = false;
+      n--;
+      continue;
+    }
+    try {
+      unlinkSync(src);
+    } catch (e) {
+      unlinkSync(dest);
+      throw e;
+    }
+    return dest;
+  }
+}
+
+// Copies the file to a name that must be free, with its modification time; a failed copy leaves no partial file.
+function copyInto(src, dest) {
+  copyFileSync(src, dest, constants.COPYFILE_EXCL);
+  try {
+    const { atime, mtime } = statSync(src);
+    utimesSync(dest, atime, mtime);
+  } catch (e) {
+    unlinkSync(dest);
+    throw e;
+  }
+}
 
 const expand = (p) => (p === '~' || p.startsWith('~/') ? join(homedir(), p.slice(1)) : p);
 
