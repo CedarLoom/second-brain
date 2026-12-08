@@ -166,7 +166,7 @@ Load it with `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.seco
 
 ## Session pointers
 
-When an agent session ends, or on Antigravity after its first turn, the plugin writes one JSON file into `inbox/`, so a later run can pick up what happened:
+When an agent session ends, or on Antigravity after the first turn that finds the vault, the plugin writes one JSON file into `inbox/`, so a later run can pick up what happened:
 
 ```json
 {
@@ -184,7 +184,7 @@ Each agent fires the hook in its own way:
 
 - Claude Code: the `SessionEnd` hook, when the session exits or is cleared.
 - Codex: the `SessionEnd` hook, when Codex closes, when a conversation is archived or deleted, or after 30 idle minutes with no client showing it. Codex runs a plugin's hooks only after you trust them with `/hooks`.
-- Antigravity: the `Stop` hook, at the end of the first turn of a conversation. Antigravity has no session end event, so `ended_at` is the time of that first turn, and the transcript goes on after it. Later turns of the conversation write nothing, also once the daily run has moved the pointer out of `inbox/`. To know which conversations already have a pointer, the plugin keeps one empty file per conversation in `antigravity/` in the config folder.
+- Antigravity: the `Stop` hook, at the end of the first turn of a conversation that finds the vault. Antigravity has no session end event, so `ended_at` is the time of that turn, and the transcript goes on after it. Later turns and the conversation's subagents write nothing, also once the daily run has moved the pointer out of `inbox/`. To know which conversations already have a pointer, the plugin keeps one empty file per conversation in `antigravity/` in the config folder.
 
 ## Config
 

@@ -14,6 +14,8 @@ function writePointer() {
   const config = loadConfig();
   if (!config) return;
   const event = JSON.parse(readFileSync(0, 'utf8') || '{}');
+  // Antigravity runs Stop inside subagents too; the pointer belongs to the root conversation alone.
+  if (antigravity && event.rootConversationId && event.rootConversationId !== event.conversationId) return;
   const id = antigravity ? event.conversationId : event.session_id;
   // The id goes into file names, so it may not hold a path.
   if (typeof id !== 'string' || !/^[\w.-]+$/.test(id) || /^\.+$/.test(id)) throw new Error(`unusable ${antigravity ? 'conversationId' : 'session_id'}: ${JSON.stringify(id)}`);
@@ -37,7 +39,7 @@ function writePointer() {
     const ended = new Date().toISOString();
     const pointer = {
       agent,
-      project: typeof cwd === 'string' && cwd ? basename(cwd) : null,
+      project: (typeof cwd === 'string' && basename(cwd)) || null,
       session_id: id,
       transcript_path: (antigravity ? event.transcriptPath : event.transcript_path) ?? null,
       ended_at: ended,

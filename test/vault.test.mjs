@@ -172,9 +172,12 @@ test('on Antigravity the first Stop of a conversation writes its one pointer, ma
   assert.equal(run(endHook, ['antigravity'], home, {}, stop('c1')).status, 0);
   mkdirSync(join(home, 'brain'));
   // Another conversation gets its own pointer; without cwd its project is the workspace folder, never the plugin folder.
-  assert.equal(run(endHook, ['antigravity'], home, {}, stop('c2', { cwd: undefined, workspacePaths: ['/work/api'] })).status, 0);
+  assert.equal(run(endHook, ['antigravity'], home, {}, stop('c2', { rootConversationId: 'c2', cwd: undefined, workspacePaths: ['/work/api'] })).status, 0);
   const [other] = readdirSync(inbox);
   assert.equal(JSON.parse(readFileSync(join(inbox, other), 'utf8')).project, 'api');
+  // A subagent's Stop in that conversation writes nothing.
+  assert.equal(run(endHook, ['antigravity'], home, {}, stop('s1', { rootConversationId: 'c2' })).status, 0);
+  assert.deepEqual(readdirSync(inbox), [other]);
   // A pointer that cannot be written takes its mark back, so a later Stop retries.
   chmodSync(inbox, 0o500);
   try {
@@ -184,5 +187,7 @@ test('on Antigravity the first Stop of a conversation writes its one pointer, ma
   }
   const bad = run(endHook, ['antigravity'], home, {}, stop('../x'));
   assert.equal(bad.status, 1);
+  assert.match(bad.stderr, /unusable conversationId/);
+  assert.deepEqual(readdirSync(join(home, '.config/second-brain')).sort(), ['antigravity', 'config.json']);
   assert.deepEqual(readdirSync(join(home, '.config/second-brain/antigravity')).sort(), ['c1', 'c2']);
 });
