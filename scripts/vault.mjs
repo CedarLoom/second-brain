@@ -2,7 +2,8 @@
 // The brain's config and vault. One config folder ($SECOND_BRAIN_HOME) names exactly one vault.
 //   node scripts/vault.mjs init --vault <path>   write the config once, then create the vault
 //   node scripts/vault.mjs ensure                create what is missing of the configured vault, print its path
-import { constants, copyFileSync, existsSync, linkSync, mkdirSync, readFileSync, readlinkSync, realpathSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
+//   node scripts/vault.mjs templates [add|remove <id>]   list the template packs, or switch one on or off
+import { constants, copyFileSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -129,7 +130,9 @@ export function loadConfig() {
   for (const [key, value] of Object.entries(thresholds)) {
     if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) throw new Error(`${file}: thresholds.${key} must be a number of 0 or more`);
   }
-  return { ...config, vault: checkVaultPath(config.vault), thresholds };
+  const templates = config.templates ?? [];
+  if (!Array.isArray(templates) || !templates.every((t) => typeof t === 'string')) throw new Error(`${file}: templates must be a list of strings`);
+  return { ...config, vault: checkVaultPath(config.vault), thresholds, templates };
 }
 
 // Creates the missing folders and files; never overwrites one that exists.
@@ -159,7 +162,7 @@ export function init(rawVault) {
   ensureVault(vault, true);
   if (!config) {
     mkdirSync(homeDir(), { recursive: true });
-    writeFileSync(configPath(), JSON.stringify({ vault, thresholds: {} }, null, 2) + '\n', { flag: 'wx' });
+    writeFileSync(configPath(), JSON.stringify({ vault, thresholds: {}, templates: [] }, null, 2) + '\n', { flag: 'wx' });
   }
   return vault;
 }
@@ -171,10 +174,46 @@ export function configuredVault() {
   return ensureVault(config.vault);
 }
 
+export const templatesDir = fileURLToPath(new URL('../templates/', import.meta.url));
+
+// The pack files in templates/, each with the id, title, summary and setup of its front matter.
+export function packs() {
+  return readdirSync(templatesDir)
+    .filter((f) => f.endsWith('.md') && f !== 'core.md')
+    .sort()
+    .map((f) => {
+      const fm = readFileSync(join(templatesDir, f), 'utf8').match(/^---\n([\s\S]*?)\n---\n/)?.[1] ?? '';
+      const meta = Object.fromEntries([...fm.matchAll(/^([\w-]+):(.*)$/gm)].map(([, k, v]) => [k, v.trim()]));
+      return { ...meta, id: f.slice(0, -3) };
+    });
+}
+
+// Lists the packs, or switches one on (add) or off (remove) in the config. Other config keys keep their text.
+export function templates(action, id) {
+  const config = loadConfig();
+  if (!config) throw new Error(`no config at ${configPath()}; set up the vault first`);
+  const on = config.templates;
+  if (!action) return packs().map((p) => `${p.id}\t${p.title}\t${on.includes(p.id) ? 'on' : 'off'}\t${p.summary}`).join('\n');
+  if (action === 'add') {
+    if (!packs().some((p) => p.id === id)) throw new Error(`template "${id}" has no pack file in ${templatesDir}`);
+    if (on.includes(id)) throw new Error(`template "${id}" is already on`);
+  } else if (!on.includes(id)) {
+    throw new Error(`template "${id}" is not on`);
+  }
+  const file = configPath();
+  const raw = JSON.parse(readFileSync(file, 'utf8'));
+  raw.templates = action === 'add' ? [...on, id] : on.filter((t) => t !== id);
+  // A temporary file and a rename, so a failed write never leaves a half-written config.
+  writeFileSync(`${file}.tmp`, JSON.stringify(raw, null, 2) + '\n');
+  renameSync(`${file}.tmp`, file);
+  return raw.templates.join('\n');
+}
+
 function main([command, flag, value]) {
   if (command === 'init' && flag === '--vault' && value) return init(value);
   if (command === 'ensure') return configuredVault();
-  throw new Error('usage: vault.mjs init --vault <path> | vault.mjs ensure');
+  if (command === 'templates' && (flag === undefined || (['add', 'remove'].includes(flag) && value))) return templates(flag, value);
+  throw new Error('usage: vault.mjs init --vault <path> | vault.mjs ensure | vault.mjs templates [add <id> | remove <id>]');
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {

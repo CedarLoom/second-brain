@@ -1,7 +1,7 @@
 // SessionStart hook (Claude Code, Codex, Gemini CLI): creates what is missing in the configured vault and tells the session where it is.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { configPath, ensureVault, loadConfig } from '../scripts/vault.mjs';
+import { configPath, ensureVault, loadConfig, packs, templatesDir } from '../scripts/vault.mjs';
 
 // The user's rules and goals, so every skill and the daily run work by them.
 function guide(vault) {
@@ -16,13 +16,25 @@ function guide(vault) {
   return text.length < 9000 ? text : `Read ${join(vault, 'rules.md')} and ${join(vault, 'goals.md')} before any work on the vault. ${how}`;
 }
 
+// The core file and each active pack file, in the config's order, so the agent reads a pack only when its work comes up.
+function templateLines(active) {
+  const ids = new Set(packs().map((p) => p.id));
+  const lines = [`second-brain core: file ${join(templatesDir, 'core.md')}.`];
+  for (const id of active) {
+    lines.push(ids.has(id)
+      ? `second-brain active template: ${id}, file ${join(templatesDir, `${id}.md`)}.`
+      : `second-brain: template "${id}" has no pack file in this version; it is skipped.`);
+  }
+  return lines.join('\n');
+}
+
 let event = 'SessionStart';
 let line;
 try {
   event = JSON.parse(readFileSync(0, 'utf8') || '{}').hook_event_name ?? event;
   const config = loadConfig();
   line = config
-    ? `second-brain vault: ${ensureVault(config.vault)} (config ${configPath()}).\n\n${guide(config.vault)}`
+    ? `second-brain vault: ${ensureVault(config.vault)} (config ${configPath()}).\n${templateLines(config.templates)}\n\n${guide(config.vault)}`
     : `second-brain: no vault set up yet (no ${configPath()}). When the user asks for one, have them run the second-brain brain-setup skill (/second-brain:brain-setup in Claude Code, $brain-setup in Codex).`;
 } catch (e) {
   // Surfaced to the session, so the agent can tell the user what to fix.
