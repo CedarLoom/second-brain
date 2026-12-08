@@ -117,7 +117,7 @@ test('two mails and a session pointer give notes, tasks, archive moves and the r
   }
 });
 
-test('a note written before its archive move fails is printed, so a rerun does not add its items again', () => {
+test('a note written before its archive move fails is printed, and a rerun of the same plan adds its items once', () => {
   const home = mkdtempSync(join(tmpdir(), 'second-brain-'));
   try {
     const env = { PATH: process.env.PATH, HOME: home };
@@ -133,6 +133,8 @@ test('a note written before its archive move fails is printed, so a rerun does n
     assert.equal(r.status, 1);
     assert.equal(r.stdout, 'added call.txt to projects/calls.md\n');
     assert.ok(existsSync(join(vault, 'inbox/call.txt')));
+    assert.equal(run(dailyScript, ['apply', planFile]).status, 0);
+    assert.equal(readFileSync(join(vault, 'projects/calls.md'), 'utf8'), '# calls\n\n## Tasks\n\n- [ ] Call Sam\n  - Source: call.txt, 2026-12-06\n');
   } finally {
     rmSync(home, { recursive: true, force: true });
   }

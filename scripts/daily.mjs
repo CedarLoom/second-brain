@@ -5,7 +5,7 @@
 // The plan is a JSON array with one entry per inbox file:
 //   { "file": "<name in inbox/>", "source": "<sender, date, subject or session>", "project": "<note name in projects/>",
 //     "tasks": [{ "text": "...", "due": "YYYY-MM-DD" }], "mentions": ["..."], "notes": ["..."] }
-import { closeSync, constants, existsSync, fstatSync, ftruncateSync, lstatSync, openSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync, writeSync } from 'node:fs';
+import { closeSync, constants, copyFileSync, existsSync, fstatSync, fsyncSync, lstatSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { constants as osConstants } from 'node:os';
 import { basename, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -30,6 +30,7 @@ function item(value, what) {
 
 // The heading level of each row: 0 for other rows, null for fenced code and its fences.
 // A fence closes on the same marker, at least as long, with nothing after it but whitespace.
+// A backtick line whose rest holds a backtick is inline code, not a fence (CommonMark 0.31.2, 4.5).
 function levels(rows) {
   let fence = null;
   return rows.map((r) => {
@@ -38,7 +39,7 @@ function levels(rows) {
       if (f && f[1][0] === fence[0] && f[1].length >= fence.length && !f[2].trim()) fence = null;
       return null;
     }
-    if (f) {
+    if (f && !(f[1][0] === '`' && f[2].includes('`'))) {
       fence = f[1];
       return null;
     }
@@ -97,28 +98,69 @@ function addToSection(text, heading, lines) {
   return rows.join('\n');
 }
 
-function addToNote(vault, entry) {
-  const note = join(vault, 'projects', `${entry.project}.md`);
-  const fd = openSync(note, constants.O_RDWR | constants.O_CREAT);
+// The note's text, or null when it does not exist. A symlink or a hard-linked note is refused: the replacement below
+// would cut it off from its other name.
+function readNote(note, name) {
+  const st = lstatSync(note, { throwIfNoEntry: false });
+  if (!st) return null;
+  if (!st.isFile() || st.nlink > 1) throw new Error(`${name} is not a plain file (a symlink or hard link?); refusing to write it`);
+  return readFileSync(note, 'utf8');
+}
+
+// Writes the whole text to the file opened with the flags and flushes it to disk.
+function writeAll(path, flags, text) {
+  const fd = openSync(path, flags);
   try {
-    let text = readFileSync(fd, 'utf8') || `# ${entry.project}\n`;
-    const source = `  - Source: ${entry.source}`;
-    const sections = [
-      ['Tasks', entry.tasks.map((t) => `- [ ] ${t.text}${t.due ? ` [due:: ${t.due}]` : ''}`)],
-      ['Mentioned', entry.mentions.map((m) => `- ${m}`)],
-      ['Notes', entry.notes.map((n) => `- ${n}`)],
-    ];
-    for (const [heading, items] of sections) if (items.length) text = addToSection(text, heading, items.flatMap((item) => [item, source]));
-    const buf = Buffer.from(text, 'utf8');
-    for (let pos = 0; pos < buf.length; ) pos += writeSync(fd, buf, pos, buf.length - pos, pos);
-    ftruncateSync(fd, buf.length);
-    const written = fstatSync(fd, { bigint: true });
-    const atPath = statSync(note, { bigint: true, throwIfNoEntry: false });
-    if (!written.nlink || !atPath || atPath.dev !== written.dev || atPath.ino !== written.ino) {
-      throw new Error(`projects/${entry.project}.md was replaced during write; ${entry.file} stayed in inbox/`);
-    }
+    writeFileSync(fd, text);
+    fsyncSync(fd);
   } finally {
     closeSync(fd);
+  }
+}
+
+// Adds the entry's items to its project note; an item already followed by the same source line, ticked or not, is not added
+// again, so a rerun after a stop adds nothing twice. An existing note is replaced in one step, and only while it still holds
+// the text the new one was built from; a note edited meanwhile stays as it is and the inbox file stays in inbox/.
+function addToNote(vault, entry) {
+  const name = `projects/${entry.project}.md`;
+  const note = join(vault, name);
+  const before = readNote(note, name);
+  let text = before || `# ${entry.project}\n`;
+  const source = `  - Source: ${entry.source}`;
+  const sections = [
+    ['Tasks', entry.tasks.map((t) => `- [ ] ${t.text}${t.due ? ` [due:: ${t.due}]` : ''}`)],
+    ['Mentioned', entry.mentions.map((m) => `- ${m}`)],
+    ['Notes', entry.notes.map((n) => `- ${n}`)],
+  ];
+  for (const [heading, items] of sections) {
+    const rows = text.split('\n');
+    const level = levels(rows);
+    const added = rows.map((r) => r.replace(/^- \[.\] /, '- [ ] '));
+    const fresh = items.filter((item) => !added.some((r, k) => level[k] === 0 && r === item && rows[k + 1] === source));
+    if (fresh.length) text = addToSection(text, heading, fresh.flatMap((item) => [item, source]));
+  }
+  if (text === before) return;
+  const changed = new Error(`${name} changed during the run; ${entry.file} stayed in inbox/`);
+  if (before === null) {
+    // shortcut: a stop while this new note is written leaves it short, and the rerun adds the cut-off item again; a new note is a few rows.
+    try {
+      writeAll(note, 'wx', text);
+    } catch (e) {
+      throw e.code === 'EEXIST' ? changed : e;
+    }
+    return;
+  }
+  // The copy carries the note's mode.
+  // shortcut: the replaced note loses its creation time and extended attributes (macOS Finder tags), which Node cannot copy; write in place with a backup if notes carry them.
+  const tmp = join(vault, 'projects', `.${entry.project}.md.${process.pid}.tmp`);
+  try {
+    copyFileSync(note, tmp, constants.COPYFILE_EXCL);
+    writeAll(tmp, constants.O_WRONLY | constants.O_TRUNC, text);
+    // shortcut: an editor save in the moment between this check and the rename is lost; no lock exists that editors honor.
+    if (readNote(note, name) !== before) throw changed;
+    renameSync(tmp, note);
+  } finally {
+    rmSync(tmp, { force: true });
   }
 }
 

@@ -4,7 +4,7 @@
 //   node scripts/rules.mjs screen                  move inbox files a rule forbids to inbox/skipped/, log each, print the log lines
 //   node scripts/rules.mjs skip <file> <heading>   the same for one inbox file, under the rule with that heading
 //   node scripts/rules.mjs audit                   print the notes that may break a rule, with the rule's heading
-import { appendFileSync, existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { appendFileSync, existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { configuredVault, localDate, moveInto } from './vault.mjs';
@@ -32,7 +32,7 @@ const ruleFor = (rules, file) => {
 export function skip(vault, file, heading) {
   const inbox = realpathSync(join(vault, 'inbox'));
   const src = resolve(file);
-  if (!existsSync(src) || !statSync(src).isFile() || realpathSync(dirname(src)) !== inbox) throw new Error(`not a file in ${inbox}: ${file}`);
+  if (!existsSync(src) || !lstatSync(src).isFile() || realpathSync(dirname(src)) !== inbox) throw new Error(`not a file in ${inbox}: ${file}`);
   if (!readRules(vault).some((r) => r.heading === heading)) throw new Error(`no rule with the heading "${heading}" in ${join(vault, 'rules.md')}`);
   const dest = moveInto(src, join(inbox, 'skipped'));
   const line = `${localDate()}\t${basename(dest).replace(/[\t\r\n]/g, ' ')}\t${heading}`;
