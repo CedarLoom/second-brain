@@ -37,12 +37,15 @@ function checkPack(text, file) {
   const words = text.split(/\s+/).filter(Boolean).length;
   if (words > 500) errors.push(`${words} words`);
 
-  const fences = [...text.matchAll(/^```.*\n([\s\S]*?)^```$/gm)].map((m) => m[1]);
-  const prose = text.replace(/^```.*\n[\s\S]*?^```$/gm, '');
+  // A fence opens with three or more backticks or tildes and closes with the same run.
+  const fence = /^(`{3,}|~{3,}).*\n([\s\S]*?)^\1$/gm;
+  const fences = [...text.matchAll(fence)].map((m) => m[2]);
+  const prose = text.replace(fence, '');
   const headings = [...prose.matchAll(/^## (.+)$/gm)].map((m) => m[1]);
   if (headings.join() !== order.join() && headings.join() !== [...order, 'Setup'].join()) errors.push(`sections: ${headings.join()}`);
 
-  const pieces = [...codeIn(prose), ...fences.flatMap((f) => f.split('\n'))];
+  const spans = codeIn(prose);
+  const pieces = [...spans, ...fences.flatMap((f) => f.split('\n'))];
   const check = (fields, key, value, shown) => {
     if (!(key in fields)) return errors.push(`field ${shown}`);
     if (value.includes('<') || key === 'criterion' || !fields[key]) return;
@@ -52,15 +55,17 @@ function checkPack(text, file) {
   for (const f of fences) {
     for (const [, key, value] of (f.match(/^---\n([\s\S]*?)\n---$/m)?.[1] ?? '').matchAll(/^([\w-]+):(.*)$/gm)) check(core.fields['front matter'], key, value.trim(), `${key}:`);
   }
+  for (const [, key, value] of spans.map((s) => s.match(/^([\w-]+): (.*)$/)).filter(Boolean)) check(core.fields['front matter'], key, value.trim(), `${key}:`);
   // Inline fields are checked anywhere in the pack, also outside code.
   for (const [, key, value] of text.matchAll(/\[([\w-]+)::\s*((?:\[\[[^\]]*\]\]|[^[\]])*)\]/g)) check(core.fields.inline, key, value.trim(), `${key}::`);
   for (const [, key] of text.matchAll(/\[([\w-]+)::/g)) if (!(key in core.fields.inline)) errors.push(`field ${key}::`);
   for (const piece of pieces) {
     const heading = piece.match(/^## .+$/)?.[0];
     if (heading && !core.headings.includes(heading)) errors.push(`heading ${heading}`);
-    const folder = piece.match(/^([a-z][\w-]*\/)/i)?.[1];
-    if (folder && !core.places.includes(folder)) errors.push(`folder ${folder}`);
-    if (/^[a-z][\w-]*\.md$/i.test(piece) && !core.places.includes(piece)) errors.push(`file ${piece}`);
+    // A path token starts after whitespace or punctuation, not inside a word, a URL or a longer path.
+    for (const [path] of piece.matchAll(/(?<![\w./-])[a-z][\w-]*(\/|\.md\b)/gi)) {
+      if (!core.places.includes(path)) errors.push(`${path.endsWith('/') ? 'folder' : 'file'} ${path}`);
+    }
   }
   return [...new Set(errors)];
 }
@@ -127,6 +132,8 @@ test('the pack check passes a good pack and names each break', () => {
   assert.deepEqual(checkPack(good, 'wins.md'), []);
   assert.deepEqual(checkPack(good.replace('title: Wins\n', '').replace('setup: on\n', 'setup: on\ntitle: Wins\n'), 'wins.md'), []);
   assert.deepEqual(checkPack(good.replace('## Never\n\nChange a win.\n', '## Never\n\nChange a win.\n\n## Setup\n\nWhich wins count?\n'), 'wins.md'), []);
+  assert.deepEqual(checkPack(good.replace('`goals.md`', '`- See projects/<name>.md` and `status: active`'), 'wins.md'), []);
+  assert.deepEqual(checkPack(good.replace('```md', '~~~md').replace('\n```\n', '\n~~~\n').replace('date: 2026-12-10', '## Log'), 'wins.md'), []);
   const cases = [
     [good, 'other.md', ['id wins is not the file name']],
     [good.replace('setup: on', 'setup: yes'), 'wins.md', ['setup yes']],
@@ -153,6 +160,12 @@ test('the pack check passes a good pack and names each break', () => {
     [good.replace('`projects/<name>.md`', '`notes/<name>.md`'), 'wins.md', ['folder notes/']],
     [good.replace('`projects/<name>.md`', '`Notes/<name>.md`'), 'wins.md', ['folder Notes/']],
     [good.replace('`goals.md`', '`wins.md`'), 'wins.md', ['file wins.md']],
+    [good.replace('`goals.md`', '`- See notes/<name>.md`'), 'wins.md', ['folder notes/']],
+    [good.replace('`goals.md`', '`See wins.md`'), 'wins.md', ['file wins.md']],
+    [good.replace('`goals.md`', '`status: blocked`'), 'wins.md', ['value status: blocked']],
+    [good.replace('`goals.md`', '`mood: good`'), 'wins.md', ['field mood:']],
+    [good.replace('```md', '~~~md').replace('\n```\n', '\n~~~\n').replace('date: 2026-12-10', 'date: tomorrow'), 'wins.md', ['value date: tomorrow']],
+    [good.replace('```md', '````md').replace('\n```\n', '\n````\n').replace('date: 2026-12-10', 'date: tomorrow'), 'wins.md', ['value date: tomorrow']],
   ];
   for (const [text, file, errors] of cases) assert.deepEqual(checkPack(text, file), errors, errors[0]);
 });
