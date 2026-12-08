@@ -1,6 +1,6 @@
 ---
 name: brain-setup
-description: Set up or change your second brain, one round at a time: the vault folder, your goals, your manager and key people, and your rules.
+description: Set up or change your second brain, one round at a time: the vault folder, your goals, your manager and key people, your employer's rules and review criteria, and your rules.
 disable-model-invocation: true
 ---
 
@@ -12,7 +12,7 @@ The scripts are `<this skill's folder>/../../scripts/vault.mjs` and `<this skill
 
 ## Rerun
 
-The session start context names the vault once it is set up. Then skip round 1, ask which of goals, people and rules to change, and run only those rounds. Change only `goals.md`, `rules.md` and the people notes the user names; every other note keeps its text.
+The session start context names the vault once it is set up. Then skip round 1, ask which of goals, people, employer and rules to change, and run only those rounds. Change only `goals.md`, `rules.md` and the people notes the user names; every other note keeps its text.
 
 ## 1. Vault folder
 
@@ -34,7 +34,7 @@ People: [[Sam Lee]], [[Riya Patel]]
 What success looks like, in the user's words.
 ```
 
-Dates are `YYYY-MM-DD`. People are links to their note names in `people/`. On a rerun, show the current goals and change only what the user asks.
+Dates are `YYYY-MM-DD`. People are links to their note names in `people/`. On a rerun, show the current goals and change only what the user asks. Keep `## Review criteria` as it is: the employer round writes it.
 
 Done when every goal has a target date and its people.
 
@@ -52,24 +52,31 @@ An existing note keeps its text: show the facts it lacks and add those the user 
 
 Done when every person named here and in `goals.md` has a note.
 
-## 4. Rules
+## 4. Employer
 
-Ask for the company rules and the personal rules on what may go into the vault, pasted or as a file path. For a path, read the file. Write `rules.md` in the vault with the rules verbatim, in the user's words:
+Follow the steps of `<this skill's folder>/../employer/SKILL.md`. It writes `## Employer rules` in `rules.md` and `## Review criteria` in `goals.md` from the company documents the user names.
+
+Done when that skill reports, or the user skips the round.
+
+## 5. Your rules
+
+Ask for the user's personal rules on what may go into the vault, pasted or as a file path. For a path, read the file. Write them under `## Your rules` in `rules.md`, verbatim, in the user's words; add the heading at the end where it is missing:
 
 ```markdown
-# Rules
+## Your rules
 
-## No notes from #payroll
+### No notes from #payroll
 Nothing from the payroll channel goes into my notes.
 Skip: #payroll
 ```
 
-- Each rule sits under its own `##` heading. Keep the text's own headings; where it has none, add a short heading that names the rule. A skipped file is logged with this heading.
+- Each rule sits under its own `###` heading. Keep the text's own headings as `###` headings; where it has none, add a short heading that names the rule. A skipped file is logged with this heading.
+- Leave `## Employer rules` as it is: the employer round writes it.
 - A `Skip:` line names one piece of text that marks a file the rule forbids, such as a channel, sender or project code. Ingest moves an inbox file that contains it, in its name or content, to `inbox/skipped/` and logs one line in `skipped.log`: the date, the file name and the rule's heading. Propose Skip lines for each rule, specific enough that ordinary words never match (`#payroll`, not `pay`), and add those the user confirms.
 
-On a rerun, show `rules.md` and change only what the user asks.
+On a rerun, show every part of `rules.md` but `## Employer rules`, and change only what the user asks.
 
-Done when the user confirms `rules.md`. Then run `node rules.mjs audit` and show its lines: the notes that may break a rule, each with its rule. Move or delete nothing.
+Done when the user confirms their rules. Then run `node rules.mjs audit` and show its lines: the notes that may break a rule, each with its rule. Move or delete nothing.
 
 ## Report
 

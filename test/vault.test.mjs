@@ -31,6 +31,7 @@ test('init writes the default config and creates the whole vault', () => {
   for (const p of ['inbox', 'archive', 'projects', 'people', 'daily', 'research', 'poc', 'goals.md', 'rules.md']) {
     assert.ok(existsSync(join(home, 'brain', p)), p);
   }
+  assert.match(readFileSync(join(home, 'brain/rules.md'), 'utf8'), /^## Employer rules\n\n## Your rules\n$/m);
 });
 
 test('ensure recreates missing parts and keeps the user\'s files', () => {
