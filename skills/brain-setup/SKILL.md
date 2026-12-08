@@ -74,9 +74,9 @@ Skip: #payroll
 - Leave `## Employer rules` as it is: the employer round writes it.
 - A `Skip:` line names one piece of text that marks a file the rule forbids, such as a channel, sender or project code. Ingest moves an inbox file that contains it, in its name or content, to `inbox/skipped/` and logs one line in `skipped.log`: the date, the file name and the rule's heading. Propose Skip lines for each rule, specific enough that ordinary words never match (`#payroll`, not `pay`), and add those the user confirms.
 
-On a rerun, show `## Your rules` and change only what the user asks.
+On a rerun, show every part of `rules.md` but `## Employer rules`, and change only what the user asks.
 
-Done when the user confirms `## Your rules`. Then run `node rules.mjs audit` and show its lines: the notes that may break a rule, each with its rule. Move or delete nothing.
+Done when the user confirms their rules. Then run `node rules.mjs audit` and show its lines: the notes that may break a rule, each with its rule. Move or delete nothing.
 
 ## Report
 
