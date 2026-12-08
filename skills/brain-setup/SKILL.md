@@ -1,5 +1,5 @@
 ---
-name: setup
+name: brain-setup
 description: Set up or change your second brain, one round at a time: the vault folder, your goals, your manager and key people, and your rules.
 disable-model-invocation: true
 ---

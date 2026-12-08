@@ -23,7 +23,7 @@ try {
   const config = loadConfig();
   line = config
     ? `second-brain vault: ${ensureVault(config.vault)} (config ${configPath()}).\n\n${guide(config.vault)}`
-    : `second-brain: no vault set up yet (no ${configPath()}). When the user asks for one, have them run the second-brain setup skill (/second-brain:setup in Claude Code; in Codex, from the /skills list).`;
+    : `second-brain: no vault set up yet (no ${configPath()}). When the user asks for one, have them run the second-brain brain-setup skill (/second-brain:brain-setup in Claude Code, $brain-setup in Codex).`;
 } catch (e) {
   // Surfaced to the session, so the agent can tell the user what to fix.
   line = `second-brain: ${e.message}`;

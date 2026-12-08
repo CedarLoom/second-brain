@@ -37,7 +37,7 @@ gemini extensions install https://github.com/CedarLoom/second-brain
 
 ## First use
 
-Run the setup skill: `/second-brain:setup` in Claude Code, the setup skill from the `/skills` list in Codex, or ask Gemini CLI to run the second-brain setup skill. It asks, one round at a time, for:
+Run the brain-setup skill: `/second-brain:brain-setup` in Claude Code, `$brain-setup` in Codex, or ask Gemini CLI to run the second-brain brain-setup skill. It asks, one round at a time, for:
 
 1. The vault folder. It writes the config and creates the vault.
 2. Your goals, each with a target date and the people who matter for it, written to `goals.md`.
@@ -85,7 +85,8 @@ On macOS the vault may not be under `~/Desktop` or `~/Documents`. macOS privacy 
 
 | Claude Code | Codex | Does |
 |---|---|---|
-| `/second-brain:research <question>` | `$research <question>` | Researches the question and writes `research/<date>-<slug>.md` with its sources, linked from the project note |
+| `/second-brain:brain-setup` | `$brain-setup` | Sets up or changes your second brain, one round at a time: the vault folder, your goals, your manager and key people, and your rules |
+| `/second-brain:dig <question>` | `$dig <question>` | Researches the question and writes `research/<date>-<slug>.md` with its sources, linked from the project note |
 | `/second-brain:ask <question>` | `$ask <question>` | Answers the question from the vault alone, citing the note and line behind each claim, or says that the vault holds no answer |
 | `/second-brain:poc <idea>` | `$poc <idea>` | Builds a small proof of concept in `poc/<slug>/`. When [CedarLoom](https://github.com/CedarLoom/cedarloom) is installed and you name a repository, it files one issue there instead |
 
