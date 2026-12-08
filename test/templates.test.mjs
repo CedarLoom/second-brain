@@ -12,11 +12,12 @@ const codeIn = (s) => [...s.matchAll(/`([^`\n]+)`/g)].map((m) => m[1]);
 function parseCore(text) {
   const s = sectionsOf(text);
   const places = [...s.Places.matchAll(/^- `([^`]+)`/gm)].map((m) => m[1]);
-  const fields = {};
-  for (const [, name, values] of s['Fields and values'].matchAll(/^\| `(\w+)` \| [^|]+ \| ([^|]+) \|$/gm)) {
+  const fields = { 'front matter': {}, inline: {} };
+  for (const [, name, where, values] of s['Fields and values'].matchAll(/^\| `(\w+)` \| (front matter|inline)[^|]* \| ([^|]+) \|$/gm)) {
     // A cell of code values lists the allowed values; any other cell allows any value.
     const list = /^(`[^`]+`(, )?)+$/.test(values.trim()) ? codeIn(values) : null;
-    fields[name] = fields[name] === undefined ? list : list && fields[name] && [...fields[name], ...list];
+    const place = fields[where];
+    place[name] = place[name] === undefined ? list : list && place[name] && [...place[name], ...list];
   }
   return { sections: Object.keys(s), places, fields, headings: codeIn(s.Headings).filter((c) => c.startsWith('## ')) };
 }
@@ -27,8 +28,9 @@ const order = ['When', 'Ingest', 'Review', 'Ask', 'Never'];
 function checkPack(text, file) {
   const errors = [];
   const fm = text.match(/^---\n([\s\S]*?)\n---\n/);
-  const meta = Object.fromEntries((fm?.[1] ?? '').split('\n').map((l) => l.match(/^(\w+): *(.*)$/)).filter(Boolean).map((m) => [m[1], m[2]]));
-  if (Object.keys(meta).join() !== 'id,title,summary,setup') errors.push(`front matter keys: ${Object.keys(meta).join()}`);
+  const lines = (fm?.[1] ?? '').split('\n').map((l) => l.match(/^([\w-]+):(.*)$/) ?? [l, l, '']);
+  const meta = Object.fromEntries(lines.map(([, key, value]) => [key, value.trim()]));
+  if (lines.map(([, key]) => key).sort().join() !== 'id,setup,summary,title') errors.push(`front matter keys: ${lines.map(([, key]) => key).join()}`);
   if (meta.id !== file.replace(/\.md$/, '')) errors.push(`id ${meta.id} is not the file name`);
   if (!meta.title || !meta.summary) errors.push('empty title or summary');
   if (!['on', 'off'].includes(meta.setup)) errors.push(`setup ${meta.setup}`);
@@ -41,31 +43,40 @@ function checkPack(text, file) {
   if (headings.join() !== order.join() && headings.join() !== [...order, 'Setup'].join()) errors.push(`sections: ${headings.join()}`);
 
   const pieces = [...codeIn(prose), ...fences.flatMap((f) => f.split('\n'))];
-  const frontMatterKeys = fences.flatMap((f) => [...(f.match(/^---\n([\s\S]*?)\n---$/m)?.[1] ?? '').matchAll(/^(\w+):/gm)].map((m) => m[1]));
-  for (const key of frontMatterKeys) if (!(key in core.fields)) errors.push(`field ${key}`);
+  const check = (fields, key, value, shown) => {
+    if (!(key in fields)) return errors.push(`field ${shown}`);
+    if (value.includes('<') || key === 'criterion' || !fields[key]) return;
+    const ok = fields[key].join() === 'YYYY-MM-DD' ? /^\d{4}-\d{2}-\d{2}$/.test(value) : fields[key].includes(value);
+    if (!ok) errors.push(`value ${shown} ${value}`);
+  };
+  for (const f of fences) {
+    for (const [, key, value] of (f.match(/^---\n([\s\S]*?)\n---$/m)?.[1] ?? '').matchAll(/^([\w-]+):(.*)$/gm)) check(core.fields['front matter'], key, value.trim(), `${key}:`);
+  }
+  // Inline fields are checked anywhere in the pack, also outside code.
+  for (const [, key, value] of text.matchAll(/\[([\w-]+)::\s*((?:\[\[[^\]]*\]\]|[^[\]])*)\]/g)) check(core.fields.inline, key, value.trim(), `${key}::`);
+  for (const [, key] of text.matchAll(/\[([\w-]+)::/g)) if (!(key in core.fields.inline)) errors.push(`field ${key}::`);
   for (const piece of pieces) {
-    for (const [, key, value] of piece.matchAll(/\[(\w+)::\s*((?:\[\[[^\]]*\]\]|[^[\]])*)\]/g)) {
-      if (!(key in core.fields)) errors.push(`field ${key}`);
-      else if (value.includes('<') || key === 'criterion') continue;
-      else if (core.fields[key]?.join() === 'YYYY-MM-DD' ? !/^\d{4}-\d{2}-\d{2}$/.test(value) : core.fields[key] && !core.fields[key].includes(value.trim())) errors.push(`value ${key}:: ${value}`);
-    }
     const heading = piece.match(/^## .+$/)?.[0];
     if (heading && !core.headings.includes(heading)) errors.push(`heading ${heading}`);
-    const folder = piece.match(/^([a-z][\w-]*\/)/)?.[1];
+    const folder = piece.match(/^([a-z][\w-]*\/)/i)?.[1];
     if (folder && !core.places.includes(folder)) errors.push(`folder ${folder}`);
-    if (/^[a-z][\w-]*\.md$/.test(piece) && !core.places.includes(piece)) errors.push(`file ${piece}`);
+    if (/^[a-z][\w-]*\.md$/i.test(piece) && !core.places.includes(piece)) errors.push(`file ${piece}`);
   }
-  return errors;
+  return [...new Set(errors)];
 }
 
 test('the core defines its sections, places and field values', () => {
   for (const s of ['Places', 'Note shapes', 'Fields and values', 'Headings', 'Filing contract', 'Never', 'Daily run', 'Ask']) assert.ok(core.sections.includes(s), s);
   assert.deepEqual(core.places, ['inbox/', 'archive/', 'projects/', 'people/', 'daily/', 'research/', 'poc/', 'goals.md', 'rules.md']);
   assert.deepEqual(core.fields, {
-    date: ['YYYY-MM-DD'], people: null, project: null, source: null, status: ['active', 'paused', 'done', 'accepted', 'superseded'],
-    aliases: null, org: null, role: null, relation: ['manager', 'report', 'peer', 'stakeholder', 'external'], repos: null, keywords: null,
-    owe: null, wait: null, due: ['YYYY-MM-DD'], completion: ['YYYY-MM-DD'], kind: ['delivery', 'collaboration', 'docs', 'company', 'learned'],
-    effect: null, seen: null, criterion: null,
+    'front matter': {
+      date: ['YYYY-MM-DD'], people: null, project: null, source: null, status: ['active', 'paused', 'done'],
+      aliases: null, org: null, role: null, relation: ['manager', 'report', 'peer', 'stakeholder', 'external'], repos: null, keywords: null,
+    },
+    inline: {
+      status: ['accepted', 'superseded'], owe: null, wait: null, due: ['YYYY-MM-DD'], completion: ['YYYY-MM-DD'],
+      kind: ['delivery', 'collaboration', 'docs', 'company', 'learned'], effect: null, seen: null, criterion: null, project: null,
+    },
   });
   assert.deepEqual(core.headings, ['## Working with', '## Log', '## Log', '## Tasks', '## Decisions', '## Wins', '## Commitments', '## Meetings', '## Wins',
     '## Commitments', '## Weekly status', '## Review', '## Goals', '## Audience', '## Review criteria', '## Employer rules', '## Your rules']);
@@ -114,20 +125,33 @@ Change a win.
 
 test('the pack check passes a good pack and names each break', () => {
   assert.deepEqual(checkPack(good, 'wins.md'), []);
+  assert.deepEqual(checkPack(good.replace('title: Wins\n', '').replace('setup: on\n', 'setup: on\ntitle: Wins\n'), 'wins.md'), []);
   assert.deepEqual(checkPack(good.replace('## Never\n\nChange a win.\n', '## Never\n\nChange a win.\n\n## Setup\n\nWhich wins count?\n'), 'wins.md'), []);
   const cases = [
     [good, 'other.md', ['id wins is not the file name']],
     [good.replace('setup: on', 'setup: yes'), 'wins.md', ['setup yes']],
     [good.replace('setup: on\n', 'setup: on\nneeds: crm\n'), 'wins.md', ['front matter keys: id,title,summary,setup,needs']],
+    [good.replace('setup: on\n', 'setup: on\nnot a key\n'), 'wins.md', ['front matter keys: id,title,summary,setup,not a key']],
+    [good.replace('setup: on\n', 'setup: off\nsetup: on\n'), 'wins.md', ['front matter keys: id,title,summary,setup,setup']],
+    [good.replace('title: Wins', 'title: '), 'wins.md', ['empty title or summary']],
+    [good.replace('[kind:: delivery]', '[due-date:: 2026-12-10]'), 'wins.md', ['field due-date::']],
+    [good.replace('date: 2026-12-10', 'created-at: 2026-12-10'), 'wins.md', ['field created-at:']],
     [good.replace('## Ask', '## Asks'), 'wins.md', ['sections: When,Ingest,Review,Asks,Never']],
     [good.replace('## Review\n', '## Extra\n\nMore.\n\n## Review\n'), 'wins.md', ['sections: When,Ingest,Extra,Review,Ask,Never']],
-    [good + ' word'.repeat(500), 'wins.md', [`${good.split(/\s+/).filter(Boolean).length + 500} words`]],
-    [good.replace('[kind:: delivery]', '[mood:: happy]'), 'wins.md', ['field mood']],
+    [good + ' word'.repeat(500), 'wins.md', ['576 words']],
+    [good.replace('[kind:: delivery]', '[mood:: happy]'), 'wins.md', ['field mood::']],
+    [good.replace('Change a win.', 'Change a [mood:: see [doc](x)] win.'), 'wins.md', ['field mood::']],
     [good.replace('[kind:: delivery]', '[kind:: luck]'), 'wins.md', ['value kind:: luck']],
+    [good.replace('[kind:: delivery]', '[status:: active]'), 'wins.md', ['value status:: active']],
+    [good.replace('[kind:: delivery]', '[org:: Acme]'), 'wins.md', ['field org::']],
     [good.replace('[due:: 2026-12-10]', '[due:: Friday]'), 'wins.md', ['value due:: Friday']],
-    [good.replace('date: 2026-12-10', 'mood: good'), 'wins.md', ['field mood']],
+    [good.replace('date: 2026-12-10', 'mood: good'), 'wins.md', ['field mood:']],
+    [good.replace('date: 2026-12-10', 'date: tomorrow'), 'wins.md', ['value date: tomorrow']],
+    [good.replace('date: 2026-12-10', 'status: blocked'), 'wins.md', ['value status: blocked']],
+    [good.replace('date: 2026-12-10', 'due: 2026-12-10'), 'wins.md', ['field due:']],
     [good.replace('`## Wins`', '`## Highlights`'), 'wins.md', ['heading ## Highlights']],
     [good.replace('`projects/<name>.md`', '`notes/<name>.md`'), 'wins.md', ['folder notes/']],
+    [good.replace('`projects/<name>.md`', '`Notes/<name>.md`'), 'wins.md', ['folder Notes/']],
     [good.replace('`goals.md`', '`wins.md`'), 'wins.md', ['file wins.md']],
   ];
   for (const [text, file, errors] of cases) assert.deepEqual(checkPack(text, file), errors, errors[0]);
