@@ -1,6 +1,6 @@
 // Session end hook: leaves one pointer to a session in the vault's inbox/.
 // Claude Code and Codex run it on SessionEnd. Antigravity has no SessionEnd, so it runs it on Stop, after every turn,
-// and the first Stop of a conversation writes the pointer.
+// and the first Stop of a root conversation that finds the vault writes the pointer.
 // The pointer names the session and its transcript; it copies nothing from the transcript.
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
