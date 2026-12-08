@@ -42,16 +42,19 @@ Run the brain-setup skill: `/second-brain:brain-setup` in Claude Code, `$brain-s
 1. The vault folder. It writes the config and creates the vault.
 2. Your goals, each with a target date and the people who matter for it, written to `goals.md`.
 3. Your manager and key people, each with a note in `people/`.
-4. Your company and personal rules, pasted or as a file path, kept in your words in `rules.md`.
+4. Your employer's documents, read by the employer skill: the rules that bear on the vault go into `rules.md` under `## Employer rules`, your review criteria into `goals.md` under `## Review criteria`.
+5. Your personal rules, pasted or as a file path, kept in your words in `rules.md` under `## Your rules`.
 
-Run it again to change your goals, people or rules; it leaves your other notes as they are. Every session loads `rules.md` and `goals.md`, so each skill works by your rules and toward your goals.
+Run it again to change your goals, people, employer rules, criteria or rules; it leaves your other notes as they are. Every session loads `rules.md` and `goals.md`, so each skill works by your rules and toward your goals.
 
 ## Rules
 
-Each rule in `rules.md` sits under its own heading. A `Skip:` line in a rule names text that marks a file the rule forbids, such as a channel name:
+`rules.md` has two parts. `## Employer rules` holds what the employer skill noted from your company documents, one plain sentence per rule with its source; it enforces nothing by itself. `## Your rules` holds your own rules, each under its own heading. A `Skip:` line in a rule names text that marks a file the rule forbids, such as a channel name:
 
 ```markdown
-## No notes from #payroll
+## Your rules
+
+### No notes from #payroll
 Nothing from the payroll channel goes into my notes.
 Skip: #payroll
 ```
@@ -71,8 +74,8 @@ The vault is a plain folder of Markdown files:
 | `daily/` | One note per day, with the daily review |
 | `research/` | Research notes |
 | `poc/` | Proofs of concept |
-| `goals.md` | Your goals, and who should see your work |
-| `rules.md` | Your rules for what may go into the vault |
+| `goals.md` | Your goals, who should see your work, and your review criteria |
+| `rules.md` | Your employer's rules and your own for what may go into the vault |
 | `skipped.log` | One line per inbox file a rule made ingest skip |
 
 At each session start the plugin creates the folders and files that are missing in the vault. It never overwrites or deletes a file there. When the vault folder itself is missing, for example moved or on a drive that is not mounted, it creates nothing and tells the agent instead.
@@ -85,13 +88,14 @@ On macOS the vault may not be under `~/Desktop` or `~/Documents`. macOS privacy 
 
 | Claude Code | Codex | Does |
 |---|---|---|
-| `/second-brain:brain-setup` | `$brain-setup` | Sets up or changes your second brain, one round at a time: the vault folder, your goals, your manager and key people, and your rules |
+| `/second-brain:brain-setup` | `$brain-setup` | Sets up or changes your second brain, one round at a time: the vault folder, your goals, your manager and key people, your employer's rules and review criteria, and your rules |
+| `/second-brain:employer` | `$employer` | Reads the company documents you name (file, URL or pasted text) and notes, with sources, the employer rules in `rules.md` and your review criteria in `goals.md`. A rerun shows what changed and writes after your yes |
 | `/second-brain:dig <question>` | `$dig <question>` | Researches the question and writes `research/<date>-<slug>.md` with its sources, linked from the project note |
 | `/second-brain:ask <question>` | `$ask <question>` | Answers the question from the vault alone, citing the note and line behind each claim, or says that the vault holds no answer |
 | `/second-brain:poc <idea>` | `$poc <idea>` | Builds a small proof of concept in `poc/<slug>/`. When [CedarLoom](https://github.com/CedarLoom/cedarloom) is installed and you name a repository, it files one issue there instead |
 | `/second-brain:daily` | `$daily` | Turns the inbox into project notes and tasks, archives the raw files and appends the day's review to `daily/<date>.md` |
 
-In Gemini CLI, ask in plain words, for example `Ask the brain <question>`, `Research <question>`, `Build a proof of concept of <idea>` or `Run the second-brain daily skill`.
+In Gemini CLI, ask in plain words, for example `Ask the brain <question>`, `Research <question>`, `Build a proof of concept of <idea>`, `Run the second-brain employer skill` or `Run the second-brain daily skill`.
 
 No command sends a message or spends money; the one issue that `poc` may file is the only thing it posts. All keep to your `rules.md`.
 
