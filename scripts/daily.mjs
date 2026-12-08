@@ -101,10 +101,22 @@ function addToSection(text, heading, lines) {
 // The note's text, or null when it does not exist. A symlink or a hard-linked note is refused: the replacement below
 // would cut it off from its other name.
 function readNote(note, name) {
-  const st = lstatSync(note, { throwIfNoEntry: false });
-  if (!st) return null;
-  if (!st.isFile() || st.nlink > 1) throw new Error(`${name} is not a plain file (a symlink or hard link?); refusing to write it`);
-  return readFileSync(note, 'utf8');
+  const refused = new Error(`${name} is not a plain file (a symlink or hard link?); refusing to write it`);
+  let fd;
+  try {
+    // One descriptor for the check and the read; O_NONBLOCK so a FIFO does not hang the open.
+    fd = openSync(note, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  } catch (e) {
+    if (e.code === 'ENOENT') return null;
+    throw e.code === 'ELOOP' ? refused : e;
+  }
+  try {
+    const st = fstatSync(fd);
+    if (!st.isFile() || st.nlink > 1) throw refused;
+    return readFileSync(fd, 'utf8');
+  } finally {
+    closeSync(fd);
+  }
 }
 
 // Writes the whole text to the file opened with the flags and flushes it to disk.
