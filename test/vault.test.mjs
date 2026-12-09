@@ -116,7 +116,7 @@ test('the end hook writes one pointer into the configured inbox, and nothing wit
   const event = (id) => JSON.stringify({ hook_event_name: 'SessionEnd', session_id: id, transcript_path: '/t/abc.jsonl', cwd: '/work/web-shop', reason: 'exit' });
   const none = run(endHook, [], home, {}, event('abc'));
   assert.equal(none.status, 0, none.stderr);
-  assert.equal(none.stdout, '{}');
+  assert.equal(none.stdout, '');
   assert.deepEqual(readdirSync(home), []);
   assert.equal(run(script, ['init', '--vault', '~/brain'], home).status, 0);
   const bad = run(endHook, [], home, {}, event('../../x'));
@@ -126,10 +126,68 @@ test('the end hook writes one pointer into the configured inbox, and nothing wit
   assert.deepEqual(readdirSync(join(home, 'brain/inbox')), []);
   const r = run(endHook, [], home, {}, event('abc'));
   assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, '');
   const [file, ...rest] = readdirSync(join(home, 'brain/inbox'));
   assert.deepEqual(rest, []);
   assert.match(file, /^session-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-\d{3}Z-claude-code-abc\.json$/);
   const { ended_at, ...pointer } = JSON.parse(readFileSync(join(home, 'brain/inbox', file), 'utf8'));
   assert.deepEqual(pointer, { agent: 'claude-code', project: 'web-shop', session_id: 'abc', transcript_path: '/t/abc.jsonl' });
   assert.ok(Math.abs(Date.parse(ended_at) - Date.now()) < 60_000, ended_at);
+});
+
+test('on Antigravity the first Stop of a conversation writes its one pointer, marked outside the vault', () => {
+  const home = scratch();
+  const stop = (id, extra = {}) => JSON.stringify({ hookEventName: 'Stop', conversationId: id, transcriptPath: '/t/c1/transcript.jsonl', cwd: '/work/web-shop', executionNum: 0, fullyIdle: true, ...extra });
+  const none = run(endHook, ['antigravity'], home, {}, stop('c1'));
+  assert.equal(none.status, 0, none.stderr);
+  assert.equal(none.stdout, '{"decision":"stop"}');
+  assert.deepEqual(readdirSync(home), []);
+  assert.equal(run(script, ['init', '--vault', '~/brain'], home).status, 0);
+  const inbox = join(home, 'brain/inbox');
+  // A missing vault fails the Stop and leaves no mark, so the next Stop after it is back writes the pointer.
+  rmSync(join(home, 'brain'), { recursive: true });
+  const gone = run(endHook, ['antigravity'], home, {}, stop('c1'));
+  assert.equal(gone.status, 1);
+  assert.match(gone.stderr, /is missing/);
+  assert.ok(!existsSync(join(home, '.config/second-brain/antigravity/c1')));
+  mkdirSync(join(home, 'brain'));
+  for (const extra of [{}, { executionNum: 1 }, {}]) {
+    const r = run(endHook, ['antigravity'], home, {}, stop('c1', extra));
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout, '{"decision":"stop"}');
+  }
+  const [file, ...rest] = readdirSync(inbox);
+  assert.deepEqual(rest, []);
+  assert.match(file, /^session-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-\d{3}Z-antigravity-c1\.json$/);
+  const { ended_at, ...pointer } = JSON.parse(readFileSync(join(inbox, file), 'utf8'));
+  assert.deepEqual(pointer, { agent: 'antigravity', project: 'web-shop', session_id: 'c1', transcript_path: '/t/c1/transcript.jsonl' });
+  assert.ok(Math.abs(Date.parse(ended_at) - Date.now()) < 60_000, ended_at);
+  assert.deepEqual(readdirSync(join(home, '.config/second-brain/antigravity')), ['c1']);
+  // Once the daily run moved the pointer out of inbox/, a later Stop still writes nothing.
+  rmSync(join(inbox, file));
+  assert.equal(run(endHook, ['antigravity'], home, {}, stop('c1')).status, 0);
+  assert.deepEqual(readdirSync(inbox), []);
+  // A conversation that has its pointer needs no vault on later Stops.
+  rmSync(join(home, 'brain'), { recursive: true });
+  assert.equal(run(endHook, ['antigravity'], home, {}, stop('c1')).status, 0);
+  mkdirSync(join(home, 'brain'));
+  // Another conversation gets its own pointer; without cwd its project is the workspace folder, never the plugin folder.
+  assert.equal(run(endHook, ['antigravity'], home, {}, stop('c2', { rootConversationId: 'c2', cwd: undefined, workspacePaths: ['/work/api'] })).status, 0);
+  const [other] = readdirSync(inbox);
+  assert.equal(JSON.parse(readFileSync(join(inbox, other), 'utf8')).project, 'api');
+  // A subagent's Stop in that conversation writes nothing.
+  assert.equal(run(endHook, ['antigravity'], home, {}, stop('s1', { rootConversationId: 'c2' })).status, 0);
+  assert.deepEqual(readdirSync(inbox), [other]);
+  // A pointer that cannot be written takes its mark back, so a later Stop retries.
+  chmodSync(inbox, 0o500);
+  try {
+    assert.equal(run(endHook, ['antigravity'], home, {}, stop('c3')).status, 1);
+  } finally {
+    chmodSync(inbox, 0o700);
+  }
+  const bad = run(endHook, ['antigravity'], home, {}, stop('../x'));
+  assert.equal(bad.status, 1);
+  assert.match(bad.stderr, /unusable conversationId/);
+  assert.deepEqual(readdirSync(join(home, '.config/second-brain')).sort(), ['antigravity', 'config.json']);
+  assert.deepEqual(readdirSync(join(home, '.config/second-brain/antigravity')).sort(), ['c1', 'c2']);
 });
