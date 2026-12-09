@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // The user's rules in rules.md, applied to the vault. Each rule sits under its own heading; a line `Skip: <text>`
-// in a rule names text that marks a file the rule forbids (case-insensitive, in the file's name or content).
+// in a rule names text that marks a file the rule forbids (case-insensitive, in the file's name or content; an inbox file's
+// name includes its folder, such as web-shop/notes.txt).
 //   node scripts/rules.mjs screen                  move inbox files a rule forbids to inbox/skipped/, log each, print the log lines
 //   node scripts/rules.mjs skip <file> <heading>   the same for one inbox file, under the rule with that heading
 // The inbox files are those inboxFiles lists: the top of inbox/ and one level of subfolders, such as inbox/web-shop/.

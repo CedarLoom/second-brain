@@ -93,8 +93,8 @@ function checkPlan(vault, plan, active) {
     const at = `files[${i}]`;
     if (!entry || typeof entry !== 'object') throw new Error(`${at} must be an object`);
     const named = oneLine(entry.file, `${at}.file`);
-    // The listed name, matched in any Unicode normalization: macOS ignores it in names, and an agent may write either form.
-    const file = inbox.find((f) => f.normalize('NFC') === named.normalize('NFC'));
+    // The listed name, exactly or else in any Unicode normalization: macOS ignores it in names, and an agent may write either form.
+    const file = inbox.find((f) => f === named) ?? inbox.find((f) => f.normalize('NFC') === named.normalize('NFC'));
     if (!file || !INGEST.test(file) || seen.has(file)) {
       throw new Error(`${at}.file is not a .eml, .msg, .txt, .md or .json file in inbox/ or one of its folders, or named twice: ${named}`);
     }
@@ -116,7 +116,8 @@ function checkPlan(vault, plan, active) {
       const heading = oneLine(a.heading, `${w}.heading`);
       if (!HEADINGS[m[1]].includes(heading)) throw new Error(`${w}.heading must be one of ${HEADINGS[m[1]].join(', ')} in ${m[1]}/: ${heading}`);
       const task = heading === 'Tasks' || heading === 'Commitments';
-      return { note, fresh: `# ${m[2]}\n`, path: [`## ${heading}`], lines: sourced(lines(a.lines, `${w}.lines`, task)) };
+      // A project folder's note as its folder stores the name, so Linux, which keeps both normalizations apart, gets no second note.
+      return { note: m[1] === 'projects' && project ? project : note, fresh: `# ${m[2]}\n`, path: [`## ${heading}`], lines: sourced(lines(a.lines, `${w}.lines`, task)) };
     });
     const meetings = list(entry.meetings, `${at}.meetings`).map((mt, j) => {
       const w = `${at}.meetings[${j}]`;

@@ -97,6 +97,8 @@ test('inbox copies a handed-over item into its project folder or general/, never
   const vault = join(home, 'brain');
   writeFileSync(join(vault, 'projects/web-shop.md'), '# web-shop\n');
   writeFileSync(join(vault, 'projects/linked.md'), '# linked\n');
+  // A note named General.md still gives no second general folder.
+  writeFileSync(join(vault, 'projects/General.md'), '# General\n');
   const mail = join(home, 'mail.eml');
   writeFileSync(mail, 'Subject: Checkout\n');
   utimesSync(mail, new Date('2026-12-01T10:00:00Z'), new Date('2026-12-01T10:00:00Z'));

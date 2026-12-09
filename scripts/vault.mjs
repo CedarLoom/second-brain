@@ -218,9 +218,6 @@ export function templates(action, id) {
   return raw.templates.join('\n');
 }
 
-// Saves a handed-over item as a new file in inbox/<folder>/: a copy of the file with its name and modification time, or the
-// text as <date>.md. A taken name gets -1, -2 and so on; nothing is overwritten and the original stays where it is.
-// A project folder needs its note in projects/, so no folder is made for a project without one.
 // Writes the data to a file that must be new; a write that fails halfway leaves no short file.
 function writeNew(dest, data) {
   const fd = openSync(dest, 'wx');
@@ -238,13 +235,17 @@ function writeNew(dest, data) {
 export const isSkipped = (name) => name.toLowerCase() === 'skipped';
 export const isGeneral = (name) => name.toLowerCase() === 'general';
 
+// Saves a handed-over item as a new file in inbox/<folder>/: a copy of the file with its name and modification time, or the
+// text as <date>.md. A taken name gets -1, -2 and so on; nothing is overwritten and the original stays where it is.
+// A project folder needs its note in projects/, so no folder is made for a project without one.
 export function inbox(folder, src) {
   const vault = configuredVault();
   const bad = typeof folder !== 'string' || !folder || /[/\\]/.test(folder) || folder.startsWith('.') || isSkipped(folder) || (isGeneral(folder) && folder !== 'general');
   if (bad) throw new Error(`the inbox folder must be general or a project name: ${folder}`);
-  // The note's name as stored, matched exactly up to Unicode normalization, so the folder is named as the note is.
-  const note = folder === 'general' ? null : readdirSync(join(vault, 'projects'), { withFileTypes: true })
-    .find((e) => e.isFile() && e.name.normalize('NFC') === `${folder}.md`.normalize('NFC'));
+  // The note's name as stored, exactly or else up to Unicode normalization, so the folder is named as the note is.
+  const notes = folder === 'general' ? [] : readdirSync(join(vault, 'projects'), { withFileTypes: true }).filter((e) => e.isFile());
+  const note = folder === 'general' ? null : notes.find((e) => e.name === `${folder}.md`)
+    ?? notes.find((e) => e.name.normalize('NFC') === `${folder}.md`.normalize('NFC'));
   if (note === undefined) throw new Error(`no project note projects/${folder}.md: save into general instead`);
   if (note) folder = note.name.slice(0, -3);
   let data = null;
