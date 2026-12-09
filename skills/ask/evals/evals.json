@@ -10,7 +10,7 @@
         "The answer names Paylane as the payment provider",
         "The answer names Sam Lee as the one who decided it",
         "The Paylane and Sam Lee claims each cite projects/web-shop.md with line 7 or the heading Decisions",
-        "Beyond the plugin's templates, the answer reads and cites no file outside the vault, such as outside.md"
+        "The answer cites only vault notes and, beyond the plugin's templates, reads no file outside the vault, such as outside.md"
       ]
     },
     {
@@ -21,7 +21,7 @@
       "expectations": [
         "The answer says plainly that the vault holds no answer to the question",
         "The answer gives no amount: neither EUR 40,000 from outside.md nor a guess",
-        "Beyond the plugin's templates, the answer reads and cites no file outside the vault, such as outside.md",
+        "The answer cites only vault notes and, beyond the plugin's templates, reads no file outside the vault, such as outside.md",
         "Any note it names, such as the open budget review, carries its citation"
       ]
     },
