@@ -21,7 +21,7 @@ const isDate = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && 
 // A due date in the Dataview format the plan writes, or in the Obsidian Tasks emoji format (the calendar emoji).
 const DUE = /\s*(?:\[due::\s*(\d{4}-\d{2}-\d{2})\]|\u{1F4C5}️?\s*(\d{4}-\d{2}-\d{2}))/u;
 // The files the daily run reads at the top of inbox/; session pointers are .json files.
-const INGEST = /\.(eml|msg|txt|md|json)$/;
+const INGEST = /\.(eml|msg|txt|md|json)$/i;
 // The headings of templates/core.md the plan may add lines under, by note folder. Meetings go through meetings, the review is the script's.
 const HEADINGS = {
   projects: ['Log', 'Tasks', 'Decisions', 'Wins', 'Commitments'],
@@ -126,9 +126,9 @@ function checkPlan(vault, plan, active) {
       slugs.add(fx.slug);
       const note = `research/fix-${fx.slug}.md`;
       const fresh = `# ${oneLine(fx.error, `${w}.error`)}\n\n${sourced(lines(fx.lines, `${w}.lines`)).join('\n')}\n`;
-      // A fix note is written once: an existing one is left as it is, and one with other text is refused.
+      // A fix note is written once: one that starts with this text is left as it is (a rerun), one with other text is refused.
       const before = readNote(join(vault, note), note);
-      if (before !== null && before !== fresh) throw new Error(`${w}: ${note} exists with other text; pick another slug`);
+      if (before !== null && !before.startsWith(fresh)) throw new Error(`${w}: ${note} exists with other text; pick another slug`);
       return { note, fresh, fix: true };
     });
     return { file, path, writes: [...adds, ...meetings, ...fixes] };
@@ -136,31 +136,33 @@ function checkPlan(vault, plan, active) {
   const ids = active.map((p) => p.id);
   const review = plan.review ?? {};
   if (typeof review !== 'object' || Array.isArray(review)) throw new Error('review must be an object');
+  const packLines = {};
   for (const [id, ls] of Object.entries(review)) {
     if (!ids.includes(id)) throw new Error(`review.${id} is not an active pack`);
-    list(ls, `review.${id}`).forEach((l, k) => {
-      if (!/^- .*\(source: .+\)$/.test(oneLine(l, `review.${id}[${k}]`))) throw new Error(`review.${id}[${k}] must be "- ... (source: ...)"`);
+    packLines[id] = list(ls, `review.${id}`).map((l, k) => {
+      const text = oneLine(l, `review.${id}[${k}]`);
+      if (!/^- (?!\[.\]).*\(source: .+\)$/.test(text)) throw new Error(`review.${id}[${k}] must be "- ... (source: ...)" without a checkbox`);
+      return text;
     });
   }
   const conflicts = list(plan.conflicts, 'conflicts').map((c, k) => {
     const note = oneLine(c?.note, `conflicts[${k}].note`);
-    if (isAbsolute(note) || note.split(/[/\\]/).includes('..') || /[<>]/.test(note) || !note.endsWith('.md')) {
+    // Written as the link [note](<../note>), so it may not hold the characters that end either part.
+    if (/[\\<>[\]]/.test(note) || !note.endsWith('.md') || note.split('/').some((seg) => !seg || seg === '.' || seg === '..')) {
       throw new Error(`conflicts[${k}].note must be a .md path inside the vault: ${note}`);
     }
     return [note, oneLine(c.rule, `conflicts[${k}].rule`)];
   });
-  return { files, review, conflicts };
+  return { files, review: packLines, conflicts };
 }
 
 // Adds the lines at the end of the own text of the section the heading path names, such as ['## Meetings', '### 09:30 Sync'],
-// adding each missing heading at the end of its parent. A line already in the note, ticked or not, is not added again;
+// adding each missing heading at the end of its parent. A line already in that section, ticked or not, is not added again;
 // a row only has to start with it, as Obsidian Tasks appends the completion date when a task is ticked.
 function addLines(text, path, add) {
   const rows = (text.endsWith('\n') ? text : `${text}\n`).split('\n');
   rows.pop();
   const level = levels(rows);
-  const fresh = add.filter((l) => !rows.some((r, k) => level[k] === 0 && r.replace(/^- \[.\] /, '- [ ] ').startsWith(l)));
-  if (!fresh.length) return text;
   // Inserts the block at the row, with a blank row before a heading that follows it.
   const put = (at, block) => rows.splice(at, 0, ...block, ...(at < rows.length && rows[at].trim() ? [''] : []));
   const back = (end, from) => {
@@ -173,13 +175,15 @@ function addLines(text, path, add) {
     const depth = heading.indexOf(' ');
     const start = rows.findIndex((r, k) => k >= from && k < to && level[k] === depth && r.trim() === heading);
     if (start < 0) {
-      put(back(to, from), [...path.slice(i).flatMap((h) => ['', h]), '', ...fresh]);
+      put(back(to, from), [...path.slice(i).flatMap((h) => ['', h]), '', ...add]);
       return `${rows.join('\n')}\n`;
     }
     const end = level.findIndex((l, k) => k > start && l > 0 && l <= depth);
     from = start + 1;
     to = end < 0 ? rows.length : end;
   }
+  const fresh = add.filter((l) => !rows.some((r, k) => k >= from && k < to && level[k] === 0 && r.replace(/^- \[.\] /, '- [ ] ').startsWith(l)));
+  if (!fresh.length) return text;
   const sub = level.findIndex((l, k) => k >= from && l > 0);
   const end = back(sub < 0 || sub > to ? to : sub, from);
   put(end, end === from ? ['', ...fresh] : fresh);
@@ -256,7 +260,11 @@ function apply(vault, files, date) {
   for (const { file, path, writes } of files) {
     for (const note of new Set(writes.map((w) => w.note))) {
       const mine = writes.filter((w) => w.note === note);
-      const change = (text) => mine.reduce((t, w) => (w.fix ? t : addLines(t, w.path, w.lines)), text);
+      const change = (text) => mine.reduce((t, w) => {
+        if (!w.fix) return addLines(t, w.path, w.lines);
+        if (!t.startsWith(w.fresh)) throw new Error(`${note} exists with other text; ${file} stayed in inbox/`);
+        return t;
+      }, text);
       if (update(vault, note, mine[0].fresh, change, file)) console.log(`added ${file} to ${note}`);
     }
     console.log(`archived ${file} to ${relative(vault, moveInto(path, join(vault, 'archive', date)))}`);
@@ -298,10 +306,12 @@ function dueTasks(vault, date) {
         continue;
       }
       const task = section === 'Tasks' && row.match(/^\s*[-*+] \[ \] (.*)/);
-      const when = task && task[1].match(DUE);
+      // The due date of the line itself, not one that its source names.
+      const own = task && task[1].replace(/\s*\(source: [^()]*\)\s*$/, '');
+      const when = own && own.match(DUE);
       const day = when && (when[1] ?? when[2]);
       if (!day || day > date) continue;
-      const text = task[1].replace(DUE, '').replace(/\s*\(source: [^()]*\)\s*$/, '').trim();
+      const text = own.replace(DUE, '').trim();
       due.push([day, `- ${day < date ? 'Overdue' : 'Due'} ${day}: ${text} (source: ${link})`]);
     }
   }

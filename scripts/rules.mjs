@@ -28,8 +28,8 @@ const ruleFor = (rules, file, content = readFileSync(file, 'utf8')) => {
   return rules.find((r) => r.terms.some((t) => text.includes(t)));
 };
 
-// A `## Review` section up to the next `## ` heading or the end.
-const REVIEW = /^## Review\b[\s\S]*?(?=\n## |(?![\s\S]))/gm;
+// The conflicts block of a daily review, up to the next heading or the end. Its lines name each rule, so it would flag itself.
+const CONFLICTS = /^### Possible rule conflicts[ \t]*\r?\n[\s\S]*?(?=\n#{1,6} |(?![\s\S]))/gm;
 
 // Moves the file out of the inbox's way without overwriting anything, and logs the date, its stored name and the rule, never its content.
 export function skip(vault, file, heading) {
@@ -62,7 +62,7 @@ export function screen(vault) {
 }
 
 // Markdown notes outside the inbox, which screen covers; nothing is moved or changed. An unreadable entry is reported and the audit goes on.
-// A daily note's review repeats the notes and names each conflict's rule, so it would flag itself: it is left out.
+// The conflicts block of a daily review is left out: it names each rule, so the next audit would flag it.
 export function audit(vault) {
   const rules = readRules(vault);
   const found = [];
@@ -81,7 +81,7 @@ export function audit(vault) {
       else if (e.isFile() && e.name.endsWith('.md') && !(dir === vault && (e.name === 'rules.md' || e.name === 'goals.md'))) {
         try {
           const text = readFileSync(p, 'utf8');
-          const rule = ruleFor(rules, p, dir === join(vault, 'daily') ? text.replace(REVIEW, '') : text);
+          const rule = ruleFor(rules, p, dir === join(vault, 'daily') ? text.replace(CONFLICTS, '') : text);
           if (rule) found.push(`${relative(vault, p)}\t${rule.heading}`);
         } catch (err) {
           console.error(`second-brain: ${relative(vault, p)} not audited: ${err.message}`);

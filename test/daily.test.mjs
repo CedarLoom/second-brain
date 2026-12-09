@@ -47,7 +47,10 @@ const plan = {
         { note: 'projects/billing.md', heading: 'Tasks', lines: ['- [ ] Send the billing draft to Riya [due:: 2020-01-02]'] },
         { note: 'projects/billing.md', heading: 'Wins', lines: ['- Billing draft done [kind:: delivery]'] },
       ],
-      meetings: [{ date: '2020-01-05', time: '09:30', title: 'Billing sync', lines: ['- Sam asked for the draft'] }],
+      meetings: [
+        { date: '2020-01-05', time: '09:30', title: 'Billing sync', lines: ['- Sam asked for the draft'] },
+        { date: '2020-01-05', time: '14:00', title: 'Billing review', lines: ['- Sam asked for the draft'] },
+      ],
     },
     {
       file: 'staging.eml',
@@ -63,9 +66,10 @@ const plan = {
       add: [{ note: 'projects/web-shop.md', heading: 'Tasks', lines: ['- [ ] Add the checkout tests'] }],
       fixes: [{ slug: 'checkout-timeout', error: 'Error: ETIMEDOUT checkout', lines: ['- Raise the client timeout to 30 s'] }],
     },
-    { file: '.meeting.txt', source: 'file .meeting.txt 2026-12-06' },
+    // A due marker in the source is not the task's due date.
+    { file: '.meeting.txt', source: 'file .meeting.txt \u{1F4C5} 2020-01-03', add: [{ note: 'projects/web-shop.md', heading: 'Tasks', lines: ['- [ ] Book the room'] }] },
   ],
-  review: { wins: ['- Billing draft done (source: [billing](<../projects/billing.md>))'] },
+  review: { wins: ['  - Billing draft done (source: [billing](<../projects/billing.md>))'] },
   conflicts: [{ note: 'projects/web-shop.md', rule: 'Customer data stays out of notes' }],
 };
 
@@ -77,7 +81,7 @@ test('two mails and a session pointer give project notes, a meeting, a fix, arch
   writeFileSync(at('inbox/staging.eml'), 'From: Riya Patel <riya@example.com>\nDate: Sun, 6 Dec 2026 10:00:00 +0100\nSubject: Staging access\n\nThe page launches in March. I may need staging access.\n');
   writeFileSync(at(`inbox/${pointer}`), JSON.stringify({ agent: 'claude-code', project: 'web-shop', session_id: 's1', transcript_path: null, ended_at: '2026-12-06T17:30:00.000Z' }));
   writeFileSync(at('inbox/.meeting.txt'), 'Nothing to keep.\n');
-  writeFileSync(at('inbox/unread.md'), 'not in the plan');
+  writeFileSync(at('inbox/Unread.MD'), 'not in the plan');
   writeFileSync(at('inbox/scan.pdf'), 'not read by the daily run');
   mkdirSync(at(`archive/${day}`));
   writeFileSync(at(`archive/${day}/billing.eml`), 'an older mail');
@@ -103,11 +107,16 @@ test('two mails and a session pointer give project notes, a meeting, a fix, arch
     '## Wins', '', '- Billing draft done [kind:: delivery] (source: mail 2026-12-05 "Billing draft")', '',
     '## Decisions', '', '- The billing page launches in March [status:: accepted] (source: mail 2026-12-06 "Staging access")', '',
   ].join('\n'));
-  assert.equal(readFileSync(at('projects/web-shop.md'), 'utf8'), '# web-shop\n\n## Tasks\n\n- [ ] Add the checkout tests (source: session web-shop 2026-12-06)\n');
+  assert.equal(readFileSync(at('projects/web-shop.md'), 'utf8'),
+    '# web-shop\n\n## Tasks\n\n- [ ] Add the checkout tests (source: session web-shop 2026-12-06)\n- [ ] Book the room (source: file .meeting.txt \u{1F4C5} 2020-01-03)\n');
   assert.equal(readFileSync(at('research/fix-checkout-timeout.md'), 'utf8'), '# Error: ETIMEDOUT checkout\n\n- Raise the client timeout to 30 s (source: session web-shop 2026-12-06)\n');
-  assert.equal(readFileSync(at('daily/2020-01-05.md'), 'utf8'), '# 2020-01-05\n\n## Meetings\n\n### 09:30 Billing sync\n\n- Sam asked for the draft (source: mail 2026-12-05 "Billing draft")\n');
+  assert.equal(readFileSync(at('daily/2020-01-05.md'), 'utf8'), [
+    '# 2020-01-05', '', '## Meetings', '',
+    '### 09:30 Billing sync', '', '- Sam asked for the draft (source: mail 2026-12-05 "Billing draft")', '',
+    '### 14:00 Billing review', '', '- Sam asked for the draft (source: mail 2026-12-05 "Billing draft")', '',
+  ].join('\n'));
 
-  assert.deepEqual(readdirSync(at('inbox')).sort(), ['scan.pdf', 'unread.md']);
+  assert.deepEqual(readdirSync(at('inbox')).sort(), ['Unread.MD', 'scan.pdf']);
   assert.deepEqual(readdirSync(at(`archive/${day}`)).sort(), ['.meeting.txt', 'billing-1.eml', 'billing.eml', pointer, 'staging.eml']);
   assert.equal(readFileSync(at(`archive/${day}/billing.eml`), 'utf8'), 'an older mail');
 
@@ -122,10 +131,14 @@ test('two mails and a session pointer give project notes, a meeting, a fix, arch
   ].join('\n');
   assert.equal(readFileSync(at(`daily/${day}.md`), 'utf8'), `# ${day}\n\n${review}`);
 
-  // A second run's audit does not flag the first review, which names the rule.
-  const again = apply({ files: [], review: plan.review, conflicts: plan.conflicts });
+  // A second run's audit does not flag the first review's conflicts, which name the rule; a third flags a pack line of the second.
+  const payroll = '- Paid through #payroll (source: [billing](<../projects/billing.md>))';
+  const again = apply({ files: [], review: { wins: [payroll] }, conflicts: plan.conflicts });
   assert.equal(again.status, 0, again.stderr);
-  assert.equal(readFileSync(at(`daily/${day}.md`), 'utf8'), `# ${day}\n\n${review}\n${review}`);
+  const second = review.replace('- Billing draft done (source: [billing](<../projects/billing.md>))', payroll);
+  assert.equal(readFileSync(at(`daily/${day}.md`), 'utf8'), `# ${day}\n\n${review}\n${second}`);
+  assert.equal(apply({ files: [] }).status, 0);
+  assert.match(readFileSync(at(`daily/${day}.md`), 'utf8'), new RegExp(`- \\[daily/${day}\\.md\\]\\(<\\.\\./daily/${day}\\.md>\\): No notes from #payroll \\(source: rules\\.md\\)\\n`));
 });
 
 test('a note written before its archive move fails is printed, and a rerun adds its lines once, also after a tick', () => {
@@ -146,15 +159,17 @@ test('a note written before its archive move fails is printed, and a rerun adds 
   assert.equal(r.stdout, 'added call.txt to projects/calls.md\nadded call.txt to research/fix-dial-error.md\n');
   assert.ok(existsSync(at('inbox/call.txt')));
   writeFileSync(at('projects/calls.md'), '# calls\n\n## Tasks\n\n- [x] Call Sam (source: file call.txt 2026-12-06) [completion:: 2026-12-07]\n');
+  writeFileSync(at('research/fix-dial-error.md'), '# Error: no line\n\n- Dial 0 first (source: file call.txt 2026-12-06)\n- My own note\n');
   assert.equal(apply(calls).status, 0);
   assert.equal(readFileSync(at('projects/calls.md'), 'utf8'), '# calls\n\n## Tasks\n\n- [x] Call Sam (source: file call.txt 2026-12-06) [completion:: 2026-12-07]\n');
-  assert.equal(readFileSync(at('research/fix-dial-error.md'), 'utf8'), '# Error: no line\n\n- Dial 0 first (source: file call.txt 2026-12-06)\n');
+  assert.equal(readFileSync(at('research/fix-dial-error.md'), 'utf8'), '# Error: no line\n\n- Dial 0 first (source: file call.txt 2026-12-06)\n- My own note\n');
 });
 
 test('a plan with a bad entry after a good one changes nothing', () => {
   const { at, apply } = scratch(['wins']);
   writeFileSync(at('inbox/a.txt'), 'a');
   writeFileSync(at('inbox/b.txt'), 'b');
+  writeFileSync(at('inbox/scan.pdf'), 'pdf');
   writeFileSync(at('research/fix-taken.md'), '# Error: other\n');
   const good = { file: 'a.txt', source: 'file a.txt 2026-12-06', add: [{ note: 'projects/a.md', heading: 'Log', lines: ['- 2026-12-06 A'] }] };
   const bad = (more) => ({ files: [good, { file: 'b.txt', source: 'file b.txt 2026-12-06', ...more }] });
@@ -168,13 +183,15 @@ test('a plan with a bad entry after a good one changes nothing', () => {
     [bad({ fixes: [{ slug: 'taken', error: 'Error: new', lines: ['- x'] }] }), /exists with other text/],
     [{ ...bad({}), review: { focus: ['- x (source: chat)'] } }, /not an active pack/],
     [{ ...bad({}), conflicts: [{ note: '../x.md', rule: 'R' }] }, /inside the vault/],
+    [{ ...bad({}), conflicts: [{ note: 'projects/a](https://example.com) [b.md', rule: 'R' }] }, /inside the vault/],
+    [{ ...bad({}), review: { wins: ['- [ ] x (source: chat)'] } }, /without a checkbox/],
     [bad({ file: 'scan.pdf' }), /is not a/],
   ];
   for (const [p, error] of cases) {
     const r = apply(p);
     assert.equal(r.status, 1, String(error));
     assert.match(r.stderr, error);
-    assert.deepEqual(readdirSync(at('inbox')).sort(), ['a.txt', 'b.txt']);
+    assert.deepEqual(readdirSync(at('inbox')).sort(), ['a.txt', 'b.txt', 'scan.pdf']);
     assert.deepEqual(readdirSync(at('projects')), []);
     assert.deepEqual(readdirSync(at('archive')), []);
     assert.deepEqual(readdirSync(at('daily')), []);
