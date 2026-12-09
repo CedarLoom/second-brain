@@ -1,0 +1,307 @@
+// The dashboard page: renders the data that scripts/dashboard.mjs embeds, with Chart.js, chartjs-chart-matrix and Cytoscape.js.
+// Names reach the page as text nodes only. ?share=1 names each person by rank and hides the organization.
+(() => {
+  'use strict';
+  const data = JSON.parse(document.getElementById('data').textContent);
+  const share = new URLSearchParams(location.search).get('share') === '1';
+  const SOURCES = ['log', 'meeting', 'owe', 'wait', 'seen'];
+  const THRESHOLDS = [14, 30];
+  const PERIODS = [30, 90, 120];
+  const DAY = 86400000;
+  const today = data.today;
+  const shift = (d, n) => new Date(Date.parse(d) + n * DAY).toISOString().slice(0, 10);
+  const between = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / DAY);
+  const monday = (d) => shift(d, -((new Date(d).getUTCDay() + 6) % 7));
+  const sum = (xs) => xs.reduce((a, b) => a + b, 0);
+
+  // A person's rank by interactions up to today; share mode shows the rank in place of the name.
+  const past = data.interactions.filter((x) => x.d <= today);
+  const total = data.people.map((_, i) => past.filter((x) => x.p === i).length);
+  const order = data.people.map((_, i) => i).sort((a, b) => total[b] - total[a] || a - b);
+  const name = [];
+  order.forEach((p, r) => (name[p] = share ? `Person ${r + 1}` : data.people[p].name));
+
+  const state = { tab: 'overview', period: 90 };
+  let live = [];
+
+  const el = (tag, props = {}, ...kids) => {
+    const e = document.createElement(tag);
+    Object.assign(e, props);
+    e.append(...kids);
+    return e;
+  };
+  const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+  const palette = () => ['--c1', '--c2', '--c3', '--c4', '--c5', '--c6'].map(css);
+
+  function table(caption, head, rows) {
+    return el(
+      'table',
+      {},
+      el('caption', { textContent: caption }),
+      el('thead', {}, el('tr', {}, ...head.map((h) => el('th', { scope: 'col', textContent: h })))),
+      el('tbody', {}, ...rows.map((r) => el('tr', {}, ...r.map((c) => el('td', { textContent: String(c), className: typeof c === 'number' ? 'n' : '' }))))),
+    );
+  }
+
+  // One view: a heading, the chart with its aria-label, and the table of the same values under it.
+  function view(parent, title, head, rows, draw, height = 300) {
+    const sec = el('section', {}, el('h2', { textContent: title }));
+    parent.append(sec);
+    if (!rows.length) return sec.append(el('p', { className: 'muted', textContent: 'Nothing in this period.' }));
+    const box = el('div', { className: 'chart' });
+    box.style.height = `${height}px`;
+    const canvas = el('canvas', { role: 'img' });
+    canvas.setAttribute('aria-label', `${title}. The table below lists the values.`);
+    box.append(canvas);
+    sec.append(box, table(`${title}: values`, head, rows));
+    live.push(new Chart(canvas, draw()));
+  }
+
+  const barHeight = (n) => Math.max(160, 40 + n * 26);
+  const bars = (labels, sets, horizontal = true, extra = {}) => ({
+    type: 'bar',
+    data: { labels, datasets: sets.map(([label, values], i) => ({ label, data: values, backgroundColor: palette()[i % 6] })) },
+    options: {
+      indexAxis: horizontal ? 'y' : 'x',
+      maintainAspectRatio: false,
+      animation: false,
+      scales: { x: { stacked: true, beginAtZero: true, ticks: { precision: 0 } }, y: { stacked: true, beginAtZero: true, ticks: { precision: 0 } } },
+      ...extra,
+    },
+  });
+  const heat = (xs, ys, points, label) => {
+    const max = Math.max(1, ...points.map((p) => p.v));
+    return {
+      type: 'matrix',
+      data: {
+        datasets: [
+          {
+            label,
+            data: points,
+            backgroundColor: (c) => `rgba(${css('--heat')}, ${0.08 + (0.92 * (c.raw?.v ?? 0)) / max})`,
+            width: ({ chart }) => (chart.chartArea || {}).width / xs.length - 2,
+            height: ({ chart }) => (chart.chartArea || {}).height / ys.length - 2,
+          },
+        ],
+      },
+      options: {
+        maintainAspectRatio: false,
+        animation: false,
+        plugins: { legend: { display: false }, tooltip: { callbacks: { title: () => '', label: (c) => `${c.raw.y}, ${c.raw.x}: ${c.raw.v}` } } },
+        scales: { x: { type: 'category', labels: xs, offset: true, grid: { display: false } }, y: { type: 'category', labels: ys, offset: true, grid: { display: false } } },
+      },
+    };
+  };
+
+  function compute() {
+    const since = shift(today, 1 - state.period);
+    const inPeriod = (d) => d >= since && d <= today;
+    const ix = data.interactions.filter((x) => inPeriod(x.d));
+    const wins = data.wins.filter((w) => inPeriod(w.d));
+    const bySource = data.people.map((_, p) => SOURCES.map((s) => ix.filter((x) => x.p === p && x.s === s).length));
+    const active = order.filter((p) => sum(bySource[p]) > 0).sort((a, b) => sum(bySource[b]) - sum(bySource[a]));
+    const last = data.people.map((_, p) => past.filter((x) => x.p === p).reduce((m, x) => (x.d > m ? x.d : m), ''));
+    const links = [];
+    for (const p of active) {
+      for (const [j, project] of data.projects.entries()) {
+        const v = ix.filter((x) => x.p === p && x.j === j).length;
+        if (v) links.push({ p, j, project, v });
+      }
+    }
+    const crit = data.criteria.map((c, i) => {
+      const w = wins.filter((x) => x.c === i);
+      return { name: c, effect: w.filter((x) => x.e).length, none: w.filter((x) => !x.e).length };
+    });
+    const open = data.commitments.filter((c) => c.open);
+    const seenBy = new Set(wins.flatMap((w) => w.seen));
+    return { since, ix, wins, bySource, active, last, links, crit, open, seenBy };
+  }
+
+  function tiles(parent, m) {
+    const overdue = m.open.filter((c) => c.due && c.due < today).length;
+    const shown = data.audience.filter((p) => m.seenBy.has(p)).length;
+    const items = [
+      [m.open.length, 'open commitments'],
+      [overdue, 'overdue commitments'],
+      [m.wins.filter((w) => !w.e).length, 'wins without effect'],
+      [`${shown} of ${data.audience.length}`, 'audience members who saw a win'],
+    ];
+    parent.append(el('div', { className: 'tiles' }, ...items.map(([n, label]) => el('div', { className: 'tile' }, el('b', { textContent: String(n) }), el('span', { textContent: label })))));
+  }
+
+  // 1. Days since the last contact, against the 14 and 30 day thresholds.
+  function lastContact(parent, m) {
+    const ps = order.filter((p) => m.last[p]).sort((a, b) => m.last[a].localeCompare(m.last[b]));
+    const days = ps.map((p) => between(m.last[p], today));
+    const band = (d) => (d > 30 ? 'over 30 days' : d > 14 ? 'over 14 days' : 'within 14 days');
+    const head = share ? ['Person', 'Relation', 'Last contact', 'Days', 'Threshold'] : ['Person', 'Organization', 'Relation', 'Last contact', 'Days', 'Threshold'];
+    const rows = ps.map((p, i) => [name[p], ...(share ? [] : [data.people[p].org ?? '']), data.people[p].relation ?? '', m.last[p], days[i], band(days[i])]);
+    const lines = {
+      id: 'thresholds',
+      afterDatasetsDraw(c) {
+        const { ctx, chartArea, scales } = c;
+        ctx.save();
+        ctx.strokeStyle = css('--fg');
+        ctx.setLineDash([4, 4]);
+        for (const t of THRESHOLDS) {
+          const x = scales.x.getPixelForValue(t);
+          ctx.beginPath();
+          ctx.moveTo(x, chartArea.top);
+          ctx.lineTo(x, chartArea.bottom);
+          ctx.stroke();
+        }
+        ctx.restore();
+      },
+    };
+    view(parent, 'Days since last contact (lines at 14 and 30 days)', head, rows, () => {
+      const cfg = bars(ps.map((p) => name[p]), [['Days', days]], true, { plugins: { legend: { display: false } } });
+      cfg.data.datasets[0].backgroundColor = days.map((d) => css(d > 30 ? '--bad' : d > 14 ? '--warn' : '--ok'));
+      cfg.options.scales.x.suggestedMax = 35;
+      cfg.plugins = [lines];
+      return cfg;
+    }, barHeight(ps.length));
+  }
+
+  // 2. Interactions per person, most to least, stacked by source.
+  function perPerson(parent, m) {
+    const rows = m.active.map((p) => [name[p], ...m.bySource[p], sum(m.bySource[p])]);
+    view(parent, 'Interactions per person by source', ['Person', ...SOURCES, 'Total'], rows, () =>
+      bars(m.active.map((p) => name[p]), SOURCES.map((s, i) => [s, m.active.map((p) => m.bySource[p][i])])), barHeight(m.active.length));
+  }
+
+  // 3. Contact per person per week.
+  function weekly(parent, m) {
+    const weeks = [];
+    for (let w = monday(m.since); w <= today; w = shift(w, 7)) weeks.push(w);
+    const ys = m.active.map((p) => name[p]);
+    const points = m.active.flatMap((p) => weeks.map((w) => ({ x: w, y: name[p], v: m.ix.filter((x) => x.p === p && x.d >= w && x.d < shift(w, 7)).length })));
+    const rows = points.filter((q) => q.v).map((q) => [q.y, q.x, q.v]);
+    view(parent, 'Contact per person per week', ['Person', 'Week of', 'Interactions'], rows, () => heat(weeks, ys, points, 'Interactions'), barHeight(ys.length));
+  }
+
+  // 4. People by projects.
+  function matrix(parent, m) {
+    const ps = m.active.filter((p) => m.links.some((l) => l.p === p));
+    const js = data.projects.filter((_, j) => m.links.some((l) => l.j === j));
+    const points = ps.flatMap((p) => js.map((project) => ({ x: project, y: name[p], v: m.links.find((l) => l.p === p && l.project === project)?.v ?? 0 })));
+    const rows = m.links.map((l) => [name[l.p], l.project, l.v]);
+    view(parent, 'People by projects', ['Person', 'Project', 'Interactions'], rows, () => heat(js, ps.map((p) => name[p]), points, 'Interactions'), barHeight(ps.length));
+  }
+
+  // 5. The network of people and projects; the edge table lists the same links.
+  function graph(parent, m) {
+    const title = 'Network of people and projects';
+    const sec = el('section', {}, el('h2', { textContent: title }));
+    parent.append(sec);
+    if (!m.links.length) return sec.append(el('p', { className: 'muted', textContent: 'Nothing in this period.' }));
+    const box = el('div', { className: 'graph', role: 'img' });
+    box.setAttribute('aria-label', `${title}. The edge table below lists each link.`);
+    sec.append(box, table(`${title}: edges`, ['Person', 'Project', 'Interactions'], m.links.map((l) => [name[l.p], l.project, l.v])));
+    const ps = [...new Set(m.links.map((l) => l.p))];
+    const js = [...new Set(m.links.map((l) => l.j))];
+    const max = Math.max(...m.links.map((l) => l.v));
+    const [c1, c2] = palette();
+    live.push(
+      cytoscape({
+        container: box,
+        elements: [
+          ...ps.map((p) => ({ data: { id: `p${p}`, label: name[p], kind: 'person' } })),
+          ...js.map((j) => ({ data: { id: `j${j}`, label: data.projects[j], kind: 'project' } })),
+          ...m.links.map((l) => ({ data: { id: `e${l.p}-${l.j}`, source: `p${l.p}`, target: `j${l.j}`, w: 1 + (5 * l.v) / max } })),
+        ],
+        style: [
+          { selector: 'node', style: { label: 'data(label)', color: css('--fg'), 'font-size': 11, width: 18, height: 18 } },
+          { selector: 'node[kind = "person"]', style: { 'background-color': c1 } },
+          { selector: 'node[kind = "project"]', style: { 'background-color': c2, shape: 'round-rectangle' } },
+          { selector: 'edge', style: { width: 'data(w)', 'line-color': css('--grid') } },
+        ],
+        layout: { name: 'cose', animate: false },
+        boxSelectionEnabled: false,
+      }),
+    );
+  }
+
+  const critRows = (m) => [...m.crit].sort((a, b) => a.effect + a.none - (b.effect + b.none));
+
+  // 6. Wins per criterion, with and without effect, gaps first.
+  function criteria(parent, m) {
+    const cs = critRows(m);
+    const rows = cs.map((c) => [c.name, c.effect, c.none, c.effect + c.none]);
+    view(parent, 'Wins per criterion, gaps first', ['Criterion', 'With effect', 'Without effect', 'Total'], rows, () =>
+      bars(cs.map((c) => c.name), [['With effect', cs.map((c) => c.effect)], ['Without effect', cs.map((c) => c.none)]]), barHeight(cs.length));
+  }
+
+  // 7. Wins per month by kind; a win without a known kind counts as "none".
+  function months(parent, m) {
+    const ms = [];
+    for (let d = m.since.slice(0, 7); d <= today.slice(0, 7); d = new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7), 1)).toISOString().slice(0, 7)) ms.push(d);
+    const kinds = [...data.kinds, 'none'];
+    const count = (mo, k) => m.wins.filter((w) => w.d.startsWith(mo) && (w.k === -1 ? 'none' : data.kinds[w.k]) === k).length;
+    const rows = m.wins.length ? ms.map((mo) => [mo, ...kinds.map((k) => count(mo, k))]) : [];
+    view(parent, 'Wins per month by kind', ['Month', ...kinds], rows, () => bars(ms, kinds.map((k) => [k, ms.map((mo) => count(mo, k))]), false));
+  }
+
+  // 8. Open commitments both ways per person, of any date.
+  // The Overview shows the tiles at its top, so its commitments view leaves them out.
+  function commitments(parent, m, withTiles = true) {
+    if (withTiles) tiles(parent, m);
+    const ps = order.filter((p) => m.open.some((c) => c.p === p));
+    const n = (p, dir) => m.open.filter((c) => c.p === p && c.dir === dir).length;
+    const late = (p) => m.open.filter((c) => c.p === p && c.due && c.due < today).length;
+    const rows = ps.map((p) => [name[p], n(p, 'owe'), n(p, 'wait'), late(p)]);
+    view(parent, 'Open commitments per person', ['Person', 'I owe', 'I wait for', 'Overdue'], rows, () =>
+      bars(ps.map((p) => name[p]), [['I owe', ps.map((p) => n(p, 'owe'))], ['I wait for', ps.map((p) => n(p, 'wait'))]]), barHeight(ps.length));
+  }
+
+  // Strengths: criteria with the most wins with effect. Gaps: no win. Below target: wins, but none with an effect yet.
+  function review(parent, m) {
+    const list = (title, items, none) =>
+      parent.append(el('section', {}, el('h2', { textContent: title }), items.length ? el('ul', {}, ...items.map((t) => el('li', { textContent: t }))) : el('p', { className: 'muted', textContent: none })));
+    if (!data.criteria.length) return list('Criteria', [], 'goals.md lists no criteria under ## Review criteria, ### Criteria.');
+    const strong = m.crit.filter((c) => c.effect).sort((a, b) => b.effect - a.effect).slice(0, 3);
+    list('Strengths', strong.map((c) => `${c.name}: wins with effect ${c.effect}`), 'No criterion has a win with effect in this period.');
+    list('Gaps', m.crit.filter((c) => !c.effect && !c.none).map((c) => c.name), 'Every criterion has a win in this period.');
+    list('Below target', m.crit.filter((c) => !c.effect && c.none).map((c) => `${c.name}: wins ${c.none}, none with effect`), 'No criterion has only wins without effect.');
+  }
+
+  const TABS = {
+    overview: ['Overview', (p, m) => [tiles, lastContact, perPerson, weekly, matrix, graph, criteria, months, (q, n) => commitments(q, n, false)].forEach((f) => f(p, m))],
+    review: ['Next review', (p, m) => [review, criteria, lastContact, perPerson, commitments].forEach((f) => f(p, m))],
+  };
+
+  function render() {
+    live.forEach((x) => x.destroy());
+    live = [];
+    Chart.defaults.color = css('--fg');
+    Chart.defaults.borderColor = css('--grid');
+    const tabs = el('div', { role: 'tablist' });
+    for (const [id, [label]] of Object.entries(TABS)) {
+      const b = el('button', { type: 'button', role: 'tab', textContent: label, id: `tab-${id}` });
+      b.setAttribute('aria-selected', String(id === state.tab));
+      b.setAttribute('aria-controls', 'panel');
+      b.addEventListener('click', () => {
+        state.tab = id;
+        render();
+      });
+      tabs.append(b);
+    }
+    const select = el('select', { id: 'period' }, ...PERIODS.map((d) => el('option', { value: String(d), textContent: `last ${d} days`, selected: d === state.period })));
+    select.addEventListener('change', () => {
+      state.period = Number(select.value);
+      render();
+    });
+    const m = compute();
+    const panel = el('main', { id: 'panel', role: 'tabpanel' });
+    panel.setAttribute('aria-labelledby', `tab-${state.tab}`);
+    document.body.replaceChildren(
+      el('header', {}, el('h1', { textContent: 'Second brain dashboard' }), tabs, el('label', {}, 'Period ', select)),
+      el('p', { className: 'muted', textContent: `As of ${today}, from ${m.since}.${share ? ' Shared view: people are named by rank.' : ''}` }),
+      panel,
+    );
+    TABS[state.tab][1](panel, m);
+    document.getElementById(`tab-${state.tab}`).focus({ preventScroll: true });
+  }
+
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', render);
+  render();
+})();

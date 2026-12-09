@@ -20,9 +20,9 @@ import { audit, inboxFiles } from './rules.mjs';
 import { configuredVault, isGeneral, loadConfig, localDate, moveInto, packs, projectNote } from './vault.mjs';
 
 // A real calendar date YYYY-MM-DD: 2026-02-30 is refused.
-const isDate = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().startsWith(v);
+export const isDate = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().startsWith(v);
 // A due date in the Dataview format the plan writes, or in the Obsidian Tasks emoji format (the calendar emoji).
-const DUE = /\s*(?:\[due::\s*(\d{4}-\d{2}-\d{2})\]|\u{1F4C5}️?\s*(\d{4}-\d{2}-\d{2}))/u;
+export const DUE = /\s*(?:\[due::\s*(\d{4}-\d{2}-\d{2})\]|\u{1F4C5}️?\s*(\d{4}-\d{2}-\d{2}))/u;
 // The files the daily run reads in inbox/ and its folders; session pointers are .json files.
 const INGEST = /\.(eml|msg|txt|md|json)$/i;
 // The headings of templates/core.md the plan may add lines under, by note folder. Meetings go through meetings, the review is the script's.

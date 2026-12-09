@@ -248,7 +248,7 @@ On macOS the vault may not be under `~/Desktop` or `~/Documents`. macOS privacy 
 | `/second-brain:ask <question>` | `$ask <question>` | `/ask <question>` | Answers the question from the vault alone, citing the note and line behind each claim, or says that the vault holds no answer |
 | `/second-brain:poc <idea>` | `$poc <idea>` | `/poc <idea>` | Builds a small proof of concept in `poc/<slug>/`. When [CedarLoom](https://github.com/CedarLoom/cedarloom) is installed and you name a repository, it files one issue there instead |
 | `/second-brain:ingest`, or "ingest this" | `$ingest`, or "ingest this" | `/ingest`, or "ingest this" | Copies the item you hand over, a file or pasted text, into `inbox/<project>/` or `inbox/general/` and says which; the daily run files it |
-| `/second-brain:daily` | `$daily` | `/daily` | Files the inbox into notes by the core and the packs that are on, archives the raw files and appends the day's review to `daily/<date>.md`; on Friday it also drafts the weekly status there |
+| `/second-brain:daily` | `$daily` | `/daily` | Files the inbox into notes by the core and the packs that are on, archives the raw files and appends the day's review to `daily/<date>.md`; on Friday it also drafts the weekly status there. Last, it writes the [dashboard](#dashboard) |
 | `/second-brain:weekly` | `$weekly` | `/weekly` | Drafts the weekly status for your manager into today's `daily/<date>.md`, each line with its note. It sends nothing |
 | `/second-brain:templates` | `$templates` | `/templates` | Lists the template packs and switches one on or off; a pack that is off by default needs your yes. Then asks the pack's setup questions |
 
@@ -319,6 +319,18 @@ launchd (macOS), saved as `~/Library/LaunchAgents/local.second-brain.daily.plist
 ```
 
 Load it with `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.second-brain.daily.plist`. The login shell (`zsh -l`) reads `~/.zprofile` for your `PATH`. When `node` or `claude` comes from a version manager set up in `~/.zshrc`, start the command with `PATH=...` as in the crontab line.
+
+## Dashboard
+
+The daily run ends with `node scripts/dashboard.mjs`; you can also run it yourself. It reads the vault and writes one page, `dashboard.html` in the config folder (`$SECOND_BRAIN_HOME`), readable only by you (mode 0600), and prints its path. Open it in a browser.
+
+The page shows who you work with, how often, where your wins cover your review criteria and what is promised both ways. An interaction is a dated line that names a person: a `## Log` line in `people/<name>.md`, a meeting under `## Meetings` that names the person or an alias, or an `owe`, `wait` or `seen` field.
+
+- Overview: four tiles (open and overdue commitments, wins without effect, audience members who saw a win) and all views: days since last contact against 14 and 30 days, interactions per person by source, contact per person per week, people by projects, the network of people and projects, wins per criterion with gaps first, wins per month by `kind`, and open commitments per person both ways.
+- Next review: strengths (the criteria with the most wins with an effect), gaps (no win), below target (wins, but none with an effect yet), then the criteria, people and commitments views.
+- A period picker offers the last 30, 90 or 120 days; open commitments count whatever their date. Light and dark follow your system. Every chart has a table of its values under it.
+
+The page holds names, organizations, relations, project and criterion names, dates and counts: no log text, no win text, no aliases and no mail addresses. Add `?share=1` to its address to name people by rank and hide organizations, for example for a screen share. It makes no network request and works offline: its policy allows only its own scripts, the libraries in `vendor/` ([Chart.js](https://www.chartjs.org/), [chartjs-chart-matrix](https://chartjs-chart-matrix.pages.dev/) and [Cytoscape.js](https://js.cytoscape.org/), each under the MIT license).
 
 ## Session pointers
 
