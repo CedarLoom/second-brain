@@ -21,6 +21,7 @@ Add one line under `## Wins` in `projects/<name>.md` when the win belongs to a p
 
 - `kind` is one of `delivery`, `collaboration`, `docs`, `company` and `learned`.
 - An unknown effect leaves out `[effect::]`. Never guess an effect.
+- The user's answer to "effect yet?" adds `[effect:: <what changed>]` and its source to that win's line, such as `(source: mail 2026-12-01 "Release"; chat)`.
 - Credit by others adds `[seen:: <person>]`.
 - `[criterion::]` takes only a name from `### Criteria` under `## Review criteria` in `goals.md`. No name fits: leave the field out.
 - The same win from two sources stays one line. A session adds the second source to that line, such as `(source: chat; mail 2026-12-01 "Release")`. The daily run only adds lines, so it leaves a win already under `## Wins` as it is.
@@ -38,6 +39,7 @@ First run of the week, under the pack's heading:
 
 - Wins by period or by project, each cited by its note and line.
 - "Brag document for <period>": open with the goals from `goals.md`, then the wins of the period grouped by `kind`, or by `criterion` when the user asks, each cited. The brag document is built for the reply and written to no file.
+- Quote no note in `people/`.
 
 ## Never
 
