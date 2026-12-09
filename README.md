@@ -185,7 +185,7 @@ Nothing from the payroll channel goes into my notes.
 Skip: #payroll
 ```
 
-Before the daily run files the inbox, `node scripts/rules.mjs screen` moves each file at the top of `inbox/` or in one of its folders, such as `inbox/web-shop/`, that holds such text to `inbox/skipped/`. It matches the content of plain-text files (`.txt`, `.md`, `.json`, `.eml`) and the name of every file; the agent judges other formats by your rules. It logs one line per file in `skipped.log`: the date, the file name and the rule's heading, never the content. A skipped file stays in the vault under `inbox/skipped/` until you delete it. `node scripts/rules.mjs audit` lists the notes that may break a rule, each with its rule. Neither deletes a file, and audit moves nothing.
+Before the daily run files the inbox, `node scripts/rules.mjs screen` moves each file at the top of `inbox/` or in one of its folders, such as `inbox/web-shop/`, that holds such text to `inbox/skipped/`. It matches the content of plain-text files (`.txt`, `.md`, `.json`, `.eml`) and the name of every file with its folder, such as `web-shop/notes.txt`; the agent judges other formats by your rules. It logs one line per file in `skipped.log`: the date, the file name and the rule's heading, never the content. A skipped file stays in the vault under `inbox/skipped/` until you delete it. `node scripts/rules.mjs audit` lists the notes that may break a rule, each with its rule. Neither deletes a file, and audit moves nothing.
 
 ## The vault
 

@@ -119,8 +119,10 @@ test('inbox copies a handed-over item into its project folder or general/, never
   mkdirSync(outside);
   symlinkSync(outside, join(vault, 'inbox/linked'));
   for (const args of [['billing', mail], ['skipped', mail], ['Skipped', mail], ['../x', mail], ['a/b', mail], ['.x', mail],
-    ['general', join(vault, 'inbox/web-shop/mail.eml')], ['general', home], ['linked', mail], ['general', mail, 'extra']]) {
-    const r = run(script, ['inbox', ...args], home, {}, 'x');
+    ['General', mail], ['general', join(vault, 'inbox/web-shop/mail.eml')], ['general', home], ['linked', mail], ['general', mail, 'extra'],
+    ['general', '--text']]) {
+    // The last case has no text on standard input.
+    const r = run(script, ['inbox', ...args], home, {}, args[1] === '--text' ? '' : 'x');
     assert.equal(r.status, 1, args.join(' '));
   }
   assert.deepEqual(readdirSync(join(vault, 'inbox')).sort(), ['general', 'linked', 'web-shop']);

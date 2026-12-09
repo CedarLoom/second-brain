@@ -8,7 +8,7 @@
 import { appendFileSync, existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { configuredVault, localDate, moveInto } from './vault.mjs';
+import { configuredVault, isSkipped, localDate, moveInto } from './vault.mjs';
 
 export function readRules(vault) {
   const rules = [];
@@ -22,18 +22,16 @@ export function readRules(vault) {
   return rules;
 }
 
+// The name is the file's name, or for an inbox file its path in inbox/, so a rule also matches the project folder it sits in.
 // shortcut: reads files as UTF-8, so only plain-text content matches; in .msg (UTF-16), .docx, .pdf and other binary formats only the
-// file name does, and the daily run's agent judges the content by the rules it has in context. Decode per format if that matters.
-const ruleFor = (rules, file, content = readFileSync(file, 'utf8')) => {
-  const text = `${basename(file)}\n${content}`.toLowerCase();
+// name does, and the daily run's agent judges the content by the rules it has in context. Decode per format if that matters.
+const ruleFor = (rules, name, content) => {
+  const text = `${name}\n${content}`.toLowerCase();
   return rules.find((r) => r.terms.some((t) => text.includes(t)));
 };
 
 // The conflicts block of a daily review, up to the next heading or the end. Its lines name each rule, so it would flag itself.
 const CONFLICTS = /^### Possible rule conflicts[ \t]*\r?\n[\s\S]*?(?=\n#{1,6} |(?![\s\S]))/gm;
-
-// The skipped folder, in any case: macOS volumes fold case, so inbox/Skipped/ is the same folder there.
-export const isSkipped = (name) => name.toLowerCase() === 'skipped';
 
 // The files the screen and the daily run read, as paths relative to inbox/: the regular files at its top and in each real
 // subfolder one level down (a project folder or general/), but not in skipped/ or a dot-folder. Symlinks are left out.
@@ -51,9 +49,10 @@ export function inboxFiles(vault) {
 export function skip(vault, file, heading) {
   const inbox = realpathSync(join(vault, 'inbox'));
   const src = resolve(file);
-  // The real folder, so a file reached through a symlinked folder counts as outside the inbox.
-  const rel = existsSync(src) ? relative(inbox, join(realpathSync(dirname(src)), basename(src))).split(sep).join('/') : null;
-  if (!rel || !inboxFiles(vault).includes(rel)) throw new Error(`not a file in ${inbox} or one of its folders: ${file}`);
+  // The real folder, so a file reached through a symlinked folder counts as outside the inbox. macOS ignores Unicode
+  // normalization in names, so the path matches a listed one in any normalization.
+  const rel = existsSync(src) ? relative(inbox, join(realpathSync(dirname(src)), basename(src))).split(sep).join('/').normalize('NFC') : null;
+  if (!rel || !inboxFiles(vault).some((f) => f.normalize('NFC') === rel)) throw new Error(`not a file in ${inbox} or one of its folders: ${file}`);
   if (!readRules(vault).some((r) => r.heading === heading)) throw new Error(`no rule with the heading "${heading}" in ${join(vault, 'rules.md')}`);
   const dest = moveInto(src, join(inbox, 'skipped'));
   const line = `${localDate()}\t${basename(dest).replace(/[\t\r\n]/g, ' ')}\t${heading}`;
@@ -68,7 +67,7 @@ export function screen(vault) {
   return inboxFiles(vault)
     .flatMap((name) => {
       try {
-        const rule = ruleFor(rules, join(inbox, name));
+        const rule = ruleFor(rules, name, readFileSync(join(inbox, name), 'utf8'));
         return rule ? [skip(vault, join(inbox, name), rule.heading)] : [];
       } catch (err) {
         console.error(`second-brain: ${name} not screened: ${err.message}`);
@@ -98,7 +97,7 @@ export function audit(vault) {
       else if (e.isFile() && e.name.endsWith('.md') && !(dir === vault && (e.name === 'rules.md' || e.name === 'goals.md'))) {
         try {
           const text = readFileSync(p, 'utf8');
-          const rule = ruleFor(rules, p, dir === join(vault, 'daily') ? text.replace(CONFLICTS, '') : text);
+          const rule = ruleFor(rules, e.name, dir === join(vault, 'daily') ? text.replace(CONFLICTS, '') : text);
           if (rule) found.push(`${relative(vault, p)}\t${rule.heading}`);
         } catch (err) {
           console.error(`second-brain: ${relative(vault, p)} not audited: ${err.message}`);

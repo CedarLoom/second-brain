@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const vaultScript = fileURLToPath(new URL('../scripts/vault.mjs', import.meta.url));
 const rulesScript = fileURLToPath(new URL('../scripts/rules.mjs', import.meta.url));
 
-test('a rule "no notes from channel X" makes ingest skip a fixture file and log it', () => {
+test('a rule "no notes from channel X" makes the screen skip a fixture file and log it', () => {
   const home = mkdtempSync(join(tmpdir(), 'second-brain-'));
   try {
     const run = (file, args) => spawnSync(process.execPath, [file, ...args], { env: { PATH: process.env.PATH, HOME: home }, encoding: 'utf8' });
@@ -39,8 +39,10 @@ test('screen also skips forbidden files in project folders and general/, but lea
     assert.equal(run(vaultScript, ['init', '--vault', '~/brain']).status, 0);
     const vault = join(home, 'brain');
     const at = (p) => join(vault, p);
-    writeFileSync(at('rules.md'), '# Rules\n\n## No payroll\nSkip: #payroll\n');
-    for (const d of ['inbox/web-shop', 'inbox/general', 'inbox/skipped', 'inbox/web-shop/deeper', 'outside']) mkdirSync(at(d));
+    writeFileSync(at('rules.md'), '# Rules\n\n## No payroll\nSkip: #payroll\n\n## No merger\nSkip: acme-merger\n');
+    for (const d of ['inbox/web-shop', 'inbox/general', 'inbox/skipped', 'inbox/web-shop/deeper', 'inbox/acme-merger', 'outside']) mkdirSync(at(d));
+    // The folder name counts as part of the file's name.
+    writeFileSync(at('inbox/acme-merger/notes.txt'), 'the plan\n');
     for (const f of ['inbox/web-shop/pay.txt', 'inbox/general/pay.txt', 'inbox/skipped/old.txt', 'inbox/web-shop/deeper/pay.txt', 'outside/pay.txt']) {
       writeFileSync(at(f), 'from #payroll\n');
     }
@@ -49,8 +51,11 @@ test('screen also skips forbidden files in project folders and general/, but lea
 
     const r = run(rulesScript, ['screen']);
     assert.equal(r.status, 0, r.stderr);
-    assert.match(r.stdout, /^\d{4}-\d{2}-\d{2}\tpay\.txt\tNo payroll\n\d{4}-\d{2}-\d{2}\tpay-1\.txt\tNo payroll\n$/);
-    assert.deepEqual(readdirSync(at('inbox/skipped')).sort(), ['old.txt', 'pay-1.txt', 'pay.txt']);
+    assert.match(r.stdout, /^(\d{4}-\d{2}-\d{2}\t[\w.-]+\tNo (payroll|merger)\n){3}$/);
+    assert.deepEqual(r.stdout.split('\n').filter(Boolean).map((l) => l.split('\t').slice(1).join('\t')).sort(),
+      ['notes.txt\tNo merger', 'pay-1.txt\tNo payroll', 'pay.txt\tNo payroll']);
+    assert.deepEqual(readdirSync(at('inbox/skipped')).sort(), ['notes.txt', 'old.txt', 'pay-1.txt', 'pay.txt']);
+    assert.deepEqual(readdirSync(at('inbox/acme-merger')), []);
     assert.deepEqual(readdirSync(at('inbox/web-shop')).sort(), ['deeper', 'plan.txt']);
     assert.deepEqual(readdirSync(at('inbox/general')), []);
     assert.ok(existsSync(at('inbox/web-shop/deeper/pay.txt')));

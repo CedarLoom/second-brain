@@ -15,7 +15,7 @@ import { constants as osConstants } from 'node:os';
 import { basename, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { audit, inboxFiles } from './rules.mjs';
-import { configuredVault, loadConfig, localDate, moveInto, packs } from './vault.mjs';
+import { configuredVault, isGeneral, loadConfig, localDate, moveInto, packs } from './vault.mjs';
 
 // A real calendar date YYYY-MM-DD: 2026-02-30 is refused.
 const isDate = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().startsWith(v);
@@ -92,14 +92,16 @@ function checkPlan(vault, plan, active) {
   const files = list(plan.files, 'files').map((entry, i) => {
     const at = `files[${i}]`;
     if (!entry || typeof entry !== 'object') throw new Error(`${at} must be an object`);
-    const file = oneLine(entry.file, `${at}.file`);
-    if (!INGEST.test(file) || seen.has(file) || !inbox.includes(file)) {
-      throw new Error(`${at}.file is not a .eml, .msg, .txt, .md or .json file in inbox/ or one of its folders, or named twice: ${file}`);
+    const named = oneLine(entry.file, `${at}.file`);
+    // The listed name, matched in any Unicode normalization: macOS ignores it in names, and an agent may write either form.
+    const file = inbox.find((f) => f.normalize('NFC') === named.normalize('NFC'));
+    if (!file || !INGEST.test(file) || seen.has(file)) {
+      throw new Error(`${at}.file is not a .eml, .msg, .txt, .md or .json file in inbox/ or one of its folders, or named twice: ${named}`);
     }
     seen.add(file);
     // A file in a project folder belongs to that project: its project lines go to that note alone.
     const folder = file.includes('/') ? file.slice(0, file.indexOf('/')) : null;
-    const project = folder && folder !== 'general' ? `projects/${folder}.md` : null;
+    const project = folder && !isGeneral(folder) ? `projects/${folder}.md` : null;
     const source = oneLine(entry.source, `${at}.source`);
     if (/[()]/.test(source)) throw new Error(`${at}.source may not hold parentheses: it ends each line as (source: ...)`);
     const sourced = (ls) => ls.map((l) => `${l} (source: ${source})`);
@@ -110,7 +112,7 @@ function checkPlan(vault, plan, active) {
       if (!m || m[2].startsWith('.')) throw new Error(`${w}.note must be projects/<name>.md, people/<name>.md or daily/<date>.md: ${note}`);
       if (m[1] === 'daily' && !isDate(m[2])) throw new Error(`${w}.note must name a date YYYY-MM-DD: ${note}`);
       if (m[1] === 'people' && !crm) throw new Error(`${w}.note: people/ notes are written only while the crm pack is on`);
-      if (m[1] === 'projects' && project && note !== project) throw new Error(`${w}.note: a file in inbox/${folder}/ files into ${project}: ${note}`);
+      if (m[1] === 'projects' && project && note.normalize('NFC') !== project.normalize('NFC')) throw new Error(`${w}.note: a file in inbox/${folder}/ files into ${project}: ${note}`);
       const heading = oneLine(a.heading, `${w}.heading`);
       if (!HEADINGS[m[1]].includes(heading)) throw new Error(`${w}.heading must be one of ${HEADINGS[m[1]].join(', ')} in ${m[1]}/: ${heading}`);
       const task = heading === 'Tasks' || heading === 'Commitments';
