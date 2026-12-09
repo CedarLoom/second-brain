@@ -19,7 +19,8 @@ const ANSWER = /^- (H-[0-9a-f]{8}): (yes|no)\s*$/;
 const RECORD = /^<!-- health (\{.*\}) -->\s*$/;
 
 const findingId = (check, path, detail) => `H-${createHash('sha256').update(`${check}\0${path}\0${detail}`).digest('hex').slice(0, 8)}`;
-const minus = (date, days) => new Date(Date.parse(`${date}T00:00:00Z`) - days * 864e5).toISOString().slice(0, 10);
+// The days are capped at 100,000 (about 270 years), so a huge threshold means never instead of an invalid date.
+const minus = (date, days) => new Date(Date.parse(`${date}T00:00:00Z`) - Math.min(days, 1e5) * 864e5).toISOString().slice(0, 10);
 // Letters and digits of any script, lowercase and without accents; a name of none of them matches nothing.
 const norm = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 const unquote = (s) => {
@@ -31,17 +32,19 @@ const unquote = (s) => {
       // A YAML escape JSON does not know: the text between the quotes.
     }
   }
-  return t.replace(/^(["'])(.*)\1$/, '$2');
+  if (/^'(?:[^']|'')*'$/.test(t)) return t.slice(1, -1).replaceAll("''", "'");
+  return t.replace(/^"(.*)"$/, '$1');
 };
 // A person or note as written in a field: [[name|shown]] or a plain name.
 const target = (s) => unquote(s).replace(/^\[\[([^\]|#]*)[^\]]*\]\]$/, '$1').trim();
-// A front matter row for a key and value; a value YAML would misread is quoted.
-const row = (key, value) => `${key}: ${/^\w[\w .-]*$/.test(value) ? value : JSON.stringify(value)}`;
+// A front matter row for a key and value; a value YAML would misread, such as a number, true or null, is quoted.
+const row = (key, value) => `${key}: ${/^\w[\w .-]*$/.test(value) && !/^([\d.]+|true|false|null|yes|no|on|off)$/i.test(value) ? value : JSON.stringify(value)}`;
 
 // The front matter block: null without one, { ok: false } when it never closes or holds a row that is no key, list
-// item under a list key, indented continuation, comment or blank (a --- rule at the top of a note, say), else its keys.
-// A key's value is a string, or a list for [a, "b"] and for the "- item" rows under an empty key. raw holds each key's
-// rows (the key row and its items or continuations), indent the indentation of its first item.
+// item under a list key, comment or blank (a --- rule at the top of a note, an indented continuation, say), else its keys.
+// A key is any text up to ": ". A key's value is a string, or a list for [a, "b"] and for the "- item" rows under an empty
+// key. raw holds each key's rows (the key row, and a block list's items with the comments and blanks among them), indent
+// the indentation of its first item. A continuation row is refused: a change of one row would drop it.
 export function frontMatter(rows) {
   if (rows[0]?.replace(/\r$/, '') !== '---') return null;
   const end = rows.findIndex((r, k) => k > 0 && r.replace(/\r$/, '') === '---');
@@ -51,20 +54,23 @@ export function frontMatter(rows) {
   const indent = {};
   let key = null;
   for (const r of rows.slice(1, end).map((x) => x.replace(/\r$/, ''))) {
-    const kv = r.match(/^([\w-]+):(?:\s+(.*))?$/);
+    const kv = r.match(/^([^\s#:-][^:]*?):(?:\s+(.*))?$/);
     if (kv) {
       key = kv[1];
       raw[key] = r;
       const v = (kv[2] ?? '').trim();
-      keys[key] = /^\[.*\]$/.test(v) ? (v.slice(1, -1).match(/"(?:[^"\\]|\\.)*"|'[^']*'|[^,]+/g) ?? []).map(unquote).filter(Boolean) : v === '' ? [] : unquote(v);
+      keys[key] = /^\[.*\]$/.test(v) ? (v.slice(1, -1).match(/"(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^,]+/g) ?? []).map(unquote).filter(Boolean) : v === '' ? [] : unquote(v);
       continue;
     }
-    if (/^\s*(#.*)?$/.test(r)) continue;
+    const block = key && Array.isArray(keys[key]) && !/^\[/.test(raw[key].slice(key.length + 1).trim());
+    if (/^\s*(#.*)?$/.test(r)) {
+      if (block) raw[key] += `\n${r}`;
+      continue;
+    }
     const item = r.match(/^(\s*)-\s+(.*)$/);
-    if (item && key && Array.isArray(keys[key]) && !/^\[/.test(raw[key].slice(key.length + 1).trim())) {
-      keys[key].push(unquote(item[2]));
-      indent[key] ??= item[1];
-    } else if (item || !key || !/^\s+\S/.test(r)) return { ok: false };
+    if (!item || !block) return { ok: false };
+    keys[key].push(unquote(item[2]));
+    indent[key] ??= item[1];
     raw[key] += `\n${r}`;
   }
   return { ok: true, end, keys, raw, indent };
@@ -140,7 +146,7 @@ export function healthRows(rows) {
 function history(notes, date) {
   const records = [];
   const answers = {};
-  for (const n of notes.filter((x) => x.folder === 'daily' && isDate(x.name) && x.name <= date)) {
+  for (const n of notes.filter((x) => x.folder === 'daily' && x.path.split('/').length === 2 && isDate(x.name) && x.name <= date)) {
     for (const r of healthRows(n.rows).map((x) => x.replace(/\r$/, ''))) {
       const a = r.match(ANSWER);
       if (a) answers[a[1]] = answers[a[1]] === 'no' ? 'no' : a[2];
@@ -193,9 +199,9 @@ function addAliases(note, names) {
   return [{ op: 'change', path: note.path, from: raw, to: `aliases: ${quoted([...asList(note.fm.keys.aliases), ...fresh])}` }];
 }
 
-// The check. config holds thresholds and templates; options: date (YYYY-MM-DD, today by default) and all (run every
-// check, whatever the cadence).
-export function check(vault, config, { date = localDate(), all = false } = {}) {
+// The check. config holds thresholds and templates; options: date (YYYY-MM-DD, today by default), all (run every
+// check, whatever the cadence) and filed (the inbox paths this run filed and archived, whose names a source line may mean).
+export function check(vault, config, { date = localDate(), all = false, filed = [] } = {}) {
   const t = { ...THRESHOLDS, ...config.thresholds };
   const on = new Set(config.templates);
   // unreadable: the entries a read failed on; notChecked adds the checks this run leaves out.
@@ -230,10 +236,11 @@ export function check(vault, config, { date = localDate(), all = false } = {}) {
   }
   const key = (name, st) => `${basename(name)}\0${localDate(st.mtimeMs)}`;
   const shared = new Map();
+  const taken = new Set(filed.map((f) => basename(f)));
   for (const [name, st] of inbox) shared.set(key(name, st), (shared.get(key(name, st)) ?? 0) + 1);
   for (const [name, st] of [...inbox].sort(([a], [b]) => a.localeCompare(b))) {
     const change = [{ op: 'move', from: `inbox/${name}` }];
-    const source = processed(notes, name, st, vault, shared.get(key(name, st)) === 1);
+    const source = processed(notes, name, st, vault, shared.get(key(name, st)) === 1 && !taken.has(basename(name)));
     if (source) find('inbox-processed', `inbox/${name}`, source, { fix: 'auto', change });
     else if (localDate(st.mtimeMs) < minus(date, t.inboxDays)) {
       find('inbox-old', `inbox/${name}`, localDate(st.mtimeMs), { ask: `Archive inbox/${name}, unchanged since ${localDate(st.mtimeMs)}?`, change });
@@ -248,8 +255,9 @@ export function check(vault, config, { date = localDate(), all = false } = {}) {
       continue;
     }
     for (const f of fields.filter((x) => x.every && !(x.name in n.fm.keys))) {
-      // The two keys the note itself gives: a daily note's date and a project note's name.
-      const own = f.name === 'date' && n.folder === 'daily' && isDate(n.name) ? n.name : f.name === 'project' && n.folder === 'projects' ? n.name : null;
+      // The two keys the note itself gives: a daily note's date and a project note's name, for notes at the top of their folder.
+      const top = n.path.split('/').length === 2;
+      const own = top && f.name === 'date' && n.folder === 'daily' && isDate(n.name) ? n.name : top && f.name === 'project' && n.folder === 'projects' ? n.name : null;
       find('front-matter-missing', n.path, f.name, own === null ? {} : { fix: 'auto', change: [{ op: 'add', path: n.path, line: row(f.name, own) }] });
     }
     for (const f of fields.filter((x) => (x.list || x.date) && (x.every || x.folder === n.folder) && x.name in n.fm.keys)) {
@@ -282,9 +290,11 @@ export function check(vault, config, { date = localDate(), all = false } = {}) {
         if (!names(a).map(norm).some((x) => ofB.has(x)) && !shared) continue;
         pairs.add(`${a.path}\0${b.path}`);
         const [kept, dup] = b.rows.length > a.rows.length ? [b, a] : [a, b];
-        const change = [{ op: 'add', path: dup.path, line: `merged_into: ${JSON.stringify(`[[${kept.name}]]`)}` }, ...addAliases(kept, names(dup))];
+        // The aliases first: a merge that stops after them still counts as a duplicate, so its question stays open.
+        const change = [...addAliases(kept, names(dup)), { op: 'add', path: dup.path, line: `merged_into: ${JSON.stringify(`[[${kept.name}]]`)}` }];
         const ask = `Merge ${dup.path} into ${kept.path}? ${dup.path} gets merged_into and keeps its text; its names become aliases of ${kept.path}.`;
-        find('duplicate', a.path, b.path, editable(a) && editable(b) ? { ask, change } : {});
+        // The duplicate's path, then the kept one's: a question whose direction changed gets a new id.
+        find('duplicate', dup.path, kept.path, editable(a) && editable(b) ? { ask, change } : {});
       }
     }
   }
@@ -407,7 +417,7 @@ export function check(vault, config, { date = localDate(), all = false } = {}) {
 
   // An answer no stops the fix and the question for good. A name with a control character gets neither: it would break
   // the line of the Health block that names it.
-  for (const f of findings.filter((x) => answers[x.id] === 'no' || /[\0-\x1f\x7f]/.test(`${x.path}${x.detail}`))) {
+  for (const f of findings.filter((x) => answers[x.id] === 'no' || /[\0-\x1f\x7f]/.test(`${x.path}${x.detail}${x.ask ?? ''}`))) {
     delete f.fix;
     delete f.ask;
     if (answers[f.id] === 'no') f.answer = 'no';
@@ -415,15 +425,16 @@ export function check(vault, config, { date = localDate(), all = false } = {}) {
   // A finding answered no is the user's choice, so it counts for nothing and starts no streak.
   for (const f of findings) if (f.check !== 'links' && !f.answer) counts[f.check]++;
 
-  // A check that found something on this run and the three runs before it that ran it, with the active packs whose
-// `## Ingest` names the heading that holds its lines.
+  // A check of lines under a heading (the task checks) that found something on this run and the three runs before it that
+  // ran it, with the active packs whose `## Ingest` names the heading. A check of other things names no pack, so it gets no line.
   const active = packs().filter((p) => on.has(p.id)).map((p) => [p.id, readFileSync(join(templatesDir, `${p.id}.md`), 'utf8').split(/^## /m).find((s) => s.startsWith('Ingest')) ?? '']);
   const streaks = Object.keys(counts).filter((c) => counts[c] > 0 && records.filter((r) => r.counts[c] !== undefined).slice(-3).filter((r) => r.counts[c] > 0).length === 3)
     .map((c) => ({
       check: c,
       headings: [...new Set(findings.filter((f) => f.check === c && f.heading).map((f) => f.heading))]
         .map((h) => ({ heading: h, packs: active.filter(([, text]) => text.includes(`\`## ${h}\``)).map(([id]) => id) })),
-    }));
+    }))
+    .filter((s) => s.headings.length);
 
   return { date, cadence, notes: notes.length, inbox: inbox.size, counts, unreadable: unreadable.map((s) => s.replace(/[\0-\x1f\x7f]/g, '?')), notChecked, previous: Object.assign({}, ...records.map((r) => r.counts)), streaks, findings };
 }

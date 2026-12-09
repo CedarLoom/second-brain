@@ -412,6 +412,9 @@ test('the Health step makes only its two fixes, never over a file, leaves a brok
   writeFileSync(at('projects/billing.md'), '---\nstatus: Active\ndate: 2020-01-01\npeople: []\nproject: billing\nsource: chat\n---\n# billing\n');
   writeFileSync(at('people/Sam Lee.md'), '# Sam Lee\n');
   writeFileSync(at('people/sam-lee.md'), '# sam lee\n');
+  // A note below a project folder is no project note: it gets no project key.
+  mkdirSync(at('projects/web-shop'));
+  writeFileSync(at('projects/web-shop/kickoff.md'), '---\ndate: 2020-01-01\n---\n# kickoff\n');
   const before = texts(vault);
 
   const r = apply({ files: [] });
@@ -425,7 +428,7 @@ test('the Health step makes only its two fixes, never over a file, leaves a brok
   const moved = `- Done H-893b9c55: moved "inbox/notes.txt" to "archive/${day}/notes-1.txt"`;
   const added = '- Done H-e08afbaa: added "date: 2020-01-05" to "daily/2020-01-05.md"';
   const block = after[`daily/${day}.md`].split('### Health\n\n')[1].split('\n');
-  assert.deepEqual(block.slice(0, 3), ['- Moved: inbox-old 1 (was 0), front-matter-broken 1 (was 0), front-matter-missing 2 (was 0), front-matter-value 1 (was 0), duplicate 1 (was 0), orphan 5 (was 0).', moved, added]);
+  assert.deepEqual(block.slice(0, 3), ['- Moved: inbox-old 1 (was 0), front-matter-broken 1 (was 0), front-matter-missing 5 (was 0), front-matter-value 1 (was 0), duplicate 1 (was 0), orphan 5 (was 0).', moved, added]);
 
   for (const id of ['H-893b9c55', 'H-e08afbaa']) {
     const u = run('daily.mjs', ['undo', id]);
@@ -475,13 +478,13 @@ test('a later run of the week asks three questions, an answer no is never asked 
   assert.equal(run('daily.mjs', ['undo', 'H-d5786b62']).status, 0);
   assert.equal(readFileSync(at('projects/billing.md'), 'utf8'), billing);
 
-  const merge = run('daily.mjs', ['answer', 'H-16cc06db', 'yes']);
+  const merge = run('daily.mjs', ['answer', 'H-fde185c5', 'yes']);
   assert.equal(merge.status, 0, merge.stderr);
   assert.equal(readFileSync(at('people/sam-lee.md'), 'utf8'), '---\nmerged_into: "[[Sam Lee]]"\n---\n# sam lee\n');
   assert.equal(readFileSync(at('people/Sam Lee.md'), 'utf8'), '---\naliases: ["sam-lee"]\n---\n# Sam Lee\n\nWorks on billing.\n');
   const note = readFileSync(at(`daily/${day}.md`), 'utf8');
-  assert.match(note, /\n- H-584c51be: no\n- H-d5786b62: yes\n- Done H-d5786b62: changed "status: Active" to "status: active" in "projects\/billing.md"\n- H-d5786b62: no\n- H-16cc06db: yes\n/);
-  assert.match(note, /\n- Done H-16cc06db: added "---\\nmerged_into: \\"\[\[Sam Lee\]\]\\"\\n---" to "people\/sam-lee.md"\n- Done H-16cc06db: added "---\\naliases: \[\\"sam-lee\\"\]\\n---" to "people\/Sam Lee.md"\n/);
+  assert.match(note, /\n- H-584c51be: no\n- H-d5786b62: yes\n- Done H-d5786b62: changed "status: Active" to "status: active" in "projects\/billing.md"\n- H-d5786b62: no\n- H-fde185c5: yes\n/);
+  assert.match(note, /\n- Done H-fde185c5: added "---\\naliases: \[\\"sam-lee\\"\]\\n---" to "people\/Sam Lee.md"\n- Done H-fde185c5: added "---\\nmerged_into: \\"\[\[Sam Lee\]\]\\"\\n---" to "people\/sam-lee.md"\n/);
 
   // The questions answered no stay away; the rest come up.
   assert.equal(apply({ files: [] }).status, 0);
@@ -491,7 +494,7 @@ test('a later run of the week asks three questions, an answer no is never asked 
     '- Ask H-9db4bd4e: Archive inbox/d.pdf, unchanged since 2020-01-01? Answer "H-9db4bd4e yes" or "H-9db4bd4e no".',
   ]);
 
-  assert.equal(run('daily.mjs', ['undo', 'H-16cc06db']).status, 0);
+  assert.equal(run('daily.mjs', ['undo', 'H-fde185c5']).status, 0);
   assert.equal(readFileSync(at('people/sam-lee.md'), 'utf8'), '# sam lee\n');
   assert.equal(readFileSync(at('people/Sam Lee.md'), 'utf8'), '# Sam Lee\n\nWorks on billing.\n');
 });
@@ -506,9 +509,12 @@ test('undo refuses a Done line that leads out of the vault or stands outside the
     `# ${day}`, '', '## Meetings', '', '- Done H-0000000a: added "key: x" to "projects/a.md"', '',
     '## Review', '', '### Health', '', '- Done H-0000000b: added "key: x" to "../outside.md"',
     '- Done H-0000000c: moved "inbox/x" to "archive/../../outside.md"',
-    '- Done H-0000000d: added "# b\\n\\nBody." to "projects/b.md"', '',
+    '- Done H-0000000d: added "# b\\n\\nBody." to "projects/b.md"',
+    '- Done H-0000000e: changed "status: active\\n---\\nInjected" to "status: active" in "projects/c.md"', '',
   ].join('\n'));
-  for (const id of ['H-0000000a', 'H-0000000b', 'H-0000000c', 'H-0000000d']) assert.equal(run('daily.mjs', ['undo', id]).status, 1, id);
+  writeFileSync(at('projects/c.md'), '---\nstatus: active\n---\n# c\n');
+  for (const id of ['H-0000000a', 'H-0000000b', 'H-0000000c', 'H-0000000d', 'H-0000000e']) assert.equal(run('daily.mjs', ['undo', id]).status, 1, id);
+  assert.equal(readFileSync(at('projects/c.md'), 'utf8'), '---\nstatus: active\n---\n# c\n');
   assert.equal(readFileSync(at('projects/b.md'), 'utf8'), '# b\n\nBody.\nMore.\n');
   assert.equal(readFileSync(join(home, 'outside.md'), 'utf8'), '---\nkey: x\n---\n');
   assert.equal(readFileSync(at('projects/a.md'), 'utf8'), '---\nkey: x\n---\n');
@@ -569,4 +575,17 @@ test('a processed file of an inbox folder moves to its archive folder and back, 
   assert.equal(readFileSync(at('inbox/web-shop/notes.txt'), 'utf8'), 'Call Sam.\n');
   assert.equal(statSync(at('inbox/web-shop/notes.txt')).mtimeMs, old.getTime());
   assert.deepEqual(readdirSync(at(`archive/${day}/web-shop-1`)), []);
+});
+
+test('a file that shares its name and date with one this run filed stays in the inbox', () => {
+  const { at, apply } = scratch();
+  const day = today();
+  for (const d of ['inbox/web-shop', 'inbox/general']) mkdirSync(at(d), { recursive: true });
+  writeFileSync(at('projects/web-shop.md'), '# web-shop\n');
+  writeFileSync(at(`inbox/web-shop/${day}.md`), 'Filed.\n');
+  writeFileSync(at(`inbox/general/${day}.md`), 'Not filed.\n');
+  const r = apply({ files: [{ file: `web-shop/${day}.md`, source: `file ${day}.md ${day}`, add: [{ note: 'projects/web-shop.md', heading: 'Log', lines: [`- ${day} Filed`] }] }] });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(readFileSync(at(`archive/${day}/web-shop/${day}.md`), 'utf8'), 'Filed.\n');
+  assert.equal(readFileSync(at(`inbox/general/${day}.md`), 'utf8'), 'Not filed.\n');
 });

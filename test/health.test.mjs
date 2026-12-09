@@ -77,6 +77,8 @@ function fixture(config) {
   // A --- rule at the top of a note is no front matter block, so the note is not touched.
   write('poc/rule.md', '---\nA thought.\n---\n');
   write('poc/list.md', '---\n- Buy milk\n---\n');
+  // A flow list over two rows: a change of its one row would drop the second, so the block counts as broken.
+  write('research/flow.md', '---\naliases: [a,\n  b]\n---\n');
   write('research/long.md', `# long\n\n${'- line\n'.repeat(25)}`);
   return s;
 }
@@ -89,14 +91,15 @@ test('the check finds each kind of decay on the first run of the month, changes 
   const r = health();
   assert.deepEqual(snapshot(home), before);
   assert.equal(r.cadence, 'monthly');
-  assert.equal(r.notes, 12);
+  assert.equal(r.notes, 13);
   assert.equal(r.inbox, 2);
   assert.deepEqual(strip(r), [
     ['alias-twice', 'people/Sam Lee.md', 'Sammy projects/web-shop.md'],
-    ['duplicate', 'people/Sam Lee.md', 'people/sam-lee.md'],
+    ['duplicate', 'people/sam-lee.md', 'people/Sam Lee.md'],
     ['front-matter-broken', 'poc/list.md', ''],
     ['front-matter-broken', 'poc/rule.md', ''],
     ['front-matter-broken', 'research/broken.md', ''],
+    ['front-matter-broken', 'research/flow.md', ''],
     ['front-matter-missing', 'daily/2020-01-05.md', 'date'],
     ['front-matter-missing', 'projects/billing.md', 'project'],
     ['front-matter-value', 'people/Riya.md', 'relation: Peer'],
@@ -108,7 +111,7 @@ test('the check finds each kind of decay on the first run of the month, changes 
     ['orphan', 'poc/list.md', ''],
     ['orphan', 'poc/rule.md', ''],
     ['orphan', 'research/broken.md', ''],
-    ['orphan', 'research/long.md', ''],
+    ['orphan', 'research/flow.md', ''],
     ['person-quiet', 'people/Riya.md', ''],
     ['person-quiet', 'people/Sam Lee.md', ''],
     ['person-quiet', 'people/sam-lee.md', ''],
@@ -123,13 +126,13 @@ test('the check finds each kind of decay on the first run of the month, changes 
   assert.equal(by('inbox-old', 'inbox/scan.pdf').id, 'H-bf621042');
   assert.deepEqual(by('front-matter-missing', 'daily/2020-01-05.md').change, [{ op: 'add', path: 'daily/2020-01-05.md', line: 'date: 2020-01-05' }]);
   assert.equal(by('front-matter-missing', 'daily/2020-01-05.md').fix, 'auto');
-  assert.deepEqual(by('duplicate', 'people/Sam Lee.md').change, [
-    { op: 'add', path: 'people/sam-lee.md', line: 'merged_into: "[[Sam Lee]]"' },
+  assert.deepEqual(by('duplicate', 'people/sam-lee.md').change, [
     { op: 'change', path: 'people/Sam Lee.md', from: 'aliases: [Sammy]', to: 'aliases: ["Sammy", "sam-lee"]' },
+    { op: 'add', path: 'people/sam-lee.md', line: 'merged_into: "[[Sam Lee]]"' },
   ]);
   assert.equal(by('person-unknown', 'people/Sam Lee.md').ask, 'Add the alias "Sam" to people/Sam Lee.md?');
   assert.equal(r.counts.links, 1);
-  assert.match(r.summary, /^12 notes checked \(monthly\), 26 findings, 2 fixes without a yes, \d+ questions\.$/);
+  assert.match(r.summary, /^13 notes checked \(monthly\), 27 findings, 2 fixes without a yes, 6 questions\.$/);
   assert.equal(health().findings.map((f) => f.id).join(), r.findings.map((f) => f.id).join());
 });
 

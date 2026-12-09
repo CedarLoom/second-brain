@@ -97,10 +97,10 @@ The daily run takes what landed in `inbox/`, once a day, on request or from the 
    - `### Possible rule conflicts`: each note with the rule it may break.
    - `### Health`: one `Ok` line when nothing moved and nothing waits. Else the counts that moved, each change as a `Done` line with its id and undo data, the questions (at most three; all on the first run of the week), the checks that fired on four runs in a row, and what was not checked.
 
-Answers and undo go through the script, which records them under `### Health` of the day's daily note:
+Answers and undo go through `<plugin root>/scripts/daily.mjs`, where the plugin root is the folder above this file's `templates/`. The script records them under `### Health` of the day's daily note:
 
-- "H-<id> yes" or "H-<id> no": run `node scripts/daily.mjs answer H-<id> yes` or `no`. A yes makes the change; a merge sets `merged_into: "[[<kept>]]"` on the duplicate and adds its names to the kept note's `aliases`, and deletes nothing. A question answered no is never asked again.
-- "undo H-<id>": run `node scripts/daily.mjs undo H-<id>`. It reverses each change with that id and records the answer no. A file moved back to `inbox/` is filed again by the next run.
+- "H-<id> yes" or "H-<id> no": run `node <plugin root>/scripts/daily.mjs answer H-<id> yes` or `no`. A yes makes the change; a merge sets `merged_into: "[[<kept>]]"` on the duplicate and adds its names to the kept note's `aliases`, and deletes nothing. A question answered no is never asked again.
+- "undo H-<id>": run `node <plugin root>/scripts/daily.mjs undo H-<id>`. It reverses each change with that id and records the answer no. A file moved back to `inbox/` is filed again by the next run.
 
 ## Weekly status
 

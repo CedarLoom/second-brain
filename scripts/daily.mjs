@@ -16,7 +16,7 @@
 //     "conflicts": [{ "note": "<path in the vault>", "rule": "<rule>" }] }
 import { closeSync, constants, copyFileSync, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { constants as osConstants } from 'node:os';
-import { basename, dirname, join, relative, sep } from 'node:path';
+import { basename, dirname, extname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { check, frontMatter, healthRows } from './health.mjs';
 import { audit, inboxFiles } from './rules.mjs';
@@ -263,8 +263,6 @@ function update(vault, name, fresh, change, file) {
   return true;
 }
 
-// Each file's lines are written before it moves, and printed once written and once moved: a run that stops halfway leaves
-// the rest in inbox/, never a file without its lines, and names a file whose lines are written but which did not move.
 // The archive folder of a file of inbox/<folder>/, or of the top of inbox/ without a folder. A folder whose archive name an
 // earlier run gave to a file, such as archive/<date>/x.md, archives to x.md-1/ and so on.
 function archiveDir(vault, date, folder) {
@@ -273,6 +271,8 @@ function archiveDir(vault, date, folder) {
   return dir;
 }
 
+// Each file's lines are written before it moves, and printed once written and once moved: a run that stops halfway leaves
+// the rest in inbox/, never a file without its lines, and names a file whose lines are written but which did not move.
 function apply(vault, files, date) {
   for (const { file, path, folder, writes } of files) {
     const dir = archiveDir(vault, date, folder);
@@ -375,7 +375,7 @@ const DONE = new RegExp(`^- Done (H-[0-9a-f]{8}): (?:moved (${QUOTED}) to (${QUO
 const ID = /^H-[0-9a-f]{8}$/;
 const plain = (r) => r.replace(/\r$/, '');
 // A name in one folder: no separator, not . or ..
-const isName = (s) => typeof s === 'string' && s !== '.' && s !== '..' && /^[^/\\]+$/.test(s);
+const isName = (s) => typeof s === 'string' && s !== '.' && s !== '..' && /^[^/\\\0-\x1f\x7f]+$/.test(s);
 // The folder of a path in inbox/ that the daily run reads: null at the top, the folder one level down, undefined for any
 // other path (deeper, skipped/, a dot folder, a separator in a name).
 function inboxFolder(p) {
@@ -411,22 +411,30 @@ function editFront(text, path, { add, from, to, remove }) {
   const rows = text.split('\n');
   const eol = (rows[0] ?? '').endsWith('\r') ? '\r' : '';
   const end = frontEnd(rows, path);
+  // The row of the closing --- after the change.
+  let want;
   if (add !== undefined) {
     if (end === null) rows.unshift(`---${eol}`, `${add}${eol}`, `---${eol}`);
     else rows.splice(end, 0, `${add}${eol}`);
-    return rows.join('\n');
-  }
-  if (end === null) throw new Error(`${path} has no front matter`);
-  if (remove !== undefined) {
+    want = end === null ? 2 : end + 1;
+  } else if (end === null) {
+    throw new Error(`${path} has no front matter`);
+  } else if (remove !== undefined) {
     const k = rows.slice(0, end).map(plain).lastIndexOf(remove);
     if (k < 1) throw new Error(`${path}: ${JSON.stringify(remove)} is no longer in its front matter`);
     rows.splice(k, 1);
-    return rows.join('\n');
+    want = end - 1;
+  } else {
+    const a = from.split('\n');
+    const b = to.split('\n');
+    const k = rows.findIndex((_, i) => i > 0 && i + a.length <= end && a.every((x, j) => plain(rows[i + j]) === x));
+    if (!from.trim() || k < 0) throw new Error(`${path}: ${JSON.stringify(from)} is no longer in its front matter`);
+    rows.splice(k, a.length, ...b.map((x) => `${x}${eol}`));
+    want = end - a.length + b.length;
   }
-  const a = from.split('\n');
-  const k = rows.findIndex((_, i) => i > 0 && i + a.length <= end && a.every((x, j) => plain(rows[i + j]) === x));
-  if (k < 0) throw new Error(`${path}: ${JSON.stringify(from)} is no longer in its front matter`);
-  rows.splice(k, a.length, ...to.split('\n').map((x) => `${x}${eol}`));
+  // A change that would close, move or break the block, such as one from a Done line edited to hold a --- row, is refused.
+  const fm = frontMatter(rows);
+  if (!fm?.ok || fm.end !== want) throw new Error(`${path}: the change would break its front matter, so it stays as it is`);
   return rows.join('\n');
 }
 
@@ -440,6 +448,7 @@ function doChange(vault, id, c, date) {
     if (!lstatSync(src).isFile()) throw new Error(`${c.from} is not a file in inbox/ or one of its folders`);
     // The day's archive folder must resolve inside the vault too: a symlinked archive/ would carry the file out.
     mkdirSync(inside(vault, `archive/${date}`), { recursive: true });
+    inside(vault, `archive/${date}/${basename(src)}`);
     const dir = archiveDir(vault, date, folder);
     mkdirSync(dir, { recursive: true });
     inside(vault, `${relative(vault, dir)}/${basename(src)}`);
@@ -466,8 +475,8 @@ function record(vault, date, lines) {
 // A fix that fails is reported in the block and the run goes on.
 // shortcut: the Done lines reach the daily note with the review, after the fixes; a review that then fails to write
 // leaves them only in the run's output, printed as each fix is made. Write them first if runs fail there.
-function health(vault, config, date) {
-  const r = check(vault, config, { date });
+function health(vault, config, date, filed) {
+  const r = check(vault, config, { date, filed });
   const done = [];
   const failed = [];
   const counts = { ...r.counts };
@@ -516,13 +525,17 @@ function answer(vault, config, id, value, date) {
   // their undo data, and the question stays open.
   const done = [];
   try {
-    if (value === 'yes') for (const c of f.change) done.push(doChange(vault, id, c, date));
+    // Each Done line is printed as soon as its change is made, so a record that then fails still leaves the undo data.
+    for (const c of value === 'yes' ? f.change : []) {
+      done.push(doChange(vault, id, c, date));
+      console.log(done.at(-1).slice(2));
+    }
   } catch (e) {
     if (done.length) record(vault, date, done);
     throw e;
   }
   record(vault, date, [`- ${id}: ${value}`, ...done]);
-  return [`recorded ${id}: ${value} in daily/${date}.md`, ...done.map((l) => l.slice(2))];
+  return [`recorded ${id}: ${value} in daily/${date}.md`];
 }
 
 // Reverses each change with the id, newest first, from the Done lines of the daily notes, and records the answer no so
@@ -550,7 +563,11 @@ function undo(vault, id, date) {
         const folder = inboxFolder(movedFrom);
         const [dir, day, ...rest] = movedTo.split('/');
         const sub = folder === null ? rest.length === 1 : rest.length === 2 && (rest[0] === folder || (rest[0].startsWith(`${folder}-`) && /^\d+$/.test(rest[0].slice(folder.length + 1))));
-        if (folder === undefined || dir !== 'archive' || !isDate(day) || !sub || !rest.every(isName)) throw new Error(`${movedTo} is no archived inbox file`);
+        // The archived name is the file's own, or that name with the -<n> moveInto gives a taken one.
+        const stem = basename(movedFrom, extname(movedFrom));
+        const last = rest.at(-1) ?? '';
+        const same = last === basename(movedFrom) || (last.startsWith(`${stem}-`) && last.endsWith(extname(movedFrom)) && /^\d+$/.test(last.slice(stem.length + 1, last.length - extname(movedFrom).length)));
+        if (folder === undefined || dir !== 'archive' || !isDate(day) || !sub || !same || !rest.every(isName)) throw new Error(`${movedTo} is no archived inbox file`);
         const src = inside(vault, movedTo);
         if (!lstatSync(src).isFile()) throw new Error(`${movedTo} is not a file`);
         if (folder) mkdirSync(inside(vault, `inbox/${folder}`), { recursive: true });
@@ -613,7 +630,7 @@ function main([command, arg, value, ...rest]) {
   if (plan.weekly) weeklyChange(name, plan.weekly)(readNote(join(vault, name), name) ?? `# ${date}\n`);
   apply(vault, plan.files, date);
   if (plan.weekly) weekly(vault, name, date, plan.weekly);
-  const healthLines = health(vault, config, date);
+  const healthLines = health(vault, config, date, plan.files.map((f) => f.file));
   const body = review(vault, date, active, plan, healthLines);
   // Appended, one review per run, so a note the user started that day keeps its text.
   update(vault, name, `# ${date}\n`, (text) => `${text}${text.endsWith('\n') ? '' : '\n'}\n${body}`);
