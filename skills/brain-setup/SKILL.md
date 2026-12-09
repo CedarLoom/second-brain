@@ -1,6 +1,6 @@
 ---
 name: brain-setup
-description: Set up or change your second brain, one round at a time: the vault folder, the template packs and their setup, your employer's rules and review criteria, and your rules.
+description: Set up or change your second brain. A basic setup asks only for the vault folder and switches on the default template packs; `full` runs every round: the vault folder, the template packs and their setup, your employer's rules and review criteria, and your rules.
 disable-model-invocation: true
 ---
 
@@ -12,9 +12,17 @@ The plugin root is two folders above this skill's folder. The scripts are `<plug
 
 This skill writes no person note and no goal itself. A pack's `## Setup` writes those: the work log pack's fills `goals.md`, and person notes come only from the `crm` pack's, while that pack is on.
 
+## Basic and full
+
+The user may add `full` to the command. On a first setup, `full` runs rounds 1 to 5. Without `full`, run the basic setup:
+
+1. Run round 1.
+2. Run `node vault.mjs templates`. For each pack whose `<plugin root>/templates/<id>.md` front matter has `setup: on`, run `node vault.mjs templates add <id>`. On an error, show it and stop.
+3. Run no further round. In the report, name what `full` or a rerun would add: round 2 to choose other packs, round 3 for the packs' setup, round 4 for the employer, round 5 for the user's rules.
+
 ## Rerun
 
-The session start context names the vault once it is set up. Then skip round 1 and ask which of rounds 2 to 5 to run: templates, pack setup, employer, rules. Run only those. Change only what those rounds write; every other note and config key keeps its value. When the user picks round 2 but not round 3, the packs round 2 switches on get their setup right after it; the setup of a pack already on runs only in round 3.
+The session start context names the vault once it is set up. Then, with or without `full`, skip round 1 and ask which of rounds 2 to 5 to run: templates, pack setup, employer, rules. Run only those. Change only what those rounds write; every other note and config key keeps its value. When the user picks round 2 but not round 3, the packs round 2 switches on get their setup right after it; the setup of a pack already on runs only in round 3.
 
 ## 1. Vault folder
 
