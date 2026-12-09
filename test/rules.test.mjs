@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -27,6 +27,39 @@ test('a rule "no notes from channel X" makes ingest skip a fixture file and log 
     assert.ok(!existsSync(join(vault, 'inbox/standup.json')));
     assert.ok(existsSync(join(vault, 'inbox/skipped/standup.json')));
     assert.ok(existsSync(join(vault, 'inbox/plan.txt')));
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('screen also skips forbidden files in project folders and general/, but leaves skipped/ and symlinked folders alone', () => {
+  const home = mkdtempSync(join(tmpdir(), 'second-brain-'));
+  try {
+    const run = (file, args) => spawnSync(process.execPath, [file, ...args], { env: { PATH: process.env.PATH, HOME: home }, encoding: 'utf8' });
+    assert.equal(run(vaultScript, ['init', '--vault', '~/brain']).status, 0);
+    const vault = join(home, 'brain');
+    const at = (p) => join(vault, p);
+    writeFileSync(at('rules.md'), '# Rules\n\n## No payroll\nSkip: #payroll\n');
+    for (const d of ['inbox/web-shop', 'inbox/general', 'inbox/skipped', 'inbox/web-shop/deeper', 'outside']) mkdirSync(at(d));
+    for (const f of ['inbox/web-shop/pay.txt', 'inbox/general/pay.txt', 'inbox/skipped/old.txt', 'inbox/web-shop/deeper/pay.txt', 'outside/pay.txt']) {
+      writeFileSync(at(f), 'from #payroll\n');
+    }
+    writeFileSync(at('inbox/web-shop/plan.txt'), 'the plan\n');
+    symlinkSync(at('outside'), at('inbox/linked'));
+
+    const r = run(rulesScript, ['screen']);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /^\d{4}-\d{2}-\d{2}\tpay\.txt\tNo payroll\n\d{4}-\d{2}-\d{2}\tpay-1\.txt\tNo payroll\n$/);
+    assert.deepEqual(readdirSync(at('inbox/skipped')).sort(), ['old.txt', 'pay-1.txt', 'pay.txt']);
+    assert.deepEqual(readdirSync(at('inbox/web-shop')).sort(), ['deeper', 'plan.txt']);
+    assert.deepEqual(readdirSync(at('inbox/general')), []);
+    assert.ok(existsSync(at('inbox/web-shop/deeper/pay.txt')));
+    assert.ok(existsSync(at('outside/pay.txt')));
+
+    // skip takes no file through a symlinked folder, so the file outside the vault stays.
+    const s = run(rulesScript, ['skip', at('inbox/linked/pay.txt'), 'No payroll']);
+    assert.equal(s.status, 1);
+    assert.ok(existsSync(at('outside/pay.txt')));
   } finally {
     rmSync(home, { recursive: true, force: true });
   }

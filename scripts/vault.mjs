@@ -3,7 +3,9 @@
 //   node scripts/vault.mjs init --vault <path>   write the config once, then create the vault
 //   node scripts/vault.mjs ensure                create what is missing of the configured vault, print its path
 //   node scripts/vault.mjs templates [add|remove <id>]   list the template packs, or switch one on or off
-import { constants, copyFileSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
+//   node scripts/vault.mjs inbox <project|general> <file>   copy the file into inbox/<project>/ or inbox/general/, print its path
+//   node scripts/vault.mjs inbox <project|general> --text   save standard input there as <date>.md, print its path
+import { constants, copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -216,12 +218,44 @@ export function templates(action, id) {
   return raw.templates.join('\n');
 }
 
+// Saves a handed-over item as a new file in inbox/<folder>/: a copy of the file with its name and modification time, or the
+// text as <date>.md. A taken name gets -1, -2 and so on; nothing is overwritten and the original stays where it is.
+// A project folder needs its note in projects/, so no folder is made for a project without one.
+export function inbox(folder, src) {
+  const vault = configuredVault();
+  const bad = typeof folder !== 'string' || !folder || /[/\\]/.test(folder) || folder.startsWith('.') || folder.toLowerCase() === 'skipped';
+  if (bad) throw new Error(`the inbox folder must be general or a project name: ${folder}`);
+  const note = join(vault, 'projects', `${folder}.md`);
+  if (folder !== 'general' && !(existsSync(note) && lstatSync(note).isFile())) throw new Error(`no project note ${note}: save into general instead`);
+  let data = null;
+  if (src === undefined) data = readFileSync(0);
+  else if (!existsSync(src) || !statSync(src).isFile()) throw new Error(`not a regular file: ${src}`);
+  else if (relative(realpathSync(vault), realpathSync(src)).split(sep)[0] !== '..') throw new Error(`already in the vault: ${src}`);
+  const dir = join(vault, 'inbox', folder);
+  mkdirSync(dir, { recursive: true });
+  if (!lstatSync(dir).isDirectory()) throw new Error(`not a folder: ${dir}`);
+  const name = data ? `${localDate()}.md` : basename(src);
+  const ext = extname(name);
+  for (let n = 0; ; n++) {
+    const dest = join(dir, n ? `${basename(name, ext)}-${n}${ext}` : name);
+    try {
+      // shortcut: a write that fails halfway (a full disk) leaves a short new file; the item is still with the agent to save again.
+      if (data) writeFileSync(dest, data, { flag: 'wx' });
+      else copyInto(src, dest);
+      return dest;
+    } catch (e) {
+      if (e.code !== 'EEXIST') throw e;
+    }
+  }
+}
+
 function main([command, flag, value, ...rest]) {
   if (rest.length) throw new Error(`unexpected arguments: ${rest.join(' ')}`);
   if (command === 'init' && flag === '--vault' && value) return init(value);
   if (command === 'ensure') return configuredVault();
   if (command === 'templates' && (flag === undefined || (['add', 'remove'].includes(flag) && value))) return templates(flag, value);
-  throw new Error('usage: vault.mjs init --vault <path> | vault.mjs ensure | vault.mjs templates [add <id> | remove <id>]');
+  if (command === 'inbox' && flag && value) return inbox(flag, value === '--text' ? undefined : value);
+  throw new Error('usage: vault.mjs init --vault <path> | vault.mjs ensure | vault.mjs templates [add <id> | remove <id>] | vault.mjs inbox <project|general> <file> | vault.mjs inbox <project|general> --text');
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {

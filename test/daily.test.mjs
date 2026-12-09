@@ -225,3 +225,34 @@ test('a broken symlink at daily/<date>.md is refused and writes nothing outside 
   assert.match(r.stderr, /symlink/);
   assert.equal(existsSync(outside), false);
 });
+
+test('files in inbox/<project>/ and inbox/general/ file and archive by their folder, and a project folder files into its note alone', () => {
+  const { home, at, apply } = scratch();
+  const day = today();
+  for (const d of ['inbox/web-shop/deeper', 'inbox/general', 'inbox/skipped']) mkdirSync(at(d), { recursive: true });
+  mkdirSync(join(home, 'outside'));
+  writeFileSync(join(home, 'outside/p.txt'), 'outside');
+  symlinkSync(join(home, 'outside'), at('inbox/linked'));
+  for (const f of ['web-shop/a.txt', 'web-shop/left.txt', 'web-shop/deeper/d.txt', 'general/b.txt', 'skipped/x.txt', 'c.txt']) writeFileSync(at(`inbox/${f}`), f);
+  const tree = () => ['', 'web-shop', 'web-shop/deeper', 'general', 'skipped'].map((d) => readdirSync(at(`inbox/${d}`)).sort());
+  const before = tree();
+  const entry = (file, note) => ({ file, source: `file ${file.split('/').pop()} 2026-12-06`, add: [{ note, heading: 'Log', lines: [`- 2026-12-06 ${file}`] }] });
+
+  for (const [file, error] of [['web-shop/a.txt', /files into projects\/web-shop\.md/], ['skipped/x.txt'], ['web-shop/deeper/d.txt'], ['web-shop/../c.txt'], ['linked/p.txt']]) {
+    const r = apply({ files: [entry('c.txt', 'projects/billing.md'), entry(file, 'projects/billing.md')] });
+    assert.equal(r.status, 1, file);
+    assert.match(r.stderr, error ?? /is not a .* file in inbox\/ or one of its folders/);
+    assert.deepEqual(tree(), before);
+    assert.deepEqual(readdirSync(at('projects')), []);
+    assert.equal(readFileSync(join(home, 'outside/p.txt'), 'utf8'), 'outside');
+  }
+
+  const r = apply({ files: [entry('web-shop/a.txt', 'projects/web-shop.md'), entry('general/b.txt', 'projects/billing.md'), entry('c.txt', 'projects/billing.md')] });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^files left in inbox\/: 1$/m);
+  assert.equal(readFileSync(at('projects/web-shop.md'), 'utf8'), '# web-shop\n\n## Log\n\n- 2026-12-06 web-shop/a.txt (source: file a.txt 2026-12-06)\n');
+  assert.deepEqual(readdirSync(at(`archive/${day}`)).sort(), ['c.txt', 'general', 'web-shop']);
+  assert.deepEqual(readdirSync(at(`archive/${day}/web-shop`)), ['a.txt']);
+  assert.deepEqual(readdirSync(at(`archive/${day}/general`)), ['b.txt']);
+  assert.deepEqual(tree(), [['general', 'linked', 'skipped', 'web-shop'], ['deeper', 'left.txt'], ['d.txt'], [], ['x.txt']]);
+});

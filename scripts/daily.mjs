@@ -1,26 +1,27 @@
 #!/usr/bin/env node
-// The daily run. The agent reads inbox/ and writes a plan; this script applies it and writes the review.
+// The daily run. The agent reads inbox/ and its folders and writes a plan; this script applies it and writes the review.
 //   node scripts/daily.mjs apply <plan.json>   add the plan's lines to the notes, each ending with its source, move each planned
-//                                              file to archive/<date>/, then append the review to daily/<date>.md
+//                                              file to archive/<date>/, a file of inbox/<folder>/ to archive/<date>/<folder>/,
+//                                              then append the review to daily/<date>.md
 // The plan is a JSON object; every key but files[].file and files[].source is optional:
-//   { "files": [{ "file": "<name in inbox/>", "source": "<source in the core's form>",
+//   { "files": [{ "file": "<path in inbox/, such as web-shop/a.txt>", "source": "<source in the core's form>",
 //                 "add": [{ "note": "projects/<name>.md", "heading": "Tasks", "lines": ["- [ ] ..."] }],
 //                 "meetings": [{ "date": "YYYY-MM-DD", "time": "HH:MM", "title": "...", "lines": ["- ..."] }],
 //                 "fixes": [{ "slug": "<slug>", "error": "<exact error text>", "lines": ["- ..."] }] }],
 //     "review": { "<active pack id>": ["- ... (source: ...)"] },
 //     "conflicts": [{ "note": "<path in the vault>", "rule": "<rule>" }] }
-import { closeSync, constants, copyFileSync, existsSync, fstatSync, fsyncSync, lstatSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, copyFileSync, fstatSync, fsyncSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { constants as osConstants } from 'node:os';
 import { basename, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { audit } from './rules.mjs';
+import { audit, inboxFiles } from './rules.mjs';
 import { configuredVault, loadConfig, localDate, moveInto, packs } from './vault.mjs';
 
 // A real calendar date YYYY-MM-DD: 2026-02-30 is refused.
 const isDate = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().startsWith(v);
 // A due date in the Dataview format the plan writes, or in the Obsidian Tasks emoji format (the calendar emoji).
 const DUE = /\s*(?:\[due::\s*(\d{4}-\d{2}-\d{2})\]|\u{1F4C5}️?\s*(\d{4}-\d{2}-\d{2}))/u;
-// The files the daily run reads at the top of inbox/; session pointers are .json files.
+// The files the daily run reads in inbox/ and its folders; session pointers are .json files.
 const INGEST = /\.(eml|msg|txt|md|json)$/i;
 // The headings of templates/core.md the plan may add lines under, by note folder. Meetings go through meetings, the review is the script's.
 const HEADINGS = {
@@ -84,18 +85,21 @@ function levels(rows) {
 function checkPlan(vault, plan, active) {
   if (!plan || typeof plan !== 'object' || Array.isArray(plan)) throw new Error('the plan must be a JSON object');
   const crm = active.some((p) => p.id === 'crm');
+  // The files the rules screen covers, so the daily run takes no file it passed over, such as a symlink or one in skipped/.
+  const inbox = inboxFiles(vault);
   const seen = new Set();
   const slugs = new Set();
   const files = list(plan.files, 'files').map((entry, i) => {
     const at = `files[${i}]`;
     if (!entry || typeof entry !== 'object') throw new Error(`${at} must be an object`);
     const file = oneLine(entry.file, `${at}.file`);
-    const path = join(vault, 'inbox', file);
-    // lstat: the rules screen passes over symlinks, so ingest takes none either.
-    if (basename(file) !== file || !INGEST.test(file) || seen.has(file) || !existsSync(path) || !lstatSync(path).isFile()) {
-      throw new Error(`${at}.file is not a .eml, .msg, .txt, .md or .json file at the top of inbox/, or named twice: ${file}`);
+    if (!INGEST.test(file) || seen.has(file) || !inbox.includes(file)) {
+      throw new Error(`${at}.file is not a .eml, .msg, .txt, .md or .json file in inbox/ or one of its folders, or named twice: ${file}`);
     }
     seen.add(file);
+    // A file in a project folder belongs to that project: its project lines go to that note alone.
+    const folder = file.includes('/') ? file.slice(0, file.indexOf('/')) : null;
+    const project = folder && folder !== 'general' ? `projects/${folder}.md` : null;
     const source = oneLine(entry.source, `${at}.source`);
     if (/[()]/.test(source)) throw new Error(`${at}.source may not hold parentheses: it ends each line as (source: ...)`);
     const sourced = (ls) => ls.map((l) => `${l} (source: ${source})`);
@@ -106,6 +110,7 @@ function checkPlan(vault, plan, active) {
       if (!m || m[2].startsWith('.')) throw new Error(`${w}.note must be projects/<name>.md, people/<name>.md or daily/<date>.md: ${note}`);
       if (m[1] === 'daily' && !isDate(m[2])) throw new Error(`${w}.note must name a date YYYY-MM-DD: ${note}`);
       if (m[1] === 'people' && !crm) throw new Error(`${w}.note: people/ notes are written only while the crm pack is on`);
+      if (m[1] === 'projects' && project && note !== project) throw new Error(`${w}.note: a file in inbox/${folder}/ files into ${project}: ${note}`);
       const heading = oneLine(a.heading, `${w}.heading`);
       if (!HEADINGS[m[1]].includes(heading)) throw new Error(`${w}.heading must be one of ${HEADINGS[m[1]].join(', ')} in ${m[1]}/: ${heading}`);
       const task = heading === 'Tasks' || heading === 'Commitments';
@@ -131,7 +136,7 @@ function checkPlan(vault, plan, active) {
       if (before !== null && !before.startsWith(fresh)) throw new Error(`${w}: ${note} exists with other text; pick another slug`);
       return { note, fresh, fix: true };
     });
-    return { file, path, writes: [...adds, ...meetings, ...fixes] };
+    return { file, path: join(vault, 'inbox', file), folder, writes: [...adds, ...meetings, ...fixes] };
   });
   const ids = active.map((p) => p.id);
   const review = plan.review ?? {};
@@ -257,7 +262,7 @@ function update(vault, name, fresh, change, file) {
 // Each file's lines are written before it moves, and printed once written and once moved: a run that stops halfway leaves
 // the rest in inbox/, never a file without its lines, and names a file whose lines are written but which did not move.
 function apply(vault, files, date) {
-  for (const { file, path, writes } of files) {
+  for (const { file, path, folder, writes } of files) {
     for (const note of new Set(writes.map((w) => w.note))) {
       const mine = writes.filter((w) => w.note === note);
       const change = (text) => mine.reduce((t, w) => {
@@ -267,7 +272,7 @@ function apply(vault, files, date) {
       }, text);
       if (update(vault, note, mine[0].fresh, change, file)) console.log(`added ${file} to ${note}`);
     }
-    console.log(`archived ${file} to ${relative(vault, moveInto(path, join(vault, 'archive', date)))}`);
+    console.log(`archived ${file} to ${relative(vault, moveInto(path, join(vault, 'archive', date, folder ?? '')))}`);
   }
 }
 
@@ -345,7 +350,7 @@ function main([command, planFile]) {
   const body = review(vault, date, active, plan);
   // Appended, one review per run, so a note the user started that day keeps its text.
   update(vault, name, `# ${date}\n`, (text) => `${text}${text.endsWith('\n') ? '' : '\n'}\n${body}`);
-  const left = readdirSync(join(vault, 'inbox'), { withFileTypes: true }).filter((e) => e.isFile() && INGEST.test(e.name)).length;
+  const left = inboxFiles(vault).filter((f) => INGEST.test(f)).length;
   return [`review in ${name}`, `files left in inbox/: ${left}`];
 }
 

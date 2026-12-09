@@ -185,7 +185,7 @@ Nothing from the payroll channel goes into my notes.
 Skip: #payroll
 ```
 
-Before ingest, `node scripts/rules.mjs screen` moves each file at the top of `inbox/` that holds such text to `inbox/skipped/`. It matches the content of plain-text files (`.txt`, `.md`, `.json`, `.eml`) and the name of every file; the agent judges other formats by your rules. It logs one line per file in `skipped.log`: the date, the file name and the rule's heading, never the content. A skipped file stays in the vault under `inbox/skipped/` until you delete it. `node scripts/rules.mjs audit` lists the notes that may break a rule, each with its rule. Neither deletes a file, and audit moves nothing.
+Before the daily run files the inbox, `node scripts/rules.mjs screen` moves each file at the top of `inbox/` or in one of its folders, such as `inbox/web-shop/`, that holds such text to `inbox/skipped/`. It matches the content of plain-text files (`.txt`, `.md`, `.json`, `.eml`) and the name of every file; the agent judges other formats by your rules. It logs one line per file in `skipped.log`: the date, the file name and the rule's heading, never the content. A skipped file stays in the vault under `inbox/skipped/` until you delete it. `node scripts/rules.mjs audit` lists the notes that may break a rule, each with its rule. Neither deletes a file, and audit moves nothing.
 
 ## The vault
 
@@ -193,8 +193,8 @@ The vault is a plain folder of Markdown files:
 
 | Path | Holds |
 |---|---|
-| `inbox/` | What comes in, waiting to be sorted |
-| `archive/` | What is done or no longer needed; the daily run moves the raw inbox files to `archive/<date>/` |
+| `inbox/` | What comes in, waiting to be sorted: at its top, in `inbox/<project>/` for a project with a note in `projects/`, or in `inbox/general/` |
+| `archive/` | What is done or no longer needed; the daily run moves the raw inbox files to `archive/<date>/`, keeping their folder, such as `archive/<date>/web-shop/` |
 | `projects/` | One note per project; its tasks as [Obsidian Tasks](https://publish.obsidian.md/tasks/) lines, such as `- [ ] Send the draft` |
 | `people/` | One note per person you work with |
 | `daily/` | One note per day, with the daily review |
@@ -202,7 +202,13 @@ The vault is a plain folder of Markdown files:
 | `poc/` | Proofs of concept |
 | `goals.md` | Your goals, who should see your work, and your review criteria |
 | `rules.md` | Your employer's rules and your own for what may go into the vault |
-| `skipped.log` | One line per inbox file a rule made ingest skip |
+| `skipped.log` | One line per inbox file a rule made the screen skip |
+
+### The inbox
+
+Drop files at the top of `inbox/`, or hand an item to the agent with "ingest this" and a file path or pasted text. The ingest skill copies it into `inbox/<project>/` when a project note in `projects/` matches, else into `inbox/general/`, and tells you which. When two projects fit, it asks you once; when nobody answers, it takes `inbox/general/`. It creates no folder for a project without a note, never moves your original, and never overwrites a file: a taken name gets `-1`, `-2`. Pasted text is saved as `<date>.md`.
+
+The daily run reads the top of `inbox/` and each folder one level down, but not `inbox/skipped/`. An item in `inbox/<project>/` files into `projects/<project>.md`; an item at the top or in `inbox/general/` files into the project its content names. A folder you make yourself counts as a project folder: its items file into `projects/<folder>.md`, which the run creates when it is missing.
 
 At each session start the plugin creates the folders and files that are missing in the vault. It never overwrites or deletes a file there. When the vault folder itself is missing, for example moved or on a drive that is not mounted, it creates nothing and tells the agent instead.
 
@@ -219,6 +225,7 @@ On macOS the vault may not be under `~/Desktop` or `~/Documents`. macOS privacy 
 | `/second-brain:dig <question>` | `$dig <question>` | `/dig <question>` | Researches the question and writes `research/<date>-<slug>.md` with its sources, linked from the project note |
 | `/second-brain:ask <question>` | `$ask <question>` | `/ask <question>` | Answers the question from the vault alone, citing the note and line behind each claim, or says that the vault holds no answer |
 | `/second-brain:poc <idea>` | `$poc <idea>` | `/poc <idea>` | Builds a small proof of concept in `poc/<slug>/`. When [CedarLoom](https://github.com/CedarLoom/cedarloom) is installed and you name a repository, it files one issue there instead |
+| `/second-brain:ingest`, or "ingest this" | `$ingest`, or "ingest this" | `/ingest`, or "ingest this" | Copies the item you hand over, a file or pasted text, into `inbox/<project>/` or `inbox/general/` and says which; the daily run files it |
 | `/second-brain:daily` | `$daily` | `/daily` | Files the inbox into notes by the core and the packs that are on, archives the raw files and appends the day's review to `daily/<date>.md` |
 | `/second-brain:templates` | `$templates` | `/templates` | Lists the template packs and switches one on or off; a pack that is off by default needs your yes. Then asks the pack's setup questions |
 
@@ -226,7 +233,7 @@ No command sends a message or spends money; the one issue that `poc` may file is
 
 ## Daily run
 
-The daily command reads the `.eml`, `.msg`, `.txt`, `.md` and `.json` files and session pointers at the top of `inbox/`, after the rules screen. It files what they hold by `templates/core.md`: meetings into `## Meetings` of the daily note, fixes into `research/`, and decisions, `## Log` and `## Tasks` lines into the project notes in `projects/`. Then it files by each template pack that is on, in the order of `templates` in the config. Every line it writes ends with its source:
+The daily command reads the `.eml`, `.msg`, `.txt`, `.md` and `.json` files and session pointers at the top of `inbox/` and in its folders one level down, such as `inbox/web-shop/` and `inbox/general/`, after the rules screen. An item in `inbox/<project>/` files into `projects/<project>.md`. It files what they hold by `templates/core.md`: meetings into `## Meetings` of the daily note, fixes into `research/`, and decisions, `## Log` and `## Tasks` lines into the project notes in `projects/`. Then it files by each template pack that is on, in the order of `templates` in the config. Every line it writes ends with its source:
 
 ```markdown
 ## Tasks
@@ -234,7 +241,7 @@ The daily command reads the `.eml`, `.msg`, `.txt`, `.md` and `.json` files and 
 - [ ] Send the billing draft to Riya [due:: 2026-12-09] (source: mail 2026-12-05 "Billing draft")
 ```
 
-A due date is written in the Dataview format of Obsidian Tasks; the review also reads the Tasks emoji format. Then it moves each file it read to `archive/<date>/` and appends a review to `daily/<date>.md`, one per run:
+A due date is written in the Dataview format of Obsidian Tasks; the review also reads the Tasks emoji format. Then it moves each file it read to `archive/<date>/`, a file of `inbox/<project>/` to `archive/<date>/<project>/`, and appends a review to `daily/<date>.md`, one per run:
 
 - `### Tasks`: the open `## Tasks` lines of the project notes due today or earlier.
 - One block per pack that is on, named by its title, from the pack's `## Review`.

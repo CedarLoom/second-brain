@@ -72,7 +72,7 @@ Skip: #payroll
 
 - Each rule sits under its own `###` heading. Keep the text's own headings as `###` headings; where it has none, add a short heading that names the rule. A skipped file is logged with this heading.
 - Leave `## Employer rules` as it is: the employer round writes it.
-- A `Skip:` line names one piece of text that marks a file the rule forbids, such as a channel, sender or project code. Ingest moves an inbox file that contains it, in its name or content, to `inbox/skipped/` and logs one line in `skipped.log`: the date, the file name and the rule's heading. Propose Skip lines for each rule, specific enough that ordinary words never match (`#payroll`, not `pay`), and add those the user confirms.
+- A `Skip:` line names one piece of text that marks a file the rule forbids, such as a channel, sender or project code. Before the daily run, the screen moves an inbox file that contains it, in its name or content, to `inbox/skipped/` and logs one line in `skipped.log`: the date, the file name and the rule's heading. Propose Skip lines for each rule, specific enough that ordinary words never match (`#payroll`, not `pay`), and add those the user confirms.
 
 On a rerun, show every part of `rules.md` but `## Employer rules`, and change only what the user asks.
 
