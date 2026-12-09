@@ -30,8 +30,9 @@ const HEADINGS = {
   people: ['Working with', 'Log'],
   daily: ['Wins', 'Commitments'],
 };
-// The five-minute limit of the weekly status in templates/core.md.
+// The five-minute limit of the weekly status in templates/core.md, for the whole section.
 const WEEKLY_MAX = 20;
+const ANY = /\(source: \S.*\)$/;
 
 function oneLine(value, what) {
   if (typeof value !== 'string' || !value.trim() || /[\r\n]/.test(value)) throw new Error(`${what} must be one non-empty line`);
@@ -153,18 +154,18 @@ function checkPlan(vault, plan, active) {
     if (!ids.includes(id)) throw new Error(`review.${id} is not an active pack`);
     packLines[id] = list(ls, `review.${id}`).map((l, k) => viewLine(l, `review.${id}[${k}]`));
   }
-  const view = (key, check) => list(plan[key], key).map((l, k) => {
+  // A view line starts with its text, names a source and holds no Dataview field, in brackets or parentheses.
+  const view = (key, source) => list(plan[key], key).map((l, k) => {
     const text = viewLine(l, `${key}[${k}]`);
-    if (/\[[\w-]+::/.test(text)) throw new Error(`${key}[${k}] may not hold a [field::]: the note it comes from holds it`);
-    check?.(text, `${key}[${k}]`);
+    if (/^- \s/.test(text) || !source.test(text)) throw new Error(`${key}[${k}] must be "- <text> ${source === ANY ? '(source: <note>)' : '(source: <win note>; goals.md)'}"${crm ? ', or people/<name>.md for goals.md' : ''}`);
+    if (/[[(][^\]()[]*::/.test(text)) throw new Error(`${key}[${k}] may not hold a [field::]: the note it comes from holds it`);
     return text;
   });
-  // Absent: no weekly status; empty: a status that says none.
-  const weekly = plan.weekly === undefined ? null : view('weekly');
+  // Absent or null: no weekly status; empty: a status that says none.
+  const weekly = plan.weekly == null ? null : view('weekly', ANY);
   if (weekly?.length > WEEKLY_MAX) throw new Error(`weekly holds ${weekly.length} lines: at most ${WEEKLY_MAX}, so it reads in five minutes`);
-  const visibility = view('visibility', (text, what) => {
-    if (!/\(source: .+; .+\)$/.test(text)) throw new Error(`${what} must name the win and the person's source: "(source: <win>; <person source>)"`);
-  });
+  // The person's source is goals.md, or a people/ note only while the crm pack is on.
+  const visibility = view('visibility', crm ? /\(source: \S.*; (goals\.md|people\/[^/\\]+\.md)\)$/ : /\(source: \S.*; goals\.md\)$/);
   const conflicts = list(plan.conflicts, 'conflicts').map((c, k) => {
     const note = oneLine(c?.note, `conflicts[${k}].note`);
     // Written as the link [note](<../note>), so it may not hold the characters that end either part.
@@ -350,10 +351,21 @@ function review(vault, date, active, plan) {
   return ['## Review\n', ...blocks.map(([title, ls]) => `### ${title}\n\n${(ls.length ? ls : ['- None']).join('\n')}\n`)].join('\n');
 }
 
-// Adds the weekly status to the note; a line already there is not added again. Returns what to print.
+// Adds the weekly status to the note and prints so once written. A line already there is not added again, the section
+// keeps to the limit, and "- None" only starts a section.
 function weekly(vault, name, date, ls) {
-  update(vault, name, `# ${date}\n`, (text) => addLines(text, ['## Weekly status'], ls.length ? ls : ['- None']));
-  return `weekly status in ${name}`;
+  const change = (text) => {
+    const rows = text.split('\n');
+    const level = levels(rows);
+    const start = rows.findIndex((r, k) => level[k] === 2 && r.trim() === '## Weekly status');
+    if (start < 0) return addLines(text, ['## Weekly status'], ls.length ? ls : ['- None']);
+    const end = level.findIndex((l, k) => k > start && l > 0 && l <= 2);
+    const held = rows.slice(start + 1, end < 0 ? rows.length : end).filter((r, k) => level[start + 1 + k] === 0 && r.startsWith('- '));
+    const count = held.length + ls.filter((l) => !held.some((r) => r.startsWith(l))).length;
+    if (count > WEEKLY_MAX) throw new Error(`${name} would hold ${count} weekly status lines: at most ${WEEKLY_MAX}, so it reads in five minutes`);
+    return ls.length ? addLines(text, ['## Weekly status'], ls) : text;
+  };
+  if (update(vault, name, `# ${date}\n`, change)) console.log(`weekly status in ${name}`);
 }
 
 function main([command, planFile]) {
@@ -368,19 +380,22 @@ function main([command, planFile]) {
   const all = packs();
   const active = loadConfig().templates.flatMap((id) => all.filter((p) => p.id === id));
   const date = localDate();
+  if (command === 'weekly' && (!raw || typeof raw !== 'object' || Object.keys(raw).join() !== 'weekly' || !Array.isArray(raw.weekly))) {
+    throw new Error('a weekly plan holds only the key "weekly", a list of lines');
+  }
   const plan = checkPlan(vault, raw, active);
   const name = `daily/${date}.md`;
   if (command === 'weekly') {
-    if (Object.keys(raw).join() !== 'weekly') throw new Error('a weekly plan holds only the key "weekly"');
-    return [weekly(vault, name, date, plan.weekly)];
+    weekly(vault, name, date, plan.weekly);
+    return [];
   }
   apply(vault, plan.files, date);
-  const printed = plan.weekly ? [weekly(vault, name, date, plan.weekly)] : [];
+  if (plan.weekly) weekly(vault, name, date, plan.weekly);
   const body = review(vault, date, active, plan);
   // Appended, one review per run, so a note the user started that day keeps its text.
   update(vault, name, `# ${date}\n`, (text) => `${text}${text.endsWith('\n') ? '' : '\n'}\n${body}`);
   const left = readdirSync(join(vault, 'inbox'), { withFileTypes: true }).filter((e) => e.isFile() && INGEST.test(e.name)).length;
-  return [...printed, `review in ${name}`, `files left in inbox/: ${left}`];
+  return [`review in ${name}`, `files left in inbox/: ${left}`];
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {

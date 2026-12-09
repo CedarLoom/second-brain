@@ -112,7 +112,7 @@ A draft for the user's manager, under `## Weekly status` in today's `daily/<date
 
 Each run's review lists a win since the last review that matches what a person under `## Audience` in `goals.md` cares about: a chance to show the win to that person.
 
-- A win is a `## Wins` line dated after the newest `## Review` in `daily/`, else in the last 7 days.
+- A win is one this run files, or a `## Wins` line dated on or after the date of the newest `## Review` in `daily/`, else in the last 7 days. A repeated chance is better than a missed one.
 - It matches a person when the win line, its `[seen::]`, the project note's `people` or a goal the win serves names that person. While the `crm` pack is on, `## Working with` in `people/<name>.md` may also name what the person cares about. Without it, only the names under `## Audience` count.
 - Name both sources: `- Show <win> to <person>: <why> (source: <win note link>; goals.md)`, or `; people/<name>.md` when that note gave the match. Quote nothing from `people/`.
 - A chance is a hint for the user. Nothing is sent, posted or put in a calendar.

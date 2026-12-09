@@ -181,7 +181,10 @@ test('a plan with a bad entry after a good one changes nothing', () => {
     [{ ...bad({}), weekly: ['- Shipped it'] }, /weekly\[0\] must be/],
     [{ ...bad({}), weekly: ['- Shipped it [kind:: delivery] (source: chat)'] }, /may not hold a \[field::\]/],
     [{ ...bad({}), weekly: Array.from({ length: 21 }, (_, k) => `- Win ${k} (source: chat)`) }, /at most 20/],
-    [{ ...bad({}), visibility: ['- Show the win to Riya (source: chat)'] }, /the person's source/],
+    [{ ...bad({}), weekly: ['- Shipped it (kind:: delivery) (source: chat)'] }, /may not hold a \[field::\]/],
+    [{ ...bad({}), weekly: ['-  [x] Shipped it (source: chat)'] }, /weekly\[0\] must be/],
+    [{ ...bad({}), visibility: ['- Show the win to Riya (source: chat)'] }, /goals\.md/],
+    [{ ...bad({}), visibility: ['- Show the win to Riya (source: chat; people/riya.md)'] }, /goals\.md/],
     [bad({ add: [{ note: 'projects/../x.md', heading: 'Log', lines: ['- x'] }] }), /note must be/],
     [bad({ add: [{ note: 'projects/a.md', heading: 'Tasks', lines: ['- x'] }] }), /open task/],
     [bad({ add: [{ note: 'projects/a.md', heading: 'Tasks', lines: ['- [ ] x [due:: 2026-02-30]'] }] }), /due:: 2026-02-30/],
@@ -263,6 +266,22 @@ test('the weekly command writes only the weekly status, adds a line once and kee
     `# ${day}\n\nMy own note.\n\n## Weekly status\n\n${win}\n- Decided to launch in March (source: [billing](<../projects/billing.md>))\n`);
   assert.deepEqual(readdirSync(at('inbox')), ['call.txt']);
   assert.deepEqual(readdirSync(at('archive')), []);
+  // The limit holds for the whole section, and an empty draft adds no "- None" to it.
+  const more = Array.from({ length: 19 }, (_, k) => `- Win ${k} (source: chat)`);
+  assert.match(weekly({ weekly: more }).stderr, /would hold 21 weekly status lines/);
+  assert.equal(weekly({ weekly: [] }).stdout, '');
+  assert.equal(weekly([win]).status, 1);
+  assert.equal(readFileSync(at(`daily/${day}.md`), 'utf8'),
+    `# ${day}\n\nMy own note.\n\n## Weekly status\n\n${win}\n- Decided to launch in March (source: [billing](<../projects/billing.md>))\n`);
+});
+
+test('a plan with weekly null writes no weekly status, and a people/ note names a person only while the crm pack is on', () => {
+  const { at, apply } = scratch(['crm']);
+  const people = '- Show the billing page to Sam (source: [billing](<../projects/billing.md>); people/sam.md)';
+  assert.equal(apply({ files: [], weekly: null, visibility: [people] }).status, 0);
+  const text = readFileSync(at(`daily/${today()}.md`), 'utf8');
+  assert.doesNotMatch(text, /Weekly status/);
+  assert.match(text, /### Visibility chances\n\n- Show the billing page to Sam/);
 });
 
 test('an empty weekly status says none', () => {
