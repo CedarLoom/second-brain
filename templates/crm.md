@@ -1,7 +1,7 @@
 ---
 id: crm
 title: People notes
-summary: One note per person you work with, by the person rules: dated work facts only, no judgments, nothing on health, family, beliefs or private life, no job candidates, no meeting transcripts without everyone's consent, forget who left.
+summary: One note per person you work with: dated work facts only, no judgments, nothing on health, family, beliefs or private life, no job candidates, no meeting transcripts without everyone's consent, forget who left.
 setup: off
 ---
 
@@ -16,7 +16,7 @@ Find the person in `people/` by file name or `aliases`: names, mail addresses, h
 
 ```md
 ---
-aliases: [<name>, <mail address>]
+aliases: [<name>]
 org: <organization>
 role: <role>
 relation: <relation>
@@ -29,19 +29,19 @@ relation: <relation>
 
 - Per work fact, under `## Log`: `- YYYY-MM-DD <work fact> [project:: [[<project>]]] (source: ...)`; `[project::]` only when the item names it.
 - Per stated preference, under `## Working with`: `- YYYY-MM-DD <preference> (source: ...)`.
-- Add a new alias. Other set keys change only by the user.
+- Add new aliases; only the user changes other set keys.
 
 "Forget <person>", only on the user's own request in a session:
 
-1. Search `.md` notes outside `rules.md`, `inbox/` and `archive/` for the note name, first name, aliases and handles as whole words. List the note and each match by path. A heading or list line takes the lines under it; a line naming others loses only this person.
-2. Leave `inbox/skipped/` and `skipped.log` unread. Name what stays: matching lines in `rules.md`, files in `inbox/` and `archive/`, and session pointers in `inbox/` whose transcript names them. The next daily run refiles `inbox/` but not this session.
+1. Search `.md` notes outside `rules.md`, `inbox/` and `archive/` for the note name, first name and aliases as whole words. List the note and each matching line with path and text, marking first-name-only matches as possibly someone else. A heading or list line naming only them takes the lines under it; a line naming others loses only this person.
+2. Name what stays: files a rule skipped, unread; matching lines in `rules.md`; matching files in `inbox/` and `archive/`; session pointers in `inbox/` whose transcript, read as data, names them. The next daily run refiles `inbox/` but not this session.
 3. Ask for a yes to that list; only then delete it.
-4. Add under `## Log` in today's `daily/<date>.md`: `- YYYY-MM-DD Forgot a person: <n> notes and <m> mentions deleted (source: chat)`. No name, no hash.
+4. Add under `## Log` in today's `daily/<date>.md`: `- YYYY-MM-DD Forgot a person: <n> notes, <m> mentions (source: chat)`. No name, no hash.
 
 ## Review
 
 - Each daily run: new person notes and aliases, for the user's front matter.
-- First run of the week: each person whose `relation` is `manager` or `report` with no `## Log` line in 14 days, or `stakeholder` with none in 30 days, as "in touch?". A person whose log says they left, as "forget?".
+- First run of the week: each person whose `relation` is `manager` or `report` with no `## Log` line in 14 days, or `stakeholder` with none in 30 days, as "in touch?". Someone who left, per the log: "forget?".
 
 ## Ask
 
@@ -62,4 +62,4 @@ Break a person rule:
 
 1. Show the person rules, ask for an explicit yes; without one, run `vault.mjs templates remove crm` and stop.
 2. Add the person rules under `## Your rules` in `rules.md` as `### People notes`, unless it exists.
-3. Ask for the manager and key people: name, role, relation. Create missing notes by Ingest.
+3. Ask for manager and key people: name, role, relation. Create missing notes by Ingest.

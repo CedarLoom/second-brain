@@ -69,7 +69,7 @@ Front matter fields sit in a note's front matter. Inline fields sit on a line as
 - One home per fact; link to it from elsewhere.
 - The subject picks the folder, not the template.
 - Writes are additive: dated lines under a named heading, and missing front matter keys added.
-- Existing values and the user's lines never change. The exceptions: a session ticks an open commitment line the agent wrote, adding `[completion:: <date>]`, adds a new alias to a person note's `aliases`, and "forget <person>" of the `crm` pack deletes the lines it listed, after the user's yes.
+- Existing values and the user's lines never change. The exceptions: a session ticks an open commitment line the agent wrote, adding `[completion:: <date>]`, adds a new alias to a person note's `aliases`, and "forget <person>" of the `crm` pack deletes the lines it listed, or this person from a line naming others, after the user's yes.
 - Every line the agent writes ends with a source, such as `(source: mail 2026-12-01 "Q3 plan")`, `(source: session web-shop 2026-12-01)` or `(source: chat)`.
 - A possible rule conflict is filed, said to the user and listed in the daily review. Nothing is blocked.
 
