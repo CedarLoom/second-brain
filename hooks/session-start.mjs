@@ -21,14 +21,12 @@ function guide(vault, room) {
 function templateLines(active) {
   const ids = new Set(packs().map((p) => p.id));
   const lines = [`second-brain core: file ${join(templatesDir, 'core.md')}.`];
-  for (const id of active) {
-    lines.push(ids.has(id)
-      ? `second-brain active template: ${id}, file ${join(templatesDir, `${id}.md`)}.`
-      : `second-brain: template "${id}" has no pack file in this version; it is skipped.`);
-  }
-  const text = lines.join('\n');
-  // A long list would crowd out the rules and goals, so it is named instead.
-  return text.length < 3000 ? text : `${lines[0]}\nsecond-brain active templates: the "templates" list in ${configPath()}, each file ${join(templatesDir, '<id>.md')}; an id without a file is skipped.`;
+  for (const id of active.filter((t) => ids.has(t))) lines.push(`second-brain active template: ${id}, file ${join(templatesDir, `${id}.md`)}.`);
+  const skipped = active.filter((t) => !ids.has(t)).map((id) => `second-brain: template "${id}" has no pack file in this version; it is skipped.`);
+  // A long list of skipped ids would crowd out the rules and goals, so only its count is given then.
+  if (skipped.join('\n').length < 2000) lines.push(...skipped);
+  else lines.push(`second-brain: ${skipped.length} templates in ${configPath()} have no pack file in this version; they are skipped.`);
+  return lines.join('\n');
 }
 
 let event = 'SessionStart';
