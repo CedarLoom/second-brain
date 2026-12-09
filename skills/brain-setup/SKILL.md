@@ -1,18 +1,20 @@
 ---
 name: brain-setup
-description: Set up or change your second brain, one round at a time: the vault folder, your goals, your manager and key people, your employer's rules and review criteria, and your rules.
+description: Set up or change your second brain, one round at a time: the vault folder, the template packs and their setup, your employer's rules and review criteria, and your rules.
 disable-model-invocation: true
 ---
 
 # Setup
 
-Ask the user one round at a time: send the round's questions, wait for the answers, write the round's file, then start the next round. Keep the user's words. Where an answer is unclear, ask again.
+Ask the user one round at a time: send the round's questions, wait for the answers, write the round's result, then start the next round. Keep the user's words. Where an answer is unclear, ask again.
 
-The scripts are `<this skill's folder>/../../scripts/vault.mjs` and `<this skill's folder>/../../scripts/rules.mjs`.
+The plugin root is two folders above this skill's folder. The scripts are `<plugin root>/scripts/vault.mjs` and `<plugin root>/scripts/rules.mjs`.
+
+This skill writes no person note and no goal itself. A pack's `## Setup` writes those: the work log pack's fills `goals.md`, and person notes come only from the `crm` pack's, while that pack is on.
 
 ## Rerun
 
-The session start context names the vault once it is set up. Then skip round 1, ask which of goals, people, employer and rules to change, and run only those rounds. Change only `goals.md`, `rules.md` and the people notes the user names; every other note keeps its text.
+The session start context names the vault once it is set up. Then skip round 1 and ask which of rounds 2 to 5 to run: templates, pack setup, employer, rules. Run only those. Change only what those rounds write; every other note and config key keeps its value. A pack that round 2 switches on gets its round 3 setup right after round 2.
 
 ## 1. Vault folder
 
@@ -20,37 +22,20 @@ Ask for the vault folder and suggest `~/second-brain`. Run `node vault.mjs init 
 
 Done when the script prints the vault path.
 
-## 2. Goals
+## 2. Templates
 
-Ask for the user's goals: for each, its target date and the people who matter for it. Write `goals.md` in the vault:
+1. Run `node vault.mjs templates`. It prints one pack per line: id, title, on or off, and summary, separated by tabs. On an error, show the message to the user and stop.
+2. Read the front matter of each `<plugin root>/templates/<id>.md`. Show the packs with their summaries. Pre-select a pack with `setup: on`, and on a rerun each pack that is on.
+3. Ask the user to confirm or change the choice. Before choosing a pack with `setup: off`, tell the user what it files, from its summary and `## When`, and ask for an explicit yes. Without a yes, leave it off.
+4. For each chosen pack that is off, run `node vault.mjs templates add <id>`. On a rerun, for each pack the user deselects, run `node vault.mjs templates remove <id>`; its notes stay in the vault. On an error, show it and stop.
 
-```markdown
-# Goals
+Done when the config holds the chosen packs. Each `add` and `remove` prints the packs that are on, in config order; keep the last list for round 3.
 
-## Launch the new billing page
-Target: 2027-03-31
-People: [[Sam Lee]], [[Riya Patel]]
+## 3. Pack setup
 
-What success looks like, in the user's words.
-```
+For each pack that is on, in config order, read its `## Setup` in `<plugin root>/templates/<id>.md`. Ask its questions one at a time and do what it says with the answers, by `<plugin root>/templates/core.md`. Skip a pack without `## Setup`. The order is the list round 2 printed last, else the active templates the session start names.
 
-Dates are `YYYY-MM-DD`. People are links to their note names in `people/`. On a rerun, show the current goals and change only what the user asks. Keep `## Review criteria` as it is: the employer round writes it.
-
-Done when every goal has a target date and its people.
-
-## 3. Manager and key people
-
-Ask for the user's manager and key people: each one's name, role and part in the user's work. For each person without a note, create `people/<Name>.md`:
-
-```markdown
-# Sam Lee
-
-Role: Engineering manager, the user's manager
-```
-
-An existing note keeps its text: show the facts it lacks and add those the user confirms.
-
-Done when every person named here and in `goals.md` has a note.
+Done when each pack's setup is done or the user skips it.
 
 ## 4. Employer
 
@@ -80,4 +65,4 @@ Done when the user confirms their rules. Then run `node rules.mjs audit` and sho
 
 ## Report
 
-Tell the user what each round changed, and that every session loads `rules.md` and `goals.md` from now on.
+Tell the user what each round changed and which packs are on, in order. Every session loads `rules.md` and `goals.md` from now on, and a new session picks up a change to the packs.
