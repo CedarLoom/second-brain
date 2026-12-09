@@ -166,8 +166,8 @@ Then start a new conversation.
 Run the brain-setup skill: `/second-brain:brain-setup` in Claude Code, `$brain-setup` in Codex or `/brain-setup` in Antigravity. It asks, one round at a time, for:
 
 1. The vault folder. It writes the config and creates the vault.
-2. The template packs. It lists them with their summaries and pre-selects those marked `setup: on`; a pack marked `setup: off`, such as `crm`, is switched on only after your yes.
-3. The setup of each pack you chose, in the config's order. The `worklog` pack asks for your goals with their target dates and the people who should see your work, written to `goals.md`. Person notes come only from the `crm` pack's setup.
+2. The template packs. It lists them with their summaries and pre-selects those marked `setup: on`; a pack marked `setup: off`, such as the planned `crm`, is switched on only after your yes.
+3. The setup of each pack you chose, in the config's order. The `worklog` pack asks for your goals with their target dates and the people who should see your work, written to `goals.md`. Person notes come only from the setup of the planned `crm` pack.
 4. Your employer's documents, read by the employer skill: the rules that bear on the vault go into `rules.md` under `## Employer rules`, your review criteria into `goals.md` under `## Review criteria`. You may skip this round.
 5. Your personal rules, pasted or as a file path, kept in your words in `rules.md` under `## Your rules`.
 

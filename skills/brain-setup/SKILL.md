@@ -14,7 +14,7 @@ This skill writes no person note and no goal itself. A pack's `## Setup` writes 
 
 ## Rerun
 
-The session start context names the vault once it is set up. Then skip round 1 and ask which of rounds 2 to 5 to run: templates, pack setup, employer, rules. Run only those. Change only what those rounds write; every other note and config key keeps its value. A pack that round 2 switches on gets its round 3 setup right after round 2.
+The session start context names the vault once it is set up. Then skip round 1 and ask which of rounds 2 to 5 to run: templates, pack setup, employer, rules. Run only those. Change only what those rounds write; every other note and config key keeps its value. When the user picks round 2 but not round 3, the packs round 2 switches on get their setup right after it; the setup of a pack already on runs only in round 3.
 
 ## 1. Vault folder
 
@@ -25,15 +25,18 @@ Done when the script prints the vault path.
 ## 2. Templates
 
 1. Run `node vault.mjs templates`. It prints one pack per line: id, title, on or off, and summary, separated by tabs. On an error, show the message to the user and stop.
-2. Read the front matter of each `<plugin root>/templates/<id>.md`. Show the packs with their summaries. Pre-select a pack with `setup: on`, and on a rerun each pack that is on.
-3. Ask the user to confirm or change the choice. Before choosing a pack with `setup: off`, tell the user what it files, from its summary and `## When`, and ask for an explicit yes. Without a yes, leave it off.
-4. For each chosen pack that is off, run `node vault.mjs templates add <id>`. On a rerun, for each pack the user deselects, run `node vault.mjs templates remove <id>`; its notes stay in the vault. On an error, show it and stop.
+2. Read the front matter of each `<plugin root>/templates/<id>.md`. Show the packs with their summaries. When round 1 ran in this session, pre-select each pack with `setup: on`; else pre-select the packs that are on.
+3. Ask the user to confirm or change the choice. Before switching on a pack with `setup: off`, tell the user what it files, from its summary and `## When`, and ask for an explicit yes. Without a yes, leave it off.
+4. For each chosen pack that is off, run `node vault.mjs templates add <id>`. For each pack that is on and not chosen, run `node vault.mjs templates remove <id>`; its notes stay in the vault. On an error, show it and stop.
 
 Done when the config holds the chosen packs. Each `add` and `remove` prints the packs that are on, in config order; keep the last list for round 3.
 
 ## 3. Pack setup
 
-For each pack that is on, in config order, read its `## Setup` in `<plugin root>/templates/<id>.md`. Ask its questions one at a time and do what it says with the answers, by `<plugin root>/templates/core.md`. Skip a pack without `## Setup`. The order is the list round 2 printed last, else the active templates the session start names.
+For each pack that is on, in config order, read its `## Setup` in `<plugin root>/templates/<id>.md`. Ask its questions one at a time and do what it says with the answers, by `<plugin root>/templates/core.md`. Skip a pack without `## Setup`. When round 2 ran `add` or `remove`, the packs are the list its last run printed, even an empty one; else the active templates the session start names.
+
+- Goals in `goals.md` count in any shape, such as `## <goal>` with `Target:` from an older setup. A pack's setup asks only for what is missing and moves or rewrites none of them.
+- When the user picked this round on a rerun, show what each pack's setup wrote before, and change only what the user asks.
 
 Done when each pack's setup is done or the user skips it.
 
