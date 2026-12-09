@@ -217,28 +217,28 @@ On macOS the vault may not be under `~/Desktop` or `~/Documents`. macOS privacy 
 | `/second-brain:dig <question>` | `$dig <question>` | `/dig <question>` | Researches the question and writes `research/<date>-<slug>.md` with its sources, linked from the project note |
 | `/second-brain:ask <question>` | `$ask <question>` | `/ask <question>` | Answers the question from the vault alone, citing the note and line behind each claim, or says that the vault holds no answer |
 | `/second-brain:poc <idea>` | `$poc <idea>` | `/poc <idea>` | Builds a small proof of concept in `poc/<slug>/`. When [CedarLoom](https://github.com/CedarLoom/cedarloom) is installed and you name a repository, it files one issue there instead |
-| `/second-brain:daily` | `$daily` | `/daily` | Turns the inbox into project notes and tasks, archives the raw files and appends the day's review to `daily/<date>.md` |
+| `/second-brain:daily` | `$daily` | `/daily` | Files the inbox into notes by the core and the packs that are on, archives the raw files and appends the day's review to `daily/<date>.md` |
 | `/second-brain:templates` | `$templates` | `/templates` | Lists the template packs and switches one on or off; a pack that is off by default needs your yes. Then asks the pack's setup questions |
 
 No command sends a message or spends money; the one issue that `poc` may file is the only thing it posts. All keep to your `rules.md`.
 
 ## Daily run
 
-The daily command reads the `.eml`, `.msg`, `.txt`, `.md` and `.json` files and session pointers at the top of `inbox/`, after the rules screen. It adds tasks, mentions and notes to the project notes in `projects/`, each with a source line:
+The daily command reads the `.eml`, `.msg`, `.txt`, `.md` and `.json` files and session pointers at the top of `inbox/`, after the rules screen. It files what they hold by `templates/core.md`: meetings into `## Meetings` of the daily note, fixes into `research/`, and decisions, `## Log` and `## Tasks` lines into the project notes in `projects/`. Then it files by each template pack that is on, in the order of `templates` in the config. Every line it writes ends with its source:
 
 ```markdown
 ## Tasks
 
-- [ ] Send the billing draft to Riya [due:: 2026-12-09]
-  - Source: Sam Lee <sam@example.com>, 2026-12-05, Billing draft
+- [ ] Send the billing draft to Riya [due:: 2026-12-09] (source: mail 2026-12-05 "Billing draft")
 ```
 
 A due date is written in the Dataview format of Obsidian Tasks; the review also reads the Tasks emoji format. Then it moves each file it read to `archive/<date>/` and appends a review to `daily/<date>.md`, one per run:
 
-- Due or overdue: open tasks due today or earlier.
-- Mentioned, not yet a task: the items under `## Mentioned`. To make one a task, turn its `- ` into `- [ ] `.
+- `### Tasks`: the open `## Tasks` lines of the project notes due today or earlier.
+- One block per pack that is on, named by its title, from the pack's `## Review`.
+- `### Possible rule conflicts`: each note that may break a rule in `rules.md`, with the rule.
 
-The plugin fetches nothing: the inbox holds what you and your tools drop there. Files of other types stay in the inbox.
+The plugin fetches nothing: the inbox holds what you and your tools drop there. Files of other types stay in the inbox, and so does a file the run could not read; the run reports how many are left.
 
 ### Schedule it
 

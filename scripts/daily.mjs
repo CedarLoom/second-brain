@@ -1,32 +1,64 @@
 #!/usr/bin/env node
 // The daily run. The agent reads inbox/ and writes a plan; this script applies it and writes the review.
-//   node scripts/daily.mjs apply <plan.json>   add the plan's tasks, mentions and notes to the project notes, each with its source,
-//                                              move each planned file to archive/<date>/, then append the review to daily/<date>.md
-// The plan is a JSON array with one entry per inbox file:
-//   { "file": "<name in inbox/>", "source": "<sender, date, subject or session>", "project": "<note name in projects/>",
-//     "tasks": [{ "text": "...", "due": "YYYY-MM-DD" }], "mentions": ["..."], "notes": ["..."] }
+//   node scripts/daily.mjs apply <plan.json>   add the plan's lines to the notes, each ending with its source, move each planned
+//                                              file to archive/<date>/, then append the review to daily/<date>.md
+// The plan is a JSON object; every key but files[].file and files[].source is optional:
+//   { "files": [{ "file": "<name in inbox/>", "source": "<source in the core's form>",
+//                 "add": [{ "note": "projects/<name>.md", "heading": "Tasks", "lines": ["- [ ] ..."] }],
+//                 "meetings": [{ "date": "YYYY-MM-DD", "time": "HH:MM", "title": "...", "lines": ["- ..."] }],
+//                 "fixes": [{ "slug": "<slug>", "error": "<exact error text>", "lines": ["- ..."] }] }],
+//     "review": { "<active pack id>": ["- ... (source: ...)"] },
+//     "conflicts": [{ "note": "<path in the vault>", "rule": "<rule>" }] }
 import { closeSync, constants, copyFileSync, existsSync, fstatSync, fsyncSync, lstatSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { constants as osConstants } from 'node:os';
-import { basename, join, relative } from 'node:path';
+import { basename, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { configuredVault, localDate, moveInto } from './vault.mjs';
+import { audit } from './rules.mjs';
+import { configuredVault, loadConfig, localDate, moveInto, packs } from './vault.mjs';
 
 // A real calendar date YYYY-MM-DD: 2026-02-30 is refused.
 const isDate = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().startsWith(v);
 // A due date in the Dataview format the plan writes, or in the Obsidian Tasks emoji format (the calendar emoji).
-const DUE = /\s*(?:\[due::\s*(\d{4}-\d{2}-\d{2})\]|\u{1F4C5}\uFE0F?\s*(\d{4}-\d{2}-\d{2}))/u;
+const DUE = /\s*(?:\[due::\s*(\d{4}-\d{2}-\d{2})\]|\u{1F4C5}️?\s*(\d{4}-\d{2}-\d{2}))/u;
+// The files the daily run reads at the top of inbox/; session pointers are .json files.
+const INGEST = /\.(eml|msg|txt|md|json)$/i;
+// The headings of templates/core.md the plan may add lines under, by note folder. Meetings go through meetings, the review is the script's.
+const HEADINGS = {
+  projects: ['Log', 'Tasks', 'Decisions', 'Wins', 'Commitments'],
+  people: ['Working with', 'Log'],
+  daily: ['Wins', 'Commitments', 'Weekly status'],
+};
 
 function oneLine(value, what) {
   if (typeof value !== 'string' || !value.trim() || /[\r\n]/.test(value)) throw new Error(`${what} must be one non-empty line`);
   return value.trim();
 }
 
-// A mention or note may not start like a task line, or it would turn into a task.
-function item(value, what) {
+// A list line for a note: an open task line under Tasks and Commitments, else a line that may not turn into a task.
+// The source is the script's to add, and a due or completion date must be a real date, so the review reads it.
+function line(value, what, task = false) {
   const text = oneLine(value, what);
-  if (/^\[.\]/.test(text)) throw new Error(`${what} may not start with a checkbox`);
+  if (!text.startsWith('- ')) throw new Error(`${what} must start with "- "`);
+  if (task && !/^- \[ \] \S/.test(text)) throw new Error(`${what} must be an open task "- [ ] ..."`);
+  if (!task && /^- \[.\]/.test(text)) throw new Error(`${what} may not start with a checkbox`);
+  if (/\(source:/i.test(text)) throw new Error(`${what} holds a source: the script adds it`);
+  for (const [, key, date] of text.matchAll(/\[(due|completion)::\s*([^\]]*)\]/g)) {
+    if (!isDate(date.trim())) throw new Error(`${what} has ${key}:: ${date}: it must be a date YYYY-MM-DD`);
+  }
   return text;
 }
+
+function list(value, what) {
+  const items = value ?? [];
+  if (!Array.isArray(items)) throw new Error(`${what} must be an array`);
+  return items;
+}
+
+const lines = (value, what, task) => {
+  const items = list(value, what);
+  if (!items.length) throw new Error(`${what} must hold at least one line`);
+  return items.map((l, k) => line(l, `${what}[${k}]`, task));
+};
 
 // The heading level of each row: 0 for other rows, null for fenced code and its fences.
 // A fence closes on the same marker, at least as long, with nothing after it but whitespace.
@@ -47,55 +79,115 @@ function levels(rows) {
   });
 }
 
-function list(entry, key, at) {
-  const value = entry[key] ?? [];
-  if (!Array.isArray(value)) throw new Error(`${at}.${key} must be an array`);
-  return value;
-}
-
 // Checks the whole plan before anything is written, so a bad plan changes nothing.
-function checkPlan(vault, plan) {
-  if (!Array.isArray(plan)) throw new Error('the plan must be a JSON array');
+// Each file entry becomes its writes: { note, fresh (the text of a new note), path (headings) and lines, or fix (the whole note) }.
+function checkPlan(vault, plan, active) {
+  if (!plan || typeof plan !== 'object' || Array.isArray(plan)) throw new Error('the plan must be a JSON object');
+  const crm = active.some((p) => p.id === 'crm');
   const seen = new Set();
-  return plan.map((entry, i) => {
-    const at = `plan[${i}]`;
+  const slugs = new Set();
+  const files = list(plan.files, 'files').map((entry, i) => {
+    const at = `files[${i}]`;
     if (!entry || typeof entry !== 'object') throw new Error(`${at} must be an object`);
     const file = oneLine(entry.file, `${at}.file`);
     const path = join(vault, 'inbox', file);
     // lstat: the rules screen passes over symlinks, so ingest takes none either.
-    if (basename(file) !== file || seen.has(file) || !existsSync(path) || !lstatSync(path).isFile()) {
-      throw new Error(`${at}.file is not a file at the top of inbox/, or named twice: ${file}`);
+    if (basename(file) !== file || !INGEST.test(file) || seen.has(file) || !existsSync(path) || !lstatSync(path).isFile()) {
+      throw new Error(`${at}.file is not a .eml, .msg, .txt, .md or .json file at the top of inbox/, or named twice: ${file}`);
     }
     seen.add(file);
-    const tasks = list(entry, 'tasks', at).map((t, j) => {
-      const due = t?.due ?? null;
-      if (due !== null && !isDate(due)) throw new Error(`${at}.tasks[${j}].due must be a date YYYY-MM-DD`);
-      const text = oneLine(t?.text, `${at}.tasks[${j}].text`);
-      if (DUE.test(text)) throw new Error(`${at}.tasks[${j}].text holds a due date: put it in due`);
-      return { text, due };
+    const source = oneLine(entry.source, `${at}.source`);
+    if (/[()]/.test(source)) throw new Error(`${at}.source may not hold parentheses: it ends each line as (source: ...)`);
+    const sourced = (ls) => ls.map((l) => `${l} (source: ${source})`);
+    const adds = list(entry.add, `${at}.add`).map((a, j) => {
+      const w = `${at}.add[${j}]`;
+      const note = oneLine(a?.note, `${w}.note`);
+      const m = note.match(/^(projects|people|daily)\/([^/\\]+)\.md$/);
+      if (!m || m[2].startsWith('.')) throw new Error(`${w}.note must be projects/<name>.md, people/<name>.md or daily/<date>.md: ${note}`);
+      if (m[1] === 'daily' && !isDate(m[2])) throw new Error(`${w}.note must name a date YYYY-MM-DD: ${note}`);
+      if (m[1] === 'people' && !crm) throw new Error(`${w}.note: people/ notes are written only while the crm pack is on`);
+      const heading = oneLine(a.heading, `${w}.heading`);
+      if (!HEADINGS[m[1]].includes(heading)) throw new Error(`${w}.heading must be one of ${HEADINGS[m[1]].join(', ')} in ${m[1]}/: ${heading}`);
+      const task = heading === 'Tasks' || heading === 'Commitments';
+      return { note, fresh: `# ${m[2]}\n`, path: [`## ${heading}`], lines: sourced(lines(a.lines, `${w}.lines`, task)) };
     });
-    const mentions = list(entry, 'mentions', at).map((m, j) => item(m, `${at}.mentions[${j}]`));
-    const notes = list(entry, 'notes', at).map((n, j) => item(n, `${at}.notes[${j}]`));
-    let project = null;
-    if (tasks.length + mentions.length + notes.length) {
-      project = oneLine(entry.project, `${at}.project`);
-      if (/[/\\]/.test(project) || project.startsWith('.')) throw new Error(`${at}.project must be a note name, not a path: ${project}`);
-    }
-    return { file, path, source: oneLine(entry.source, `${at}.source`), project, tasks, mentions, notes };
+    const meetings = list(entry.meetings, `${at}.meetings`).map((mt, j) => {
+      const w = `${at}.meetings[${j}]`;
+      if (!isDate(mt?.date)) throw new Error(`${w}.date must be a date YYYY-MM-DD`);
+      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(mt.time ?? '')) throw new Error(`${w}.time must be HH:MM`);
+      const title = oneLine(mt.title, `${w}.title`);
+      return { note: `daily/${mt.date}.md`, fresh: `# ${mt.date}\n`, path: ['## Meetings', `### ${mt.time} ${title}`], lines: sourced(lines(mt.lines, `${w}.lines`)) };
+    });
+    const fixes = list(entry.fixes, `${at}.fixes`).map((fx, j) => {
+      const w = `${at}.fixes[${j}]`;
+      if (typeof fx?.slug !== 'string' || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(fx.slug) || slugs.has(fx.slug)) {
+        throw new Error(`${w}.slug must be lowercase letters, digits and hyphens, and named once: ${fx?.slug}`);
+      }
+      slugs.add(fx.slug);
+      const note = `research/fix-${fx.slug}.md`;
+      const fresh = `# ${oneLine(fx.error, `${w}.error`)}\n\n${sourced(lines(fx.lines, `${w}.lines`)).join('\n')}\n`;
+      // A fix note is written once: one that starts with this text is left as it is (a rerun), one with other text is refused.
+      const before = readNote(join(vault, note), note);
+      if (before !== null && !before.startsWith(fresh)) throw new Error(`${w}: ${note} exists with other text; pick another slug`);
+      return { note, fresh, fix: true };
+    });
+    return { file, path, writes: [...adds, ...meetings, ...fixes] };
   });
+  const ids = active.map((p) => p.id);
+  const review = plan.review ?? {};
+  if (typeof review !== 'object' || Array.isArray(review)) throw new Error('review must be an object');
+  const packLines = {};
+  for (const [id, ls] of Object.entries(review)) {
+    if (!ids.includes(id)) throw new Error(`review.${id} is not an active pack`);
+    packLines[id] = list(ls, `review.${id}`).map((l, k) => {
+      const text = oneLine(l, `review.${id}[${k}]`);
+      if (!/^- (?!\[.\]).*\(source: .+\)$/.test(text)) throw new Error(`review.${id}[${k}] must be "- ... (source: ...)" without a checkbox`);
+      return text;
+    });
+  }
+  const conflicts = list(plan.conflicts, 'conflicts').map((c, k) => {
+    const note = oneLine(c?.note, `conflicts[${k}].note`);
+    // Written as the link [note](<../note>), so it may not hold the characters that end either part.
+    if (/[\\<>[\]]/.test(note) || !note.endsWith('.md') || note.split('/').some((seg) => !seg || seg === '.' || seg === '..')) {
+      throw new Error(`conflicts[${k}].note must be a .md path inside the vault: ${note}`);
+    }
+    return [note, oneLine(c.rule, `conflicts[${k}].rule`)];
+  });
+  return { files, review: packLines, conflicts };
 }
 
-// Adds lines at the end of the note's `## <heading>` section, or adds the section at the end of the note.
-function addToSection(text, heading, lines) {
-  const rows = text.split('\n');
+// Adds the lines at the end of the own text of the section the heading path names, such as ['## Meetings', '### 09:30 Sync'],
+// adding each missing heading at the end of its parent. A line already in that section, ticked or not, is not added again;
+// a row only has to start with it, as Obsidian Tasks appends the completion date when a task is ticked.
+function addLines(text, path, add) {
+  const rows = (text.endsWith('\n') ? text : `${text}\n`).split('\n');
+  rows.pop();
   const level = levels(rows);
-  const start = rows.findIndex((r, k) => level[k] === 2 && r.trim() === `## ${heading}`);
-  if (start < 0) return `${text.trimEnd()}\n\n## ${heading}\n\n${lines.join('\n')}\n`;
-  let end = level.findIndex((l, k) => k > start && l > 0);
-  if (end < 0) end = rows.length;
-  while (end > start + 1 && !rows[end - 1].trim()) end--;
-  rows.splice(end, 0, ...(end === start + 1 ? ['', ...lines] : lines));
-  return rows.join('\n');
+  // Inserts the block at the row, with a blank row before a heading that follows it.
+  const put = (at, block) => rows.splice(at, 0, ...block, ...(at < rows.length && rows[at].trim() ? [''] : []));
+  const back = (end, from) => {
+    while (end > from && !rows[end - 1].trim()) end--;
+    return end;
+  };
+  let from = 0;
+  let to = rows.length;
+  for (const [i, heading] of path.entries()) {
+    const depth = heading.indexOf(' ');
+    const start = rows.findIndex((r, k) => k >= from && k < to && level[k] === depth && r.trim() === heading);
+    if (start < 0) {
+      put(back(to, from), [...path.slice(i).flatMap((h) => ['', h]), '', ...add]);
+      return `${rows.join('\n')}\n`;
+    }
+    const end = level.findIndex((l, k) => k > start && l > 0 && l <= depth);
+    from = start + 1;
+    to = end < 0 ? rows.length : end;
+  }
+  const fresh = add.filter((l) => !rows.some((r, k) => k >= from && k < to && level[k] === 0 && r.replace(/^- \[.\] /, '- [ ] ').startsWith(l)));
+  if (!fresh.length) return text;
+  const sub = level.findIndex((l, k) => k >= from && l > 0);
+  const end = back(sub < 0 || sub > to ? to : sub, from);
+  put(end, end === from ? ['', ...fresh] : fresh);
+  return `${rows.join('\n')}\n`;
 }
 
 // The note's text, or null when it does not exist. A symlink or a hard-linked note is refused: the replacement below
@@ -130,41 +222,26 @@ function writeAll(path, flags, text) {
   }
 }
 
-// Adds the entry's items to its project note; an item already followed by the same source line, ticked or not, is not added
-// again, so a rerun after a stop adds nothing twice. An existing note is replaced in one step, and only while it still holds
-// the text the new one was built from; a note edited meanwhile stays as it is and the inbox file stays in inbox/.
-function addToNote(vault, entry) {
-  const name = `projects/${entry.project}.md`;
+// Changes the note at the vault path: a new note starts as fresh. Returns whether it wrote. An existing note is replaced in
+// one step, and only while it still holds the text the new one was built from; a note edited meanwhile stays as it is.
+function update(vault, name, fresh, change, file) {
   const note = join(vault, name);
   const before = readNote(note, name);
-  let text = before || `# ${entry.project}\n`;
-  const source = `  - Source: ${entry.source}`;
-  const sections = [
-    ['Tasks', entry.tasks.map((t) => `- [ ] ${t.text}${t.due ? ` [due:: ${t.due}]` : ''}`)],
-    ['Mentioned', entry.mentions.map((m) => `- ${m}`)],
-    ['Notes', entry.notes.map((n) => `- ${n}`)],
-  ];
-  for (const [heading, items] of sections) {
-    const rows = text.split('\n');
-    const level = levels(rows);
-    const added = rows.map((r) => r.replace(/^- \[.\] /, '- [ ] '));
-    const fresh = items.filter((item) => !added.some((r, k) => level[k] === 0 && r === item && rows[k + 1] === source));
-    if (fresh.length) text = addToSection(text, heading, fresh.flatMap((item) => [item, source]));
-  }
-  if (text === before) return;
-  const changed = new Error(`${name} changed during the run; ${entry.file} stayed in inbox/`);
+  const text = change(before ?? fresh);
+  if (text === before) return false;
+  const changed = new Error(`${name} changed during the run${file ? `; ${file} stayed in inbox/` : ''}`);
   if (before === null) {
-    // shortcut: a stop while this new note is written leaves it short, and the rerun adds the cut-off item again; a new note is a few rows.
+    // shortcut: a stop while this new note is written leaves it short, and the rerun adds the cut-off lines again; a new note is a few rows.
     try {
       writeAll(note, 'wx', text);
     } catch (e) {
       throw e.code === 'EEXIST' ? changed : e;
     }
-    return;
+    return true;
   }
   // The copy carries the note's mode.
   // shortcut: the replaced note loses its creation time and extended attributes (macOS Finder tags), which Node cannot copy; write in place with a backup if notes carry them.
-  const tmp = join(vault, 'projects', `.${entry.project}.md.${process.pid}.tmp`);
+  const tmp = join(dirname(note), `.${basename(note)}.${process.pid}.tmp`);
   try {
     copyFileSync(note, tmp, constants.COPYFILE_EXCL);
     writeAll(tmp, constants.O_WRONLY | constants.O_TRUNC, text);
@@ -174,26 +251,31 @@ function addToNote(vault, entry) {
   } finally {
     rmSync(tmp, { force: true });
   }
+  return true;
 }
 
-// Each entry is written before its file moves, and printed once written and once moved: a run that stops halfway leaves
-// the rest in inbox/, never a file without its notes, and names a file whose notes are written but which did not move.
-function apply(vault, plan, date) {
-  for (const entry of checkPlan(vault, plan)) {
-    if (entry.project) {
-      addToNote(vault, entry);
-      console.log(`added ${entry.file} to projects/${entry.project}.md`);
+// Each file's lines are written before it moves, and printed once written and once moved: a run that stops halfway leaves
+// the rest in inbox/, never a file without its lines, and names a file whose lines are written but which did not move.
+function apply(vault, files, date) {
+  for (const { file, path, writes } of files) {
+    for (const note of new Set(writes.map((w) => w.note))) {
+      const mine = writes.filter((w) => w.note === note);
+      const change = (text) => mine.reduce((t, w) => {
+        if (!w.fix) return addLines(t, w.path, w.lines);
+        if (!t.startsWith(w.fresh)) throw new Error(`${note} exists with other text; ${file} stayed in inbox/`);
+        return t;
+      }, text);
+      if (update(vault, note, mine[0].fresh, change, file)) console.log(`added ${file} to ${note}`);
     }
-    console.log(`archived ${entry.file} to ${relative(vault, moveInto(entry.path, join(vault, 'archive', date)))}`);
+    console.log(`archived ${file} to ${relative(vault, moveInto(path, join(vault, 'archive', date)))}`);
   }
 }
 
 const SKIP_OPEN = new Set(['ENOENT', 'EACCES', 'EPERM', 'EISDIR', 'ELOOP', 'ENXIO', 'EOPNOTSUPP', 'ENOTSUP', 'ENODEV', 'ENOTDIR']);
 
-// The review lines from the project notes: open tasks due by the date, and mentions not made a task.
-function review(vault, date) {
+// The open lines under `## Tasks` of the project notes due by the date, each with its note as the source.
+function dueTasks(vault, date) {
   const due = [];
-  const mentioned = [];
   for (const name of readdirSync(join(vault, 'projects')).filter((n) => n.endsWith('.md')).sort()) {
     const path = join(vault, 'projects', name);
     let fd;
@@ -223,59 +305,53 @@ function review(vault, date) {
         if (level[k] <= 2) section = row.replace(/^#+\s+/, '').trim();
         continue;
       }
-      const task = row.match(/^\s*[-*+] \[ \] (.*)/);
-      const when = task?.[1].match(DUE);
+      const task = section === 'Tasks' && row.match(/^\s*[-*+] \[ \] (.*)/);
+      // The due date of the line itself, not one that its source names.
+      const own = task && task[1].replace(/\s*\(source: [^()]*\)\s*$/, '');
+      const when = own && own.match(DUE);
       const day = when && (when[1] ?? when[2]);
-      if (day && day <= date) due.push([day, `- ${day < date ? 'Overdue' : 'Due'} ${day}: ${task[1].replace(DUE, '').trim()} (${link})`]);
-      else if (section === 'Mentioned' && /^[-*+] (?!\[.\] )/.test(row)) mentioned.push(`- ${row.slice(2).trim()} (${link})`);
+      if (!day || day > date) continue;
+      const text = own.replace(DUE, '').trim();
+      due.push([day, `- ${day < date ? 'Overdue' : 'Due'} ${day}: ${text} (source: ${link})`]);
     }
   }
-  due.sort(([a], [b]) => a.localeCompare(b));
-  const part = (title, lines) => `### ${title}\n\n${(lines.length ? lines : ['- None']).join('\n')}\n`;
-  return ['## Review\n', part('Due or overdue', due.map(([, line]) => line)), part('Mentioned, not yet a task', mentioned)].join('\n');
+  return due.sort(([a], [b]) => a.localeCompare(b)).map(([, l]) => l);
 }
 
-// Appends to the day's note, so a note the user started that day keeps its text.
-function writeReview(vault, date) {
-  const file = join(vault, 'daily', `${date}.md`);
-  const body = review(vault, date);
-  try {
-    writeFileSync(file, `# ${date}\n\n${body}`, { flag: 'wx' });
-  } catch (e) {
-    if (e.code !== 'EEXIST') throw e;
-    let fd;
-    try {
-      fd = openSync(file, constants.O_WRONLY | constants.O_APPEND | constants.O_NOFOLLOW);
-    } catch (err) {
-      if (err.code === 'ELOOP') throw new Error(`daily/${date}.md is a symlink; refusing to write through it`);
-      throw err;
-    }
-    try {
-      writeFileSync(fd, `\n${body}`);
-    } finally {
-      closeSync(fd);
-    }
-  }
-  return `review in ${relative(vault, file)}`;
+// The review: open tasks due by the date, one block per active pack in the config's order, and the possible rule conflicts
+// that the audit finds or the plan names.
+function review(vault, date, active, plan) {
+  const found = audit(vault).map((l) => l.split('\t'));
+  const conflicts = [...new Map([...found, ...plan.conflicts].map(([note, rule]) => [`${note}\t${rule}`, `- [${note}](<../${note}>): ${rule} (source: rules.md)`])).values()];
+  const blocks = [['Tasks', dueTasks(vault, date)], ...active.map((p) => [p.title, plan.review[p.id] ?? []]), ['Possible rule conflicts', conflicts]];
+  return ['## Review\n', ...blocks.map(([title, ls]) => `### ${title}\n\n${(ls.length ? ls : ['- None']).join('\n')}\n`)].join('\n');
 }
 
 function main([command, planFile]) {
   if (command !== 'apply' || !planFile) throw new Error('usage: daily.mjs apply <plan.json>');
-  let plan;
+  let raw;
   try {
-    plan = JSON.parse(readFileSync(planFile, 'utf8'));
+    raw = JSON.parse(readFileSync(planFile, 'utf8'));
   } catch (e) {
     throw new Error(`${planFile}: ${e.message}`);
   }
   const vault = configuredVault();
+  const all = packs();
+  const active = loadConfig().templates.flatMap((id) => all.filter((p) => p.id === id));
   const date = localDate();
-  apply(vault, plan, date);
-  return [writeReview(vault, date)];
+  const plan = checkPlan(vault, raw, active);
+  apply(vault, plan.files, date);
+  const name = `daily/${date}.md`;
+  const body = review(vault, date, active, plan);
+  // Appended, one review per run, so a note the user started that day keeps its text.
+  update(vault, name, `# ${date}\n`, (text) => `${text}${text.endsWith('\n') ? '' : '\n'}\n${body}`);
+  const left = readdirSync(join(vault, 'inbox'), { withFileTypes: true }).filter((e) => e.isFile() && INGEST.test(e.name)).length;
+  return [`review in ${name}`, `files left in inbox/: ${left}`];
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    for (const line of main(process.argv.slice(2))) console.log(line);
+    for (const l of main(process.argv.slice(2))) console.log(l);
   } catch (e) {
     console.error(`second-brain: ${e.message}`);
     process.exit(1);
