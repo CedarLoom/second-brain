@@ -15,7 +15,7 @@ Each case names the template it needs. The core is always on. Switch a pack on w
 | Use case | Template | Status |
 |---|---|---|
 | Work log and wins | `worklog` | Available |
-| People notes | `crm`, off until you agree | Planned |
+| People notes | `crm`, off until you agree | Available |
 | Commitments | `commitments` | Available |
 | Meeting prep and follow-up | core, plus `crm` for 1:1 prep | Planned |
 | Decision log | core | Planned |
@@ -41,13 +41,25 @@ Forbid in `rules.md` (`## Employer rules` or `## Your rules`): for example, reve
 
 ### People notes (personal CRM)
 
-Template `crm`, off until you agree to it. Planned: [#28](https://github.com/CedarLoom/second-brain/issues/28).
+Template `crm`, off until you agree to it. Its setup shows the person rules and switches on only after your yes: dated work facts only, nothing on health, family, beliefs or private life, no job candidates, no meeting transcripts without everyone's consent, and forget a person who left. It writes them to `## Your rules` in `rules.md`, then asks for your manager and key people. A note is kept for people you meet, mail directly or work with in a session, never for people only in CC.
 
 You say: "Had my 1:1 with Sam Lee. Sam prefers written agendas and moves to the platform team in January."
 
-The agent adds to `people/Sam Lee.md`: the preference under `## Working with`, the move as a dated line under `## Log`, both with `(source: chat)`.
+The agent adds to `people/Sam Lee.md`:
 
-Later, "/second-brain:ask what should I know before my 1:1 with Sam?" answers from that note. "Forget Sam Lee" deletes the note after your yes.
+```markdown
+## Working with
+
+- 2026-12-09 Prefers written agendas (source: chat)
+
+## Log
+
+- 2026-12-09 Moves to the platform team in January (source: chat)
+```
+
+Later, "/second-brain:ask what should I know before my 1:1 with Sam?" answers from that note, with the open commitments both ways when the `commitments` pack is on. The daily review, on its first run of the week, asks "in touch?" for your manager and reports after 14 days without a log line, and for stakeholders after 30.
+
+"Forget Sam Lee", asked in a session, lists the note and every line in your notes that names Sam by name, first name or alias, marking lines that match the first name alone, and deletes them after your yes. A heading or list line about Sam alone goes with the lines under it; a line naming others loses only Sam. Today's daily note then gets one line with the counts and no name. Lines in `rules.md`, raw files in `inbox/` and `archive/`, and session pointers in `inbox/` whose transcript names Sam are listed and kept; the next daily run files those in `inbox/` again, but nothing from the forget session. Files a rule skipped stay unread. It is the only deletion in the plugin.
 
 Forbid in `rules.md` (`## Employer rules` or `## Your rules`): for example, health or family details about a person.
 
@@ -72,7 +84,7 @@ Forbid in `rules.md` (`## Employer rules` or `## Your rules`): for example, comm
 
 ### Meeting prep and follow-up
 
-Core meetings, plus the 1:1 prep of the `crm` pack. Planned: [#4](https://github.com/CedarLoom/second-brain/issues/4), [#23](https://github.com/CedarLoom/second-brain/issues/23), [#28](https://github.com/CedarLoom/second-brain/issues/28).
+Core meetings, plus the 1:1 prep of the `crm` pack. Planned: [#4](https://github.com/CedarLoom/second-brain/issues/4), [#23](https://github.com/CedarLoom/second-brain/issues/23).
 
 You drop the meeting notes into `inbox/` and run `/second-brain:daily`. The agent writes `### 10:00 Billing sync` under `## Meetings` in `daily/<date>.md` with the outcome, and files the action items as tasks or commitments in the project note. With `crm` on, it adds what you learned about each person to `people/`.
 
@@ -171,11 +183,13 @@ Then start a new conversation.
 
 ## First use
 
-Run the brain-setup skill: `/second-brain:brain-setup` in Claude Code, `$brain-setup` in Codex or `/brain-setup` in Antigravity. It asks, one round at a time, for:
+Run the brain-setup skill: `/second-brain:brain-setup` in Claude Code, `$brain-setup` in Codex or `/brain-setup` in Antigravity. This basic setup asks only for the vault folder, suggesting `~/second-brain`, and switches on the packs marked `setup: on`. It then names the rounds that the full setup adds.
+
+On a first setup, add `full` to the command (`/second-brain:brain-setup full`, `$brain-setup full` or `/brain-setup full`) to run every round. It asks, one round at a time, for:
 
 1. The vault folder. It writes the config and creates the vault.
-2. The template packs. It lists them with their summaries and pre-selects those marked `setup: on`; a pack marked `setup: off`, such as the planned `crm`, is switched on only after your yes.
-3. The setup of each pack you chose, in the config's order. The `worklog` pack asks for your goals with their target dates and the people who should see your work, written to `goals.md`. Person notes come only from the setup of the planned `crm` pack.
+2. The template packs. It lists them with their summaries and pre-selects those marked `setup: on`; a pack marked `setup: off`, such as `crm`, is switched on only after your yes.
+3. The setup of each pack you chose, in the config's order. The `worklog` pack asks for your goals with their target dates and the people who should see your work, written to `goals.md`. Person notes come only from the setup of the `crm` pack.
 4. Your employer's documents, read by the employer skill: the rules that bear on the vault go into `rules.md` under `## Employer rules`, your review criteria into `goals.md` under `## Review criteria`. You may skip this round.
 5. Your personal rules, pasted or as a file path, kept in your words in `rules.md` under `## Your rules`.
 
@@ -228,7 +242,7 @@ On macOS the vault may not be under `~/Desktop` or `~/Documents`. macOS privacy 
 
 | Claude Code | Codex | Antigravity | Does |
 |---|---|---|---|
-| `/second-brain:brain-setup` | `$brain-setup` | `/brain-setup` | Sets up or changes your second brain, one round at a time: the vault folder, your goals, your manager and key people, your employer's rules and review criteria, and your rules |
+| `/second-brain:brain-setup [full]` | `$brain-setup [full]` | `/brain-setup [full]` | Sets up or changes your second brain. The basic setup asks only for the vault folder and switches on the default packs; `full` runs every round: the vault folder, the packs and their setup, your employer's rules and review criteria, and your rules |
 | `/second-brain:employer` | `$employer` | `/employer` | Reads the company documents you name (file, URL or pasted text) and notes, with sources, the employer rules in `rules.md` and your review criteria in `goals.md`. A rerun shows what changed and writes after your yes |
 | `/second-brain:dig <question>` | `$dig <question>` | `/dig <question>` | Researches the question and writes `research/<date>-<slug>.md` with its sources, linked from the project note |
 | `/second-brain:ask <question>` | `$ask <question>` | `/ask <question>` | Answers the question from the vault alone, citing the note and line behind each claim, or says that the vault holds no answer |

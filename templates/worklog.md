@@ -39,11 +39,11 @@ First run of the week, under the pack's heading:
 
 - Wins by period or by project, each cited by its note and line.
 - "Brag document for <period>": open with the goals from `goals.md`, then the wins of the period grouped by `kind`, or by `criterion` when the user asks, each cited. The brag document is built for the reply and written to no file.
-- Quote no note in `people/`.
+- A wins answer or brag document quotes no note in `people/`.
 
 ## Never
 
-- Quote a note in `people/`, or anything `rules.md` keeps out.
+- Quote a note in `people/` in a win or brag document, or anything `rules.md` keeps out.
 - Post, send or share the log.
 
 ## Setup

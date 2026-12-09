@@ -83,7 +83,7 @@ test('the core defines its sections, places and field values', () => {
       kind: ['delivery', 'collaboration', 'docs', 'company', 'learned'], effect: null, seen: null, criterion: null, project: null,
     },
   });
-  assert.deepEqual(core.headings, ['## Working with', '## Log', '## Log', '## Tasks', '## Decisions', '## Wins', '## Commitments', '## Meetings', '## Wins',
+  assert.deepEqual(core.headings, ['## Working with', '## Log', '## Log', '## Tasks', '## Decisions', '## Wins', '## Commitments', '## Log', '## Meetings', '## Wins',
     '## Commitments', '## Weekly status', '## Review', '## Goals', '## Audience', '## Review criteria', '## Employer rules', '## Your rules']);
 });
 
@@ -168,4 +168,8 @@ test('the pack check passes a good pack and names each break', () => {
     [good.replace('```md', '````md').replace('\n```\n', '\n````\n').replace('date: 2026-12-10', 'date: tomorrow'), 'wins.md', ['value date: tomorrow']],
   ];
   for (const [text, file, errors] of cases) assert.deepEqual(checkPack(text, file), errors, errors[0]);
+});
+
+test('the crm pack stays off until the user agrees', () => {
+  assert.match(readFileSync(`${dir}crm.md`, 'utf8'), /^---\nid: crm\ntitle: People notes\nsummary: .+\nsetup: off\n---\n/);
 });
