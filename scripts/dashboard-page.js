@@ -172,7 +172,8 @@
   // 3. Contact per person per week.
   function weekly(parent, m) {
     const weeks = [];
-    for (let w = monday(m.since); w <= today; w = shift(w, 7)) weeks.push(w);
+    // The first whole week, so a partial first column does not look like a drop in contact.
+    for (let w = monday(shift(m.since, 6)); w <= today; w = shift(w, 7)) weeks.push(w);
     const ys = m.active.map((p) => name[p]);
     const points = m.active.flatMap((p) => weeks.map((w) => ({ x: w, y: name[p], v: m.ix.filter((x) => x.p === p && x.d >= w && x.d < shift(w, 7)).length })));
     const rows = points.filter((q) => q.v).map((q) => [q.y, q.x, q.v]);
@@ -269,7 +270,8 @@
     review: ['Next review', (p, m) => [review, criteria, lastContact, perPerson, commitments].forEach((f) => f(p, m))],
   };
 
-  function render() {
+  // Renders the page; focus names the control that keeps the keyboard focus, none on load or a color scheme change.
+  function render(focus) {
     live.forEach((x) => x.destroy());
     live = [];
     Chart.defaults.color = css('--fg');
@@ -281,14 +283,14 @@
       b.setAttribute('aria-controls', 'panel');
       b.addEventListener('click', () => {
         state.tab = id;
-        render();
+        render(`tab-${id}`);
       });
       tabs.append(b);
     }
     const select = el('select', { id: 'period' }, ...PERIODS.map((d) => el('option', { value: String(d), textContent: `last ${d} days`, selected: d === state.period })));
     select.addEventListener('change', () => {
       state.period = Number(select.value);
-      render();
+      render('period');
     });
     const m = compute();
     const panel = el('main', { id: 'panel', role: 'tabpanel' });
@@ -299,9 +301,9 @@
       panel,
     );
     TABS[state.tab][1](panel, m);
-    document.getElementById(`tab-${state.tab}`).focus({ preventScroll: true });
+    if (focus) document.getElementById(focus).focus({ preventScroll: true });
   }
 
-  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', render);
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => render());
   render();
 })();

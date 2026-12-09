@@ -45,7 +45,7 @@ if (check) {
   for (const f of differ) console.error(`differs from the installed package: ${f}`);
   for (const f of extra) console.error(`not a vendored file: ${f}`);
   if (differ.length || extra.length) {
-    console.error('run: node .github/scripts/vendor-libs.mjs');
+    console.error('delete each file that is not vendored, then run: node .github/scripts/vendor-libs.mjs');
     process.exit(1);
   }
   console.log('vendor/ matches .github/vendor/package.json');

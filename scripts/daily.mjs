@@ -77,7 +77,7 @@ const lines = (value, what, task) => {
 // The heading level of each row: 0 for other rows, null for fenced code and its fences.
 // A fence closes on the same marker, at least as long, with nothing after it but whitespace.
 // A backtick line whose rest holds a backtick is inline code, not a fence (CommonMark 0.31.2, 4.5).
-function levels(rows) {
+export function levels(rows) {
   let fence = null;
   return rows.map((r) => {
     const f = r.match(/^\s*(`{3,}|~{3,})(.*)/);

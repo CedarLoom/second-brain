@@ -5,9 +5,9 @@
 // addresses. It inlines the libraries of vendor/ and scripts/dashboard-page.js, allows only them by hash and loads nothing.
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { isAbsolute, join, relative } from 'node:path';
+import { isAbsolute, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DUE, isDate } from './daily.mjs';
+import { DUE, isDate, levels } from './daily.mjs';
 import { configPath, homeDir, loadConfig, localDate } from './vault.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -16,6 +16,9 @@ const KINDS = ['delivery', 'collaboration', 'docs', 'company', 'learned'];
 const RELATIONS = ['manager', 'report', 'peer', 'stakeholder', 'external'];
 const FIELD = /\[(\w+)::\s*((?:\[\[[^\]]*\]\]|[^\]])*)\]/g;
 const SOURCE_DATE = /\(source:[^)]*?(\d{4}-\d{2}-\d{2})/;
+// The source at a line's end: its text is no field, no due date and no name.
+const SOURCE = /\s*\(source:.*$/;
+const FRONT = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/;
 
 // The .md notes of a vault folder; a missing folder has none. The dashboard creates nothing in the vault.
 function notes(vault, dir) {
@@ -45,40 +48,42 @@ const read = (file) => {
 const clean = (v) => String(v).trim().replace(/^["']|["']$/g, '').replace(/^\[\[([^\]|]*)(?:\|[^\]]*)?\]\]$/, '$1').trim().normalize('NFC');
 const key = (v) => v.toLowerCase();
 
+// The name in a person value: the [[link]], else the text before a note such as ": cares about costs", " (VP)" or " - VP".
+// shortcut: a value of more than four words is taken for a note and left out, so a longer name counts only from people/.
+function nameOf(raw) {
+  const v = String(raw).trim();
+  const link = v.match(/^\[\[([^\]|]*)/);
+  const n = clean(link ? link[1] : v.split(/[:(,;/]|\s[-\u2013\u2014]\s/)[0]);
+  return n.split(/\s+/).length <= 4 ? n : '';
+}
+
 // The front matter keys: a value, or a list written as [a, b] or as "- a" rows.
 function frontMatter(text) {
   const out = {};
   let last = null;
-  for (const row of text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n/)?.[1].split(/\r?\n/) ?? []) {
+  for (const row of text.match(FRONT)?.[1].split(/\r?\n/) ?? []) {
     const kv = row.match(/^([\w-]+):\s*(.*?)\s*$/);
     if (kv) {
       last = kv[1];
       const v = kv[2];
       out[last] = v.startsWith('[') && v.endsWith(']') && !v.startsWith('[[') ? v.slice(1, -1).split(',').map(clean).filter(Boolean) : v ? clean(v) : [];
-    } else if (last && Array.isArray(out[last]) && /^\s+-\s+\S/.test(row)) out[last].push(clean(row.replace(/^\s+-\s+/, '')));
+    } else if (last && Array.isArray(out[last]) && /^\s*-\s+\S/.test(row)) out[last].push(clean(row.replace(/^\s*-\s+/, '')));
   }
   return out;
 }
 
-// The rows of a note body with their ## and ### headings; fenced code is left out.
+// The rows of a note body, headings included, with their level and their ## and ### headings; fenced code is left out.
 function rows(text) {
-  const out = [];
+  const body = text.replace(FRONT, '').split(/\r?\n/);
   let h2 = null;
   let h3 = null;
-  let fence = false;
-  for (const row of text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '').split(/\r?\n/)) {
-    // shortcut: a fence toggles on any ``` or ~~~ row; a fence inside a list item or of another length may be misread.
-    if (/^\s*(```|~~~)/.test(row)) fence = !fence;
-    if (fence || /^\s*(```|~~~)/.test(row)) continue;
-    const h = row.match(/^(#{1,3})\s+(.*?)\s*$/);
-    if (h) {
-      if (h[1].length < 3) [h2, h3] = [h[1] === '##' ? h[2] : null, null];
-      else h3 = h[2];
-      continue;
-    }
-    out.push({ h2, h3, row });
-  }
-  return out;
+  return levels(body).flatMap((level, i) => {
+    if (level === null) return [];
+    const title = body[i].replace(/^#+\s+/, '').trim();
+    if (level === 1 || level === 2) [h2, h3] = [level === 2 ? title : null, null];
+    else if (level === 3) h3 = title;
+    return [{ level, h2, h3, row: body[i] }];
+  });
 }
 
 function fields(row) {
@@ -91,17 +96,21 @@ function fields(row) {
 function collect(vault, today) {
   const people = [];
   const byKey = new Map();
+  // Each name and alias as written, for the meetings.
+  const spelled = [];
   const addPerson = (name, extra = {}) => {
     byKey.set(key(name), people.length);
+    spelled.push([name, people.length]);
     people.push({ name, ...extra });
     return people.length - 1;
   };
-  // A known person by name or alias; a new name becomes a person when create is set. A mail address is never a name.
-  const person = (raw, create = true) => {
-    const n = clean(raw);
+  // A known person by name or alias, else a new person by the name in the value. A mail address is never a name.
+  const person = (raw) => {
+    const whole = clean(raw);
+    if (byKey.has(key(whole))) return byKey.get(key(whole));
+    const n = nameOf(raw);
     if (!n) return -1;
-    if (byKey.has(key(n))) return byKey.get(key(n));
-    return create && !n.includes('@') ? addPerson(n) : -1;
+    return byKey.get(key(n)) ?? (n.includes('@') ? -1 : addPerson(n));
   };
   const persons = (raw) => [...new Set(String(raw).split(',').map((v) => person(v)).filter((p) => p >= 0))];
 
@@ -124,7 +133,11 @@ function collect(vault, today) {
     const p = byKey.get(key(n.name)) ?? addPerson(n.name, { org, relation });
     aliases.push(...(Array.isArray(fm.aliases) ? fm.aliases : [fm.aliases]).filter((a) => typeof a === 'string' && a).map((a) => [a, p]));
   }
-  for (const [a, p] of aliases) if (!byKey.has(key(a))) byKey.set(key(a), p);
+  for (const [a, p] of aliases) {
+    if (byKey.has(key(a))) continue;
+    byKey.set(key(a), p);
+    spelled.push([a, p]);
+  }
   for (const n of peopleNotes) {
     const p = byKey.get(key(n.name));
     for (const { h2, row } of rows(n.text)) {
@@ -144,7 +157,7 @@ function collect(vault, today) {
   ];
   const criterion = (raw) => (raw ? criteria.findIndex((c) => key(c) === key(clean(raw))) : -1);
   const audience = [
-    ...new Set(goals.filter(({ h2, row }) => h2 === 'Audience' && row.startsWith('- ')).map(({ row }) => person(row.slice(2).replace(/\s*\(.*$/, '')))),
+    ...new Set(goals.filter(({ h2, row }) => h2 === 'Audience' && row.startsWith('- ')).map(({ row }) => person(row.slice(2).replace(SOURCE, '')))),
   ].filter((p) => p >= 0);
 
   const wins = [];
@@ -154,21 +167,24 @@ function collect(vault, today) {
     for (const n of list) {
       const noteDate = dir === 'daily' && isDate(n.name) ? n.name : null;
       const noteProject = dir === 'projects' ? projects.indexOf(n.name) : project(frontMatter(n.text).project);
-      let open = null;
-      for (const { h2, h3, row } of rows(n.text)) {
+      let open = [];
+      for (const { level, h2, h3, row } of rows(n.text)) {
         // The review and the weekly status are views that may repeat a line of a note; the note counts it once.
         if (dir === 'daily' && (h2 === 'Review' || h2 === 'Weekly status')) continue;
         if (dir === 'daily' && h2 === 'Meetings' && h3) {
-          const last = meetings.at(-1);
-          if (last?.note === n && last.title === h3) last.text.push(row);
-          else meetings.push({ note: n, title: h3, date: noteDate, text: [h3, row] });
+          if (level === 3) meetings.push({ date: noteDate, text: [] });
+          meetings.at(-1).text.push(row.replace(SOURCE, ''));
         }
         const moved = row.match(/^\s+- moved to (\d{4}-\d{2}-\d{2})\b/);
-        if (moved && open && isDate(moved[1])) open.due = moved[1];
+        if (moved && isDate(moved[1])) for (const c of open) c.due = moved[1];
         const item = row.match(/^- (?:\[(.)\] )?(.*)$/);
-        if (!item) continue;
-        open = null;
-        const f = fields(row);
+        if (!item) {
+          if (level) open = [];
+          continue;
+        }
+        open = [];
+        const own = row.replace(SOURCE, '');
+        const f = fields(own);
         const j = f.project ? project(f.project) : noteProject;
         const lead = row.match(/^- (\d{4}-\d{2}-\d{2})\s/)?.[1];
         const date = [lead, row.match(SOURCE_DATE)?.[1], noteDate].find(isDate) ?? null;
@@ -177,10 +193,10 @@ function collect(vault, today) {
           for (const p of persons(f[dir])) {
             contact(p, date, dir, j);
             if (item[1] === undefined) continue;
-            const m = row.match(DUE);
+            const m = own.match(DUE);
             const c = { p, dir, open: item[1] === ' ', due: [m?.[1], m?.[2]].find(isDate) ?? null };
             commitments.push(c);
-            if (c.open) open = c;
+            if (c.open) open.push(c);
           }
         }
         const seen = f.seen ? persons(f.seen) : [];
@@ -192,8 +208,9 @@ function collect(vault, today) {
     }
   }
 
-  // A meeting names a person by name or alias as a whole word; an alias stays out of the page.
-  const names = [...byKey.entries()].map(([k, p]) => [new RegExp(`(?<![\\p{L}\\p{N}_])${k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}_])`, 'iu'), p]);
+  // A meeting names a person by name or alias as a whole word, as written, so an alias such as "May" misses "we may".
+  // An alias stays out of the page.
+  const names = spelled.map(([k, p]) => [new RegExp(`(?<![\\p{L}\\p{N}_])${k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}_])`, 'u'), p]);
   for (const m of meetings) {
     const text = m.text.join('\n');
     const j = project(fields(text).project);
@@ -258,9 +275,10 @@ function main(args) {
   if (args.length) throw new Error('usage: dashboard.mjs');
   const config = loadConfig();
   if (!config) throw new Error(`no config at ${configPath()}; set up the vault first`);
-  const home = realpathSync(homeDir());
-  const up = relative(realpathSync(config.vault), home);
-  if (!up.startsWith('..') && !isAbsolute(up)) throw new Error(`the config folder ${home} lies in the vault; the dashboard is written outside the vault only`);
+  // The native real paths, in the case stored on disk, so ~/Brain on a case-insensitive volume is still the vault ~/brain.
+  const home = realpathSync.native(homeDir());
+  const up = relative(realpathSync.native(config.vault), home);
+  if (up.split(sep)[0] !== '..' && !isAbsolute(up)) throw new Error(`the config folder ${home} lies in the vault; the dashboard is written outside the vault only`);
   const html = page(collect(config.vault, localDate()));
   const out = join(home, 'dashboard.html');
   // A new file of mode 0600 and a rename, so the page is never readable by others, nor half-written.

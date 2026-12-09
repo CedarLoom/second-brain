@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, test } from 'node:test';
@@ -25,15 +25,16 @@ function scratch() {
   return { home, run, write };
 }
 
-// Free text the page must not carry: log, win, effect and meeting text, an alias and a mail address.
-const PLANTED = ['PLANTED-LOG', 'PLANTED-WIN', 'PLANTED-EFFECT', 'PLANTED-MEETING', 'Sammy', 'sam@example.com'];
+// Free text the page must not carry: log, win, effect, meeting, audience and field text, an alias and a mail address.
+const PLANTED = ['PLANTED-AUDIENCE', 'PLANTED-ROLE', 'PLANTED-LINKNOTE', 'PLANTED-DASH', 'PLANTED-SUBJECT', 'PLANTED-OWE', 'PLANTED-FENCE', 'PLANTED-LOG', 'PLANTED-WIN', 'PLANTED-EFFECT', 'PLANTED-MEETING', 'Sammy', 'sam@example.com'];
 
 function fixture(write) {
-  write('people/Sam Lee.md', '---\naliases: [Sammy, sam@example.com]\norg: Acme\nrelation: manager\n---\n\n## Working with\n\n## Log\n- 2026-12-01 PLANTED-LOG review [project:: [[billing]]] (source: chat)\n');
-  write('people/Riya Patel.md', '---\naliases:\n  - Riya\norg: Globex\nrelation: stakeholder\n---\n\n## Log\n- 2026-11-15 Asked for pricing (source: chat)\n');
+  // Aliases as a list without indent; "May" is also an everyday word.
+  write('people/Sam Lee.md', '---\naliases:\n- Sammy\n- sam@example.com\norg: Acme\nrelation: manager\n---\n\n## Working with\n\n## Log\n- 2026-12-01 PLANTED-LOG review [project:: [[billing]]] (source: chat)\n');
+  write('people/Riya Patel.md', '---\naliases:\n  - Riya\n  - May\norg: Globex\nrelation: stakeholder\n---\n\n## Log\n- 2026-11-15 Asked for pricing (source: chat)\n');
   write(
     'goals.md',
-    '# Goals\n\n## Audience\n- Riya Patel\n- Dana Fox\n\n## Review criteria\n\n### Criteria\n- Customer impact: at Senior: ships; at Staff: shapes (source: Ladder, Impact)\n- Mentoring: at Senior: helps; at Staff: grows (source: Ladder, Leadership)\n- Technical scope: at Senior: team; at Staff: org (source: Ladder, Scope)\n',
+    '# Goals\n\n## Audience\n- Riya Patel: PLANTED-AUDIENCE\n- Dana Fox (PLANTED-ROLE)\n- [[Kim Ng]] PLANTED-LINKNOTE\n- Lee Wu — PLANTED-DASH\n\n## Review criteria\n\n### Criteria\n- Customer impact: at Senior: ships; at Staff: shapes (source: Ladder, Impact)\n- Mentoring: at Senior: helps; at Staff: grows (source: Ladder, Leadership)\n- Technical scope: at Senior: team; at Staff: org (source: Ladder, Scope)\n',
   );
   write(
     'projects/billing.md',
@@ -42,6 +43,12 @@ function fixture(write) {
       '',
       '## Log',
       '- 2026-11-01 Started the PLANTED-LOG work (source: chat)',
+      // A tilde line inside a backtick fence closes nothing.
+      '```md',
+      '~~~',
+      '- [ ] Fenced [owe:: PLANTED-FENCE] (source: chat 2026-11-06)',
+      '~~~',
+      '```',
       '',
       '## Wins',
       '- 2026-11-20 Shipped the PLANTED-WIN page [kind:: delivery] [effect:: PLANTED-EFFECT] [seen:: Riya Patel] [criterion:: Customer impact] (source: chat)',
@@ -51,12 +58,19 @@ function fixture(write) {
       '- [ ] Send the review [owe:: [[Riya Patel]]] [due:: 2026-11-01] (source: chat 2026-10-20)',
       '  - moved to 2026-12-30 (source: chat 2026-10-25)',
       '- [x] Budget [wait:: sam@example.com] [completion:: 2026-11-02] (source: chat 2026-10-21)',
-      '- [ ] Numbers [wait:: Kim Ng] (source: mail 2026-11-03 "Numbers")',
+      // A field and a due marker in the source belong to the source.
+      '- [ ] Numbers [wait:: Kim Ng] (source: file notes.txt \u{1F4C5} 2026-11-03 "Re: [owe:: PLANTED-SUBJECT]")',
+      '- [ ] Pair on it [owe:: Ann Bell, Bo Chen] [due:: 2026-11-02] (source: chat 2026-11-01)',
+      '  - moved to 2026-12-31 (source: chat 2026-11-02)',
+      '- [ ] Talk [owe:: the finance team about the PLANTED-OWE plan] (source: chat 2026-11-05)',
       '',
     ].join('\n'),
   );
-  // The review repeats a commitment line: a view, so it adds no interaction.
-  write('daily/2026-11-30.md', '# 2026-11-30\n\n## Meetings\n\n### 10:00 Billing sync\n- Sammy asked for PLANTED-MEETING numbers [project:: billing] (source: mail)\n\n## Review\n\n- [ ] Send the review [owe:: Riya Patel] (source: chat 2026-10-20)\n');
+  // A meeting without lines still names its person; the review repeats a commitment line: a view, so it adds no interaction.
+  write(
+    'daily/2026-11-30.md',
+    '# 2026-11-30\n\n## Meetings\n\n### 09:00 1:1 with Sam Lee\n### 10:00 Billing sync\n- Sammy asked, we may ship PLANTED-MEETING numbers [project:: billing] (source: mail)\n\n## Review\n\n- [ ] Send the review [owe:: Riya Patel] (source: chat 2026-10-20)\n',
+  );
 }
 
 test('the dashboard embeds the counts of the vault and none of its free text, aliases or mail addresses', () => {
@@ -71,22 +85,29 @@ test('the dashboard embeds the counts of the vault and none of its free text, al
   for (const text of PLANTED) assert.ok(!html.includes(text), `the page carries ${text}`);
 
   const data = JSON.parse(html.match(/<script type="application\/json" id="data">(.*?)<\/script>/s)[1]);
+  const plain = (name) => ({ name, org: null, relation: null });
   assert.deepEqual(data.people, [
     { name: 'Riya Patel', org: 'Globex', relation: 'stakeholder' },
     { name: 'Sam Lee', org: 'Acme', relation: 'manager' },
-    { name: 'Dana Fox', org: null, relation: null },
-    { name: 'Kim Ng', org: null, relation: null },
+    plain('Dana Fox'),
+    plain('Kim Ng'),
+    plain('Lee Wu'),
+    plain('Ann Bell'),
+    plain('Bo Chen'),
   ]);
   assert.deepEqual(data.projects, ['billing']);
   assert.deepEqual(data.criteria, ['Customer impact', 'Mentoring', 'Technical scope']);
-  assert.deepEqual(data.audience, [0, 2]);
+  assert.deepEqual(data.audience, [0, 2, 3, 4]);
   const key = (x) => `${x.d} ${x.s} ${x.p} ${x.j}`;
   assert.deepEqual(data.interactions.map(key).sort(), [
     '2026-10-20 owe 0 0',
     '2026-10-21 wait 1 0',
+    '2026-11-01 owe 5 0',
+    '2026-11-01 owe 6 0',
     '2026-11-03 wait 3 0',
     '2026-11-15 log 0 -1',
     '2026-11-20 seen 0 0',
+    '2026-11-30 meeting 1 -1',
     '2026-11-30 meeting 1 0',
     '2026-12-01 log 1 0',
   ]);
@@ -98,7 +119,22 @@ test('the dashboard embeds the counts of the vault and none of its free text, al
     { p: 0, dir: 'owe', open: true, due: '2026-12-30' },
     { p: 1, dir: 'wait', open: false, due: null },
     { p: 3, dir: 'wait', open: true, due: null },
+    { p: 5, dir: 'owe', open: true, due: '2026-12-31' },
+    { p: 6, dir: 'owe', open: true, due: '2026-12-31' },
   ]);
+});
+
+test('the dashboard refuses a config folder inside the vault and writes nothing there', () => {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'second-brain-')));
+  dirs.push(home);
+  // A folder name that starts with two dots is still inside the vault.
+  const env = { PATH: process.env.PATH, HOME: home, SECOND_BRAIN_HOME: join(home, 'brain/..cfg') };
+  const run = (script, args = []) => spawnSync(process.execPath, [join(root, 'scripts', script), ...args], { env, encoding: 'utf8' });
+  assert.equal(run('vault.mjs', ['init', '--vault', '~/brain']).status, 0);
+  const r = run('dashboard.mjs');
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /lies in the vault/);
+  assert.deepEqual(readdirSync(join(home, 'brain/..cfg')), ['config.json']);
 });
 
 test('the page allows only its own inline scripts, by hash, and loads nothing', () => {
