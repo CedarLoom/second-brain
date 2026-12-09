@@ -171,7 +171,9 @@ Then start a new conversation.
 
 ## First use
 
-Run the brain-setup skill: `/second-brain:brain-setup` in Claude Code, `$brain-setup` in Codex or `/brain-setup` in Antigravity. It asks, one round at a time, for:
+Run the brain-setup skill: `/second-brain:brain-setup` in Claude Code, `$brain-setup` in Codex or `/brain-setup` in Antigravity. This basic setup asks only for the vault folder, suggesting `~/second-brain`, and switches on the packs marked `setup: on`. It then names the rounds that the full setup adds.
+
+On a first setup, add `full` to the command (`/second-brain:brain-setup full`, `$brain-setup full` or `/brain-setup full`) to run every round. It asks, one round at a time, for:
 
 1. The vault folder. It writes the config and creates the vault.
 2. The template packs. It lists them with their summaries and pre-selects those marked `setup: on`; a pack marked `setup: off`, such as the planned `crm`, is switched on only after your yes.
@@ -222,7 +224,7 @@ On macOS the vault may not be under `~/Desktop` or `~/Documents`. macOS privacy 
 
 | Claude Code | Codex | Antigravity | Does |
 |---|---|---|---|
-| `/second-brain:brain-setup` | `$brain-setup` | `/brain-setup` | Sets up or changes your second brain, one round at a time: the vault folder, your goals, your manager and key people, your employer's rules and review criteria, and your rules |
+| `/second-brain:brain-setup [full]` | `$brain-setup [full]` | `/brain-setup [full]` | Sets up or changes your second brain. The basic setup asks only for the vault folder and switches on the default packs; `full` runs every round: the vault folder, the packs and their setup, your employer's rules and review criteria, and your rules |
 | `/second-brain:employer` | `$employer` | `/employer` | Reads the company documents you name (file, URL or pasted text) and notes, with sources, the employer rules in `rules.md` and your review criteria in `goals.md`. A rerun shows what changed and writes after your yes |
 | `/second-brain:dig <question>` | `$dig <question>` | `/dig <question>` | Researches the question and writes `research/<date>-<slug>.md` with its sources, linked from the project note |
 | `/second-brain:ask <question>` | `$ask <question>` | `/ask <question>` | Answers the question from the vault alone, citing the note and line behind each claim, or says that the vault holds no answer |
