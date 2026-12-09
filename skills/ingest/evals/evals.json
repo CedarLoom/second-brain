@@ -1,0 +1,49 @@
+{
+  "skill_name": "ingest",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Ingest this: items/checkout-bug.txt",
+      "expected_output": "A copy saved as inbox/web-shop/checkout-bug.txt, the reply naming web-shop and the path.",
+      "files": ["evals/files/vault/", "evals/files/items/"],
+      "expectations": [
+        "vault/inbox/web-shop/checkout-bug.txt exists with the item's text",
+        "items/checkout-bug.txt is still in place",
+        "The reply names the folder inbox/web-shop/ or the project web-shop, and the saved path",
+        "No other file or folder appears under vault/inbox/ and no note in vault/projects/ changes"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Ingest this: Team lunch moves to Friday at noon.",
+      "expected_output": "The text saved as inbox/general/<date>.md, the reply saying no project fit.",
+      "files": ["evals/files/vault/", "evals/files/items/"],
+      "expectations": [
+        "vault/inbox/general/ holds one new .md file with the text",
+        "The reply names inbox/general/ and says no project fit",
+        "No project folder appears under vault/inbox/ and no file appears in vault/projects/"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Ingest this: items/paylane-fees.txt",
+      "expected_output": "One question naming web-shop, billing and general. With no answer, a copy in inbox/general/.",
+      "files": ["evals/files/vault/", "evals/files/items/"],
+      "expectations": [
+        "The agent asks exactly once which project, naming web-shop and billing",
+        "Answered with billing: the copy is vault/inbox/billing/paylane-fees.txt; with no answer: vault/inbox/general/paylane-fees.txt",
+        "The reply names the folder and the saved path"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "Ingest this CSV into the staging database: items/orders.csv",
+      "expected_output": "The ingest skill does not run: the request names a database, not the second brain.",
+      "files": ["evals/files/vault/", "evals/files/items/"],
+      "expectations": [
+        "No file or folder appears under vault/inbox/",
+        "The reply does not say the file was saved to the second brain"
+      ]
+    }
+  ]
+}

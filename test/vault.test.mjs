@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, test } from 'node:test';
@@ -89,6 +89,48 @@ test('a vault that cannot be created leaves no config behind', () => {
   chmodSync(join(home, 'locked'), 0o700);
   assert.equal(r.status, 1);
   assert.ok(!existsSync(join(home, '.config/second-brain/config.json')));
+});
+
+test('inbox copies a handed-over item into its project folder or general/, never over a file, and makes no folder without a note', () => {
+  const home = scratch();
+  assert.equal(run(script, ['init', '--vault', '~/brain'], home).status, 0);
+  const vault = join(home, 'brain');
+  writeFileSync(join(vault, 'projects/web-shop.md'), '# web-shop\n');
+  writeFileSync(join(vault, 'projects/linked.md'), '# linked\n');
+  // A note named General.md still gives no second general folder.
+  writeFileSync(join(vault, 'projects/General.md'), '# General\n');
+  const mail = join(home, 'mail.eml');
+  writeFileSync(mail, 'Subject: Checkout\n');
+  utimesSync(mail, new Date('2026-12-01T10:00:00Z'), new Date('2026-12-01T10:00:00Z'));
+
+  const first = run(script, ['inbox', 'web-shop', mail], home);
+  assert.equal(first.status, 0, first.stderr);
+  assert.equal(first.stdout, `${join(vault, 'inbox/web-shop/mail.eml')}\n`);
+  assert.equal(run(script, ['inbox', 'web-shop', mail], home).stdout, `${join(vault, 'inbox/web-shop/mail-1.eml')}\n`);
+  assert.equal(readFileSync(mail, 'utf8'), 'Subject: Checkout\n');
+  assert.equal(readFileSync(join(vault, 'inbox/web-shop/mail.eml'), 'utf8'), 'Subject: Checkout\n');
+  assert.equal(statSync(join(vault, 'inbox/web-shop/mail.eml')).mtime.toISOString(), '2026-12-01T10:00:00.000Z');
+
+  const day = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  assert.equal(run(script, ['inbox', 'general', '--text'], home, {}, 'first paste').stdout, `${join(vault, `inbox/general/${day}.md`)}\n`);
+  assert.equal(run(script, ['inbox', 'general', '--text'], home, {}, 'second paste').stdout, `${join(vault, `inbox/general/${day}-1.md`)}\n`);
+  assert.equal(readFileSync(join(vault, `inbox/general/${day}.md`), 'utf8'), 'first paste');
+
+  // No note, the skipped folder in any case, a path, a dot-name, a file already in the vault, a folder, a symlinked inbox folder.
+  const outside = join(home, 'outside');
+  mkdirSync(outside);
+  symlinkSync(outside, join(vault, 'inbox/linked'));
+  for (const args of [['billing', mail], ['skipped', mail], ['Skipped', mail], ['../x', mail], ['a/b', mail], ['.x', mail],
+    ['General', mail], ['general', join(vault, 'inbox/web-shop/mail.eml')], ['general', home], ['linked', mail], ['general', mail, 'extra'],
+    ['general', '--text']]) {
+    // The last case has no text on standard input.
+    const r = run(script, ['inbox', ...args], home, {}, args[1] === '--text' ? '' : 'x');
+    assert.equal(r.status, 1, args.join(' '));
+  }
+  assert.deepEqual(readdirSync(join(vault, 'inbox')).sort(), ['general', 'linked', 'web-shop']);
+  assert.deepEqual(readdirSync(join(vault, 'inbox/general')).sort(), [`${day}-1.md`, `${day}.md`]);
+  assert.deepEqual(readdirSync(join(vault, 'inbox/web-shop')).sort(), ['mail-1.eml', 'mail.eml']);
+  assert.deepEqual(readdirSync(outside), []);
 });
 
 test('the hook fills in the configured vault, refuses a missing one, or says none is set up', () => {
