@@ -6,7 +6,7 @@
 //   node scripts/rules.mjs skip <file> <heading>   the same for one inbox file, under the rule with that heading
 // The inbox files are those inboxFiles lists: the top of inbox/ and one level of subfolders, such as inbox/web-shop/.
 //   node scripts/rules.mjs audit                   print the notes that may break a rule, with the rule's heading
-import { appendFileSync, existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { appendFileSync, existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { configuredVault, isSkipped, localDate, moveInto } from './vault.mjs';
@@ -51,8 +51,8 @@ export function skip(vault, file, heading) {
   const inbox = realpathSync(join(vault, 'inbox'));
   const src = resolve(file);
   // The real folder, so a file reached through a symlinked folder counts as outside the inbox. macOS ignores Unicode
-  // normalization in names, so the path matches a listed one in any normalization.
-  const rel = existsSync(src) ? relative(inbox, join(realpathSync(dirname(src)), basename(src))).split(sep).join('/').normalize('NFC') : null;
+  // normalization in names, so the path matches a listed one in any normalization; a symlink beside it on Linux stays refused.
+  const rel = existsSync(src) && lstatSync(src).isFile() ? relative(inbox, join(realpathSync(dirname(src)), basename(src))).split(sep).join('/').normalize('NFC') : null;
   if (!rel || !inboxFiles(vault).some((f) => f.normalize('NFC') === rel)) throw new Error(`not a file in ${inbox} or one of its folders: ${file}`);
   if (!readRules(vault).some((r) => r.heading === heading)) throw new Error(`no rule with the heading "${heading}" in ${join(vault, 'rules.md')}`);
   const dest = moveInto(src, join(inbox, 'skipped'));

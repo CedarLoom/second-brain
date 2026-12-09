@@ -10,12 +10,12 @@
 //                 "fixes": [{ "slug": "<slug>", "error": "<exact error text>", "lines": ["- ..."] }] }],
 //     "review": { "<active pack id>": ["- ... (source: ...)"] },
 //     "conflicts": [{ "note": "<path in the vault>", "rule": "<rule>" }] }
-import { closeSync, constants, copyFileSync, fstatSync, fsyncSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, copyFileSync, fstatSync, fsyncSync, lstatSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { constants as osConstants } from 'node:os';
 import { basename, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { audit, inboxFiles } from './rules.mjs';
-import { configuredVault, isGeneral, loadConfig, localDate, moveInto, packs } from './vault.mjs';
+import { configuredVault, isGeneral, loadConfig, localDate, moveInto, packs, projectNote } from './vault.mjs';
 
 // A real calendar date YYYY-MM-DD: 2026-02-30 is refused.
 const isDate = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().startsWith(v);
@@ -99,9 +99,10 @@ function checkPlan(vault, plan, active) {
       throw new Error(`${at}.file is not a .eml, .msg, .txt, .md or .json file in inbox/ or one of its folders, or named twice: ${named}`);
     }
     seen.add(file);
-    // A file in a project folder belongs to that project: its project lines go to that note alone.
+    // A file in a project folder belongs to that project: its project lines go to that note alone, as the note is stored, or
+    // else as the folder is, so Linux, which keeps both Unicode normalizations apart, gets no second note.
     const folder = file.includes('/') ? file.slice(0, file.indexOf('/')) : null;
-    const project = folder && !isGeneral(folder) ? `projects/${folder}.md` : null;
+    const project = folder && !isGeneral(folder) ? `projects/${projectNote(vault, folder) ?? `${folder}.md`}` : null;
     const source = oneLine(entry.source, `${at}.source`);
     if (/[()]/.test(source)) throw new Error(`${at}.source may not hold parentheses: it ends each line as (source: ...)`);
     const sourced = (ls) => ls.map((l) => `${l} (source: ${source})`);
@@ -116,7 +117,6 @@ function checkPlan(vault, plan, active) {
       const heading = oneLine(a.heading, `${w}.heading`);
       if (!HEADINGS[m[1]].includes(heading)) throw new Error(`${w}.heading must be one of ${HEADINGS[m[1]].join(', ')} in ${m[1]}/: ${heading}`);
       const task = heading === 'Tasks' || heading === 'Commitments';
-      // A project folder's note as its folder stores the name, so Linux, which keeps both normalizations apart, gets no second note.
       return { note: m[1] === 'projects' && project ? project : note, fresh: `# ${m[2]}\n`, path: [`## ${heading}`], lines: sourced(lines(a.lines, `${w}.lines`, task)) };
     });
     const meetings = list(entry.meetings, `${at}.meetings`).map((mt, j) => {
@@ -266,6 +266,9 @@ function update(vault, name, fresh, change, file) {
 // the rest in inbox/, never a file without its lines, and names a file whose lines are written but which did not move.
 function apply(vault, files, date) {
   for (const { file, path, folder, writes } of files) {
+    // A folder whose archive name an earlier run gave to a file, such as archive/<date>/x.md, archives to x.md-1/ and so on.
+    let dir = join(vault, 'archive', date, folder ?? '');
+    for (let n = 1; folder && lstatSync(dir, { throwIfNoEntry: false })?.isDirectory() === false; n++) dir = join(vault, 'archive', date, `${folder}-${n}`);
     for (const note of new Set(writes.map((w) => w.note))) {
       const mine = writes.filter((w) => w.note === note);
       const change = (text) => mine.reduce((t, w) => {
@@ -275,7 +278,7 @@ function apply(vault, files, date) {
       }, text);
       if (update(vault, note, mine[0].fresh, change, file)) console.log(`added ${file} to ${note}`);
     }
-    console.log(`archived ${file} to ${relative(vault, moveInto(path, join(vault, 'archive', date, folder ?? '')))}`);
+    console.log(`archived ${file} to ${relative(vault, moveInto(path, dir))}`);
   }
 }
 

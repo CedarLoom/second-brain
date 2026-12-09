@@ -5,7 +5,7 @@
 //   node scripts/vault.mjs templates [add|remove <id>]   list the template packs, or switch one on or off
 //   node scripts/vault.mjs inbox <project|general> <file>   copy the file into inbox/<project>/ or inbox/general/, print its path
 //   node scripts/vault.mjs inbox <project|general> --text   save standard input there as <date>.md, print its path
-import { closeSync, constants, copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -235,6 +235,12 @@ function writeNew(dest, data) {
 export const isSkipped = (name) => name.toLowerCase() === 'skipped';
 export const isGeneral = (name) => name.toLowerCase() === 'general';
 
+// The project note's file name as stored in projects/, exactly or else up to Unicode normalization; undefined when none.
+export function projectNote(vault, name) {
+  const notes = readdirSync(join(vault, 'projects'), { withFileTypes: true }).filter((e) => e.isFile()).map((e) => e.name);
+  return notes.find((n) => n === `${name}.md`) ?? notes.find((n) => n.normalize('NFC') === `${name}.md`.normalize('NFC'));
+}
+
 // Saves a handed-over item as a new file in inbox/<folder>/: a copy of the file with its name and modification time, or the
 // text as <date>.md. A taken name gets -1, -2 and so on; nothing is overwritten and the original stays where it is.
 // A project folder needs its note in projects/, so no folder is made for a project without one.
@@ -242,12 +248,10 @@ export function inbox(folder, src) {
   const vault = configuredVault();
   const bad = typeof folder !== 'string' || !folder || /[/\\]/.test(folder) || folder.startsWith('.') || isSkipped(folder) || (isGeneral(folder) && folder !== 'general');
   if (bad) throw new Error(`the inbox folder must be general or a project name: ${folder}`);
-  // The note's name as stored, exactly or else up to Unicode normalization, so the folder is named as the note is.
-  const notes = folder === 'general' ? [] : readdirSync(join(vault, 'projects'), { withFileTypes: true }).filter((e) => e.isFile());
-  const note = folder === 'general' ? null : notes.find((e) => e.name === `${folder}.md`)
-    ?? notes.find((e) => e.name.normalize('NFC') === `${folder}.md`.normalize('NFC'));
+  // The note's name as stored, so the folder is named as the note is.
+  const note = folder === 'general' ? null : projectNote(vault, folder);
   if (note === undefined) throw new Error(`no project note projects/${folder}.md: save into general instead`);
-  if (note) folder = note.name.slice(0, -3);
+  if (note) folder = note.slice(0, -3);
   let data = null;
   if (src === undefined) {
     data = readFileSync(0);
@@ -257,17 +261,15 @@ export function inbox(folder, src) {
   const dir = join(vault, 'inbox', folder);
   mkdirSync(dir, { recursive: true });
   if (!lstatSync(dir).isDirectory()) throw new Error(`not a folder: ${dir}`);
-  const name = data ? `${localDate()}.md` : basename(src);
-  const ext = extname(name);
-  for (let n = 0; ; n++) {
-    const dest = join(dir, n ? `${basename(name, ext)}-${n}${ext}` : name);
-    try {
-      if (data) writeNew(dest, data);
-      else copyInto(src, dest);
-      return dest;
-    } catch (e) {
-      if (e.code !== 'EEXIST') throw e;
-    }
+  // Written in full in a dot-folder that the screen and the daily run do not read, then moved in, so they never read a part.
+  const stage = mkdtempSync(join(vault, 'inbox', '.incoming-'));
+  try {
+    const tmp = join(stage, data ? `${localDate()}.md` : basename(src));
+    if (data) writeNew(tmp, data);
+    else copyInto(src, tmp);
+    return moveInto(tmp, dir);
+  } finally {
+    rmSync(stage, { recursive: true, force: true });
   }
 }
 
