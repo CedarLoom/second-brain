@@ -53,18 +53,18 @@ Forbid in `rules.md` (`## Employer rules` or `## Your rules`): for example, heal
 
 ### Commitments
 
-Template `commitments`. In Obsidian, set the Tasks plugin's task format to Dataview, so it reads the `[owe::]`, `[wait::]`, `[due::]` and `[completion::]` fields.
+Template `commitments`. In Obsidian, set the Tasks plugin's task format to Dataview: Tasks then reads and writes `[due::]` and `[completion::]` in the same format as the `[owe::]` and `[wait::]` fields.
 
 You say: "I told Riya I'd send the pricing review by Friday. I'm waiting on Sam for the budget numbers."
 
 The agent adds two lines under `## Commitments` in `projects/billing-page.md`:
 
 ```markdown
-- [ ] Send the pricing review [owe:: Riya Patel] [due:: 2026-12-11] (source: chat)
-- [ ] Budget numbers [wait:: Sam Lee] (source: chat)
+- [ ] Send the pricing review [owe:: Riya Patel] [due:: 2026-12-11] (source: chat 2026-12-08)
+- [ ] Budget numbers [wait:: Sam Lee] (source: chat 2026-12-08)
 ```
 
-A moved date adds a sub-line `  - moved to 2026-12-15 (source: ...)`; a kept promise is ticked with `[completion:: 2026-12-11]`. A promise with no clear direction is filed nowhere and listed in the review as unclear.
+In a session, a moved date adds a sub-line `  - moved to 2026-12-15 (source: ...)`, and a kept promise is ticked with `[completion:: 2026-12-11]`. The daily run only adds lines, so its review lists a moved date or a kept promise for you to edit or tick. A promise with no clear direction is filed nowhere and listed in the review as unclear.
 
 Later, the daily review lists what is overdue or due in the next 3 days, and on the first run of the week the undated `wait` lines older than 7 days. "/second-brain:ask what am I waiting for?" lists the open `wait` lines, each with its note. The agent reminds only you and sends nothing.
 
