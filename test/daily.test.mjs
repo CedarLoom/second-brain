@@ -27,11 +27,11 @@ function scratch(templates = []) {
   writeFileSync(join(home, '.config/second-brain/config.json'), JSON.stringify({ vault: '~/brain', templates }));
   const vault = join(home, 'brain');
   const planFile = join(home, 'plan.json');
-  const apply = (plan) => {
+  const command = (name) => (plan) => {
     writeFileSync(planFile, JSON.stringify(plan));
-    return run('daily.mjs', ['apply', planFile]);
+    return run('daily.mjs', [name, planFile]);
   };
-  return { home, vault, at: (p) => join(vault, p), apply };
+  return { home, vault, at: (p) => join(vault, p), apply: command('apply'), weekly: command('weekly') };
 }
 
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
@@ -125,6 +125,7 @@ test('two mails and a session pointer give project notes, a meeting, a fix, arch
     '### Tasks', '', '- Overdue 2020-01-02: Send the billing draft to Riya (source: [billing](<../projects/billing.md>))', '',
     '### Wins', '', '- Billing draft done (source: [billing](<../projects/billing.md>))', '',
     '### Focus', '', '- None', '',
+    '### Visibility chances', '', '- None', '',
     '### Possible rule conflicts', '',
     '- [projects/hr.md](<../projects/hr.md>): No notes from #payroll (source: rules.md)',
     '- [projects/web-shop.md](<../projects/web-shop.md>): Customer data stays out of notes (source: rules.md)', '',
@@ -176,6 +177,14 @@ test('a plan with a bad entry after a good one changes nothing', () => {
   const cases = [
     [bad({ add: [{ note: 'people/sam.md', heading: 'Log', lines: ['- 2026-12-06 Sam'] }] }), /crm pack/],
     [bad({ add: [{ note: 'projects/a.md', heading: 'Mentioned', lines: ['- x'] }] }), /heading must be one of/],
+    [bad({ add: [{ note: 'daily/2026-12-11.md', heading: 'Weekly status', lines: ['- x'] }] }), /heading must be one of/],
+    [{ ...bad({}), weekly: ['- Shipped it'] }, /weekly\[0\] must be/],
+    [{ ...bad({}), weekly: ['- Shipped it [kind:: delivery] (source: chat)'] }, /may not hold a \[field::\]/],
+    [{ ...bad({}), weekly: Array.from({ length: 21 }, (_, k) => `- Win ${k} (source: chat)`) }, /at most 20/],
+    [{ ...bad({}), weekly: ['- Shipped it (kind:: delivery) (source: chat)'] }, /may not hold a \[field::\]/],
+    [{ ...bad({}), weekly: ['-  [x] Shipped it (source: chat)'] }, /weekly\[0\] must be/],
+    [{ ...bad({}), visibility: ['- Show the win to Riya (source: chat)'] }, /goals\.md/],
+    [{ ...bad({}), visibility: ['- Show the win to Riya (source: chat; people/riya.md)'] }, /goals\.md/],
     [bad({ add: [{ note: 'projects/../x.md', heading: 'Log', lines: ['- x'] }] }), /note must be/],
     [bad({ add: [{ note: 'projects/a.md', heading: 'Tasks', lines: ['- x'] }] }), /open task/],
     [bad({ add: [{ note: 'projects/a.md', heading: 'Tasks', lines: ['- [ ] x [due:: 2026-02-30]'] }] }), /due:: 2026-02-30/],
@@ -212,6 +221,7 @@ test('an unreadable .md folder in projects/ is skipped with a log line so the re
   assert.equal(readFileSync(at(`daily/${day}.md`), 'utf8'), [
     `# ${day}`, '', '## Review', '',
     '### Tasks', '', '- Overdue 2020-01-02: Send draft (source: [billing](<../projects/billing.md>))', '',
+    '### Visibility chances', '', '- None', '',
     '### Possible rule conflicts', '', '- None', '',
   ].join('\n'));
 });
@@ -270,4 +280,75 @@ test('a project folder files into its note as stored, also when the plan names t
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(readdirSync(at('projects')), [`${nfd}.md`]);
   assert.equal(readFileSync(at(`projects/${nfd}.md`), 'utf8'), `# ${nfd}\n\n## Log\n\n- 2026-12-06 New menu (source: file menu.txt 2026-12-06)\n`);
+});
+
+const win = '- Shipped the billing page (source: [billing](<../projects/billing.md>))';
+const chance = '- Show the billing page to Riya Patel, who asked for it (source: [billing](<../projects/billing.md>); goals.md)';
+
+test('the daily run writes the weekly status before the review, and the visibility chances into it', () => {
+  const { at, apply } = scratch();
+  const day = today();
+  const r = apply({ files: [], weekly: [win], visibility: [chance] });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, new RegExp(`^weekly status in daily/${day}\\.md\nreview in daily/${day}\\.md\n`));
+  assert.equal(readFileSync(at(`daily/${day}.md`), 'utf8'), [
+    `# ${day}`, '', '## Weekly status', '', win, '',
+    '## Review', '', '### Tasks', '', '- None', '', '### Visibility chances', '', chance, '', '### Possible rule conflicts', '', '- None', '',
+  ].join('\n'));
+});
+
+test('the weekly command writes only the weekly status, adds a line once and keeps the user\'s text', () => {
+  const { at, weekly } = scratch();
+  const day = today();
+  writeFileSync(at('inbox/call.txt'), 'Call Sam.\n');
+  writeFileSync(at(`daily/${day}.md`), `# ${day}\n\nMy own note.\n`);
+  assert.equal(weekly({ files: [{ file: 'call.txt', source: 'file call.txt 2026-12-06' }], weekly: [win] }).status, 1);
+  assert.equal(readFileSync(at(`daily/${day}.md`), 'utf8'), `# ${day}\n\nMy own note.\n`);
+  const r = weekly({ weekly: [win] });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, `weekly status in daily/${day}.md\n`);
+  assert.equal(weekly({ weekly: [win, '- Decided to launch in March (source: [billing](<../projects/billing.md>))'] }).status, 0);
+  assert.equal(readFileSync(at(`daily/${day}.md`), 'utf8'),
+    `# ${day}\n\nMy own note.\n\n## Weekly status\n\n${win}\n- Decided to launch in March (source: [billing](<../projects/billing.md>))\n`);
+  assert.deepEqual(readdirSync(at('inbox')), ['call.txt']);
+  assert.deepEqual(readdirSync(at('archive')), []);
+  // The limit holds for the whole section, and an empty draft adds no "- None" to it.
+  const more = Array.from({ length: 19 }, (_, k) => `- Win ${k} (source: chat)`);
+  assert.match(weekly({ weekly: more }).stderr, /would hold 21 weekly status lines/);
+  assert.deepEqual([weekly({ weekly: [] })].map((r) => [r.status, r.stdout]), [[0, '']]);
+  assert.equal(weekly([win]).status, 1);
+  assert.equal(readFileSync(at(`daily/${day}.md`), 'utf8'),
+    `# ${day}\n\nMy own note.\n\n## Weekly status\n\n${win}\n- Decided to launch in March (source: [billing](<../projects/billing.md>))\n`);
+});
+
+test('a daily run whose weekly status would pass the limit moves no file', () => {
+  const { at, apply } = scratch();
+  const day = today();
+  const full = Array.from({ length: 20 }, (_, k) => `- Win ${k} (source: chat)`);
+  writeFileSync(at(`daily/${day}.md`), `# ${day}\n\n## Weekly status\n\n${full.join('\n')}\n`);
+  writeFileSync(at('inbox/a.txt'), 'a');
+  const r = apply({ files: [{ file: 'a.txt', source: 'file a.txt 2026-12-06', add: [{ note: 'projects/a.md', heading: 'Log', lines: ['- 2026-12-06 A'] }] }], weekly: [win] });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /would hold 21/);
+  assert.deepEqual(readdirSync(at('inbox')), ['a.txt']);
+  assert.deepEqual(readdirSync(at('projects')), []);
+  // A section the user grew past the limit takes a run that adds nothing.
+  writeFileSync(at(`daily/${day}.md`), `# ${day}\n\n## Weekly status\n\n${full.join('\n')}\n${win}\n`);
+  assert.equal(apply({ files: [], weekly: [win] }).status, 0);
+});
+
+test('a plan with weekly null writes no weekly status, and a people/ note names a person only while the crm pack is on', () => {
+  const { at, apply } = scratch(['crm']);
+  const people = '- Show the billing page to Sam (source: [billing](<../projects/billing.md>); people/sam.md)';
+  assert.equal(apply({ files: [], weekly: null, visibility: [people] }).status, 0);
+  const text = readFileSync(at(`daily/${today()}.md`), 'utf8');
+  assert.doesNotMatch(text, /Weekly status/);
+  assert.match(text, /### Visibility chances\n\n- Show the billing page to Sam/);
+});
+
+test('an empty weekly status says none', () => {
+  const { at, weekly } = scratch();
+  const day = today();
+  assert.equal(weekly({ weekly: [] }).status, 0);
+  assert.equal(readFileSync(at(`daily/${day}.md`), 'utf8'), `# ${day}\n\n## Weekly status\n\n- None\n`);
 });

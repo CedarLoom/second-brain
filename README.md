@@ -14,28 +14,28 @@ Each case names the template it needs. The core is always on. Switch a pack on w
 
 | Use case | Template | Status |
 |---|---|---|
-| Work log and wins | `worklog` | Planned |
+| Work log and wins | `worklog` | Available |
 | People notes | `crm`, off until you agree | Planned |
 | Commitments | `commitments` | Available |
 | Meeting prep and follow-up | core, plus `crm` for 1:1 prep | Planned |
 | Decision log | core | Planned |
 | Where was I | a later pack | Planned |
-| Weekly status draft | core | Planned |
+| Weekly status draft | core | Available |
 | Fix journal | core | Planned |
 
 ### Work log and wins
 
-Template `worklog`. Planned: [#26](https://github.com/CedarLoom/second-brain/issues/26), [#4](https://github.com/CedarLoom/second-brain/issues/4).
+Template `worklog`. Its setup asks for your goals of the year with target dates, and for the people who should see your work.
 
 You say: "Shipped the new billing page today. Riya said support tickets dropped by a third."
 
-The agent adds a win under `## Wins` in `projects/billing-page.md`, or in `daily/<date>.md` when no project fits, and links it to a goal in `goals.md`:
+The agent adds a win under `## Wins` in `projects/billing-page.md`, or in `daily/<date>.md` when no project fits. It links the win to a review criterion from `goals.md` when one fits:
 
 ```markdown
-- Shipped the new billing page [kind:: delivery] [effect:: support tickets down a third] [seen:: Riya Patel] [criterion:: Customer impact] (source: chat)
+- 2026-12-09 Shipped the new billing page [kind:: delivery] [effect:: support tickets down a third] [seen:: Riya Patel] [criterion:: Customer impact] (source: chat)
 ```
 
-Later, "/second-brain:ask what did I deliver toward my goals this half?" lists the wins by goal, each with its note. [CedarLoom/track-record#13](https://github.com/CedarLoom/track-record/issues/13) (planned) turns the wins into candidate entries.
+Later, "/second-brain:ask what did I ship this half?" lists the wins of the half, each with its note. The weekly review lists the week's wins, asks for the effect of older wins and names goals without a recent win. "Brag document for 2026" builds one in the reply and stores it nowhere. [CedarLoom/track-record#13](https://github.com/CedarLoom/track-record/issues/13) (planned) turns the wins into candidate entries.
 
 Forbid in `rules.md` (`## Employer rules` or `## Your rules`): for example, revenue figures in a win.
 
@@ -108,11 +108,19 @@ Forbid in `rules.md` (`## Employer rules` or `## Your rules`): for example, sess
 
 ### Weekly status draft
 
-Core, from the lines the packs file. Planned: [#8](https://github.com/CedarLoom/second-brain/issues/8).
+Core, from the lines the packs file.
 
-You run `/second-brain:daily` on the first workday of the week. The agent drafts `## Weekly status` in `daily/<date>.md` from last week's wins, commitments and decisions. The draft is a view: the facts stay in their project notes.
+On Friday, `/second-brain:daily` drafts `## Weekly status` in that day's `daily/<date>.md`; `/second-brain:weekly` drafts it on any day. The draft takes the wins, the ticked tasks and commitments, and the decisions of the 7 days before and today, at most 20 lines, each with its note:
 
-Later, you edit the draft and send it yourself; the plugin sends nothing.
+```markdown
+## Weekly status
+
+- Shipped the new billing page (source: [billing-page](<../projects/billing-page.md>))
+```
+
+The draft is a view: the facts stay in their project notes. Every daily review also lists visibility chances: a new win that matches a person under `## Audience` in `goals.md`, named by the win's note and `goals.md`, or with `crm` on, the person's note.
+
+Later, you edit the draft and send it yourself. The plugin sends nothing, posts nothing and puts nothing in a calendar.
 
 Forbid in `rules.md` (`## Employer rules` or `## Your rules`): for example, names of unreleased products in a status.
 
@@ -166,12 +174,12 @@ Then start a new conversation.
 Run the brain-setup skill: `/second-brain:brain-setup` in Claude Code, `$brain-setup` in Codex or `/brain-setup` in Antigravity. It asks, one round at a time, for:
 
 1. The vault folder. It writes the config and creates the vault.
-2. Your goals, each with a target date and the people who matter for it, written to `goals.md`.
-3. Your manager and key people, each with a note in `people/`.
-4. Your employer's documents, read by the employer skill: the rules that bear on the vault go into `rules.md` under `## Employer rules`, your review criteria into `goals.md` under `## Review criteria`.
+2. The template packs. It lists them with their summaries and pre-selects those marked `setup: on`; a pack marked `setup: off`, such as the planned `crm`, is switched on only after your yes.
+3. The setup of each pack you chose, in the config's order. The `worklog` pack asks for your goals with their target dates and the people who should see your work, written to `goals.md`. Person notes come only from the setup of the planned `crm` pack.
+4. Your employer's documents, read by the employer skill: the rules that bear on the vault go into `rules.md` under `## Employer rules`, your review criteria into `goals.md` under `## Review criteria`. You may skip this round.
 5. Your personal rules, pasted or as a file path, kept in your words in `rules.md` under `## Your rules`.
 
-Run it again to change your goals, people, employer rules, criteria or rules; it leaves your other notes as they are. Every session loads `rules.md` and `goals.md`, so each skill works by your rules and toward your goals.
+Run it again to change your packs, their setup, employer rules and criteria, or your rules: it skips the vault folder and asks which of rounds 2 to 5 to run. It changes only that part and leaves your other notes as they are. Every session loads `rules.md` and `goals.md`, so each skill works by your rules and toward your goals.
 
 ## Rules
 
@@ -226,7 +234,8 @@ On macOS the vault may not be under `~/Desktop` or `~/Documents`. macOS privacy 
 | `/second-brain:ask <question>` | `$ask <question>` | `/ask <question>` | Answers the question from the vault alone, citing the note and line behind each claim, or says that the vault holds no answer |
 | `/second-brain:poc <idea>` | `$poc <idea>` | `/poc <idea>` | Builds a small proof of concept in `poc/<slug>/`. When [CedarLoom](https://github.com/CedarLoom/cedarloom) is installed and you name a repository, it files one issue there instead |
 | `/second-brain:ingest`, or "ingest this" | `$ingest`, or "ingest this" | `/ingest`, or "ingest this" | Copies the item you hand over, a file or pasted text, into `inbox/<project>/` or `inbox/general/` and says which; the daily run files it |
-| `/second-brain:daily` | `$daily` | `/daily` | Files the inbox into notes by the core and the packs that are on, archives the raw files and appends the day's review to `daily/<date>.md` |
+| `/second-brain:daily` | `$daily` | `/daily` | Files the inbox into notes by the core and the packs that are on, archives the raw files and appends the day's review to `daily/<date>.md`; on Friday it also drafts the weekly status there |
+| `/second-brain:weekly` | `$weekly` | `/weekly` | Drafts the weekly status for your manager into today's `daily/<date>.md`, each line with its note. It sends nothing |
 | `/second-brain:templates` | `$templates` | `/templates` | Lists the template packs and switches one on or off; a pack that is off by default needs your yes. Then asks the pack's setup questions |
 
 No command sends a message or spends money; the one issue that `poc` may file is the only thing it posts. All keep to your `rules.md`.
@@ -245,6 +254,7 @@ A due date is written in the Dataview format of Obsidian Tasks; the review also 
 
 - `### Tasks`: the open `## Tasks` lines of the project notes due today or earlier.
 - One block per pack that is on, named by its title, from the pack's `## Review`.
+- `### Visibility chances`: new wins that a person under `## Audience` in `goals.md` should see.
 - `### Possible rule conflicts`: each note that may break a rule in `rules.md`, with the rule.
 
 The plugin fetches nothing: the inbox holds what you and your tools drop there. Files of other types stay in the inbox, and so does a file the run could not read; the run reports how many are left.

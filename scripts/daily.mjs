@@ -2,13 +2,15 @@
 // The daily run. The agent reads inbox/ and its folders and writes a plan; this script applies it and writes the review.
 //   node scripts/daily.mjs apply <plan.json>   add the plan's lines to the notes, each ending with its source, move each planned
 //                                              file to archive/<date>/, a file of inbox/<folder>/ to archive/<date>/<folder>/,
-//                                              then append the review to daily/<date>.md
+//                                              write the weekly status, then append the review to daily/<date>.md
+//   node scripts/daily.mjs weekly <plan.json>  write only the weekly status of a plan that holds only "weekly"
 // The plan is a JSON object; every key but files[].file and files[].source is optional:
 //   { "files": [{ "file": "<path in inbox/, such as web-shop/a.txt>", "source": "<source in the core's form>",
 //                 "add": [{ "note": "projects/<name>.md", "heading": "Tasks", "lines": ["- [ ] ..."] }],
 //                 "meetings": [{ "date": "YYYY-MM-DD", "time": "HH:MM", "title": "...", "lines": ["- ..."] }],
 //                 "fixes": [{ "slug": "<slug>", "error": "<exact error text>", "lines": ["- ..."] }] }],
 //     "review": { "<active pack id>": ["- ... (source: ...)"] },
+//     "weekly": ["- ... (source: ...)"], "visibility": ["- ... (source: <win>; <person>)"],
 //     "conflicts": [{ "note": "<path in the vault>", "rule": "<rule>" }] }
 import { closeSync, constants, copyFileSync, fstatSync, fsyncSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { constants as osConstants } from 'node:os';
@@ -27,8 +29,11 @@ const INGEST = /\.(eml|msg|txt|md|json)$/i;
 const HEADINGS = {
   projects: ['Log', 'Tasks', 'Decisions', 'Wins', 'Commitments'],
   people: ['Working with', 'Log'],
-  daily: ['Wins', 'Commitments', 'Weekly status'],
+  daily: ['Wins', 'Commitments'],
 };
+// The five-minute limit of the weekly status in templates/core.md, for the whole section.
+const WEEKLY_MAX = 20;
+const ANY = /\(source: \S.*\)$/;
 
 function oneLine(value, what) {
   if (typeof value !== 'string' || !value.trim() || /[\r\n]/.test(value)) throw new Error(`${what} must be one non-empty line`);
@@ -53,6 +58,14 @@ function list(value, what) {
   const items = value ?? [];
   if (!Array.isArray(items)) throw new Error(`${what} must be an array`);
   return items;
+}
+
+// A line of a view the script writes as given: the review, the weekly status and the visibility chances. It names its own
+// source and carries no field, so Dataview and Tasks do not count its fact a second time.
+function viewLine(value, what) {
+  const text = oneLine(value, what);
+  if (!/^- (?!\[.\]).*\(source: .+\)$/.test(text)) throw new Error(`${what} must be "- ... (source: ...)" without a checkbox`);
+  return text;
 }
 
 const lines = (value, what, task) => {
@@ -147,12 +160,20 @@ function checkPlan(vault, plan, active) {
   const packLines = {};
   for (const [id, ls] of Object.entries(review)) {
     if (!ids.includes(id)) throw new Error(`review.${id} is not an active pack`);
-    packLines[id] = list(ls, `review.${id}`).map((l, k) => {
-      const text = oneLine(l, `review.${id}[${k}]`);
-      if (!/^- (?!\[.\]).*\(source: .+\)$/.test(text)) throw new Error(`review.${id}[${k}] must be "- ... (source: ...)" without a checkbox`);
-      return text;
-    });
+    packLines[id] = list(ls, `review.${id}`).map((l, k) => viewLine(l, `review.${id}[${k}]`));
   }
+  // A view line starts with its text, names a source and holds no Dataview field, in brackets or parentheses.
+  const view = (key, source) => list(plan[key], key).map((l, k) => {
+    const text = viewLine(l, `${key}[${k}]`);
+    if (/^- \s/.test(text) || !source.test(text)) throw new Error(`${key}[${k}] must be "- <text> ${source === ANY ? '(source: <note>)"' : `(source: <win note>; goals.md)"${crm ? ', or people/<name>.md for goals.md' : ''}`}`);
+    if (/[[(][^\]()[]*::/.test(text)) throw new Error(`${key}[${k}] may not hold a [field::]: the note it comes from holds it`);
+    return text;
+  });
+  // Absent or null: no weekly status; empty: a status that says none.
+  const weekly = plan.weekly == null ? null : view('weekly', ANY);
+  if (weekly?.length > WEEKLY_MAX) throw new Error(`weekly holds ${weekly.length} lines: at most ${WEEKLY_MAX}, so it reads in five minutes`);
+  // The person's source is goals.md, or a people/ note only while the crm pack is on.
+  const visibility = view('visibility', crm ? /\(source: \S.*; (goals\.md|people\/[^/\\]+\.md)\)$/ : /\(source: \S.*; goals\.md\)$/);
   const conflicts = list(plan.conflicts, 'conflicts').map((c, k) => {
     const note = oneLine(c?.note, `conflicts[${k}].note`);
     // Written as the link [note](<../note>), so it may not hold the characters that end either part.
@@ -161,7 +182,7 @@ function checkPlan(vault, plan, active) {
     }
     return [note, oneLine(c.rule, `conflicts[${k}].rule`)];
   });
-  return { files, review: packLines, conflicts };
+  return { files, review: packLines, weekly, visibility, conflicts };
 }
 
 // Adds the lines at the end of the own text of the section the heading path names, such as ['## Meetings', '### 09:30 Sync'],
@@ -331,12 +352,36 @@ function dueTasks(vault, date) {
 function review(vault, date, active, plan) {
   const found = audit(vault).map((l) => l.split('\t'));
   const conflicts = [...new Map([...found, ...plan.conflicts].map(([note, rule]) => [`${note}\t${rule}`, `- [${note}](<../${note}>): ${rule} (source: rules.md)`])).values()];
-  const blocks = [['Tasks', dueTasks(vault, date)], ...active.map((p) => [p.title, plan.review[p.id] ?? []]), ['Possible rule conflicts', conflicts]];
+  const blocks = [
+    ['Tasks', dueTasks(vault, date)], ...active.map((p) => [p.title, plan.review[p.id] ?? []]),
+    ['Visibility chances', plan.visibility], ['Possible rule conflicts', conflicts],
+  ];
   return ['## Review\n', ...blocks.map(([title, ls]) => `### ${title}\n\n${(ls.length ? ls : ['- None']).join('\n')}\n`)].join('\n');
 }
 
+// The change that adds the weekly status to a note's text. A line already there is not added again, the section keeps to
+// the limit unless the user grew it, and "- None" only starts a section.
+function weeklyChange(name, ls) {
+  return (text) => {
+    const rows = text.split('\n');
+    const level = levels(rows);
+    const start = rows.findIndex((r, k) => level[k] === 2 && r.trim() === '## Weekly status');
+    if (start < 0) return addLines(text, ['## Weekly status'], ls.length ? ls : ['- None']);
+    const end = level.findIndex((l, k) => k > start && l > 0 && l <= 2);
+    const held = rows.slice(start + 1, end < 0 ? rows.length : end).filter((r, k) => level[start + 1 + k] === 0 && r.startsWith('- '));
+    const count = held.length + ls.filter((l) => !held.some((r) => r.startsWith(l))).length;
+    if (count > WEEKLY_MAX && count > held.length) throw new Error(`${name} would hold ${count} weekly status lines: at most ${WEEKLY_MAX}, so it reads in five minutes`);
+    return ls.length ? addLines(text, ['## Weekly status'], ls) : text;
+  };
+}
+
+// Writes the weekly status and prints so once written.
+function weekly(vault, name, date, ls) {
+  if (update(vault, name, `# ${date}\n`, weeklyChange(name, ls))) console.log(`weekly status in ${name}`);
+}
+
 function main([command, planFile]) {
-  if (command !== 'apply' || !planFile) throw new Error('usage: daily.mjs apply <plan.json>');
+  if (!['apply', 'weekly'].includes(command) || !planFile) throw new Error('usage: daily.mjs apply|weekly <plan.json>');
   let raw;
   try {
     raw = JSON.parse(readFileSync(planFile, 'utf8'));
@@ -347,9 +392,19 @@ function main([command, planFile]) {
   const all = packs();
   const active = loadConfig().templates.flatMap((id) => all.filter((p) => p.id === id));
   const date = localDate();
+  if (command === 'weekly' && (!raw || typeof raw !== 'object' || Object.keys(raw).join() !== 'weekly' || !Array.isArray(raw.weekly))) {
+    throw new Error('a weekly plan holds only the key "weekly", a list of lines');
+  }
   const plan = checkPlan(vault, raw, active);
-  apply(vault, plan.files, date);
   const name = `daily/${date}.md`;
+  if (command === 'weekly') {
+    weekly(vault, name, date, plan.weekly);
+    return [];
+  }
+  // The section limit is checked before any file moves; apply() adds no weekly status lines, so the check holds after it.
+  if (plan.weekly) weeklyChange(name, plan.weekly)(readNote(join(vault, name), name) ?? `# ${date}\n`);
+  apply(vault, plan.files, date);
+  if (plan.weekly) weekly(vault, name, date, plan.weekly);
   const body = review(vault, date, active, plan);
   // Appended, one review per run, so a note the user started that day keeps its text.
   update(vault, name, `# ${date}\n`, (text) => `${text}${text.endsWith('\n') ? '' : '\n'}\n${body}`);
