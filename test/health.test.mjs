@@ -73,7 +73,7 @@ function fixture(config) {
   write('people/Sam Lee.md', ['---', 'aliases: [Sammy]', 'date: 2020-01-01', 'people: []', 'project: web-shop', 'source: chat', '---', '# Sam Lee', '', 'sam@example.com', '', '## Log', '', '- 2020-01-01 Met', ''].join('\n'));
   write('people/sam-lee.md', '# sam lee\n\nSee [[Sam Lee]] and [[web-shop]].\n');
   write('people/Riya.md', ['---', 'aliases:', '  - Ri', 'relation: Peer', 'date: 2020-01-01', 'people: []', 'project: web-shop', 'source: chat', '---', '# Riya', ''].join('\n'));
-  write('daily/2020-01-05.md', ['---', 'people: [[[Riya]]]', 'project: billing', 'source: chat', '---', '# 2020-01-05', '', '- [ ] Pay it back [owe:: [[Sam]]]', '- See [billing](<../projects/billing.md>)', ''].join('\n'));
+  write('daily/2020-01-05.md', ['---', 'people: ["[[Riya]]"]','project: billing', 'source: chat', '---', '# 2020-01-05', '', '- [ ] Pay it back [owe:: [[Sam]]]', '- See [billing](<../projects/billing.md>)', ''].join('\n'));
   write('research/broken.md', '---\ndate: 2020-01-01\n# Never closed\n');
   // A --- rule at the top of a note is no front matter block, so the note is not touched.
   write('poc/rule.md', '---\nA thought.\n---\n');
@@ -153,6 +153,46 @@ test('a merge keeps an alias row\'s comment, and a Log line counts before the da
   ]);
   assert.deepEqual(r.findings.find((f) => f.check === 'front-matter-value').change, [{ op: 'change', path: 'people/sam-lee.md', from: 'relation: Peer # from HR', to: 'relation: peer # from HR' }]);
   assert.deepEqual(strip(r).filter(([check]) => check === 'person-quiet').map(([, path]) => path), ['people/Riya Rao.md', 'people/riya-rao.md', 'people/Sam Lee.md', 'people/sam-lee.md']);
+});
+
+test('an unquoted [[link]] in front matter is a question to quote it, and the quoted form names the person', () => {
+  const { write, health } = scratch({ templates: ['crm'] });
+  write('projects/demo.md', [
+    '---',
+    'project: [[billing]]',
+    `team: [O'Neil, [[Riya]], "[[Kim]]", '[[Al]]', [[Doe, Jane]]] # met`,
+    'title: Paid $& for [[Sam]]',
+    'repos: {a: [[x]]}',
+    'keywords: [[[a]], [b, [[c]]]]',
+    'aliases:',
+    '  - "[[Kim]]"',
+    "  - '[[Al]]'",
+    '# a comment with [[Sam]]',
+    'status: [[active]]',
+    '---',
+  ].join('\n'));
+  // A quoted link in people counts, so Riya, with no person note, is unknown.
+  write('daily/2020-01-06.md', '---\ndate: 2020-01-06\npeople: ["[[Riya]]"]\nproject: demo\nsource: chat\n---\n');
+  const r = health();
+  const ask = (key) => `Quote the links in ${key} of projects/demo.md, so Obsidian shows them as links?`;
+  const change = (from, to) => [{ op: 'change', path: 'projects/demo.md', from, to }];
+  assert.deepEqual(r.findings.filter((f) => f.check === 'front-matter-value' || f.check === 'person-unknown'), [
+    { id: 'H-0c0dfe40', check: 'front-matter-value', path: 'projects/demo.md', detail: 'status: [[active]]' },
+    { id: 'H-aaed5afe', check: 'front-matter-value', path: 'projects/demo.md', detail: 'project: [[billing]]', ask: ask('project'), change: change('project: [[billing]]', 'project: "[[billing]]"') },
+    {
+      id: 'H-dc477c7b',
+      check: 'front-matter-value',
+      path: 'projects/demo.md',
+      detail: `team: [O'Neil, [[Riya]], "[[Kim]]", '[[Al]]', [[Doe, Jane]]] # met`,
+      ask: ask('team'),
+      change: change(`team: [O'Neil, [[Riya]], "[[Kim]]", '[[Al]]', [[Doe, Jane]]] # met`, `team: [O'Neil, "[[Riya]]", "[[Kim]]", '[[Al]]', "[[Doe, Jane]]"] # met`),
+    },
+    { id: 'H-37049ff2', check: 'front-matter-value', path: 'projects/demo.md', detail: 'title: Paid $& for [[Sam]]', ask: ask('title'), change: change('title: Paid $& for [[Sam]]', 'title: "Paid $& for [[Sam]]"') },
+    // A map or a nested list around a link would change its type or break the YAML when quoted: no question.
+    { id: 'H-a5f6031a', check: 'front-matter-value', path: 'projects/demo.md', detail: 'repos: {a: [[x]]}' },
+    { id: 'H-0bab25bb', check: 'front-matter-value', path: 'projects/demo.md', detail: 'keywords: [[[a]], [b, [[c]]]]' },
+    { id: 'H-fd842830', check: 'person-unknown', path: 'daily/2020-01-06.md', detail: 'Riya' },
+  ]);
 });
 
 test('a run after a recorded one in the same week runs only the daily checks, and thresholds override the defaults', () => {

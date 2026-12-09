@@ -60,6 +60,42 @@ const target = (s) => unquote(s).replace(/^\[\[([^\]|#]*)[^\]]*\]\]$/, '$1').tri
 // A front matter row for a key and value; a value YAML would misread, such as a number, true or null, is quoted.
 const row = (key, value) => `${key}: ${/^\w[\w .-]*$/.test(value) && !/^([\d.]+|true|false|null|yes|no|on|off)$/i.test(value) ? value : JSON.stringify(value)}`;
 
+// A [[link]] with a target. Front matter holds it quoted, as "[[name]]": YAML reads it unquoted as a nested list.
+const LINK = /\[\[[^[\]]+\]\]/g;
+// A flow list's items, split at the commas outside [[links]] and outside a quote that opens an item.
+function flowItems(s) {
+  const out = [];
+  for (let i = 0; ; i++) {
+    const item = s.slice(i).match(/^\s*(?:"(?:[^"\\]|\\.)*"|'(?:[^']|'')*')?(?:\[\[[^\]]*\]\]|[^,])*/)[0];
+    out.push(item);
+    i += item.length;
+    if (i >= s.length) return out;
+  }
+}
+// A scalar or list item, quoted when it holds an unquoted link. undefined when quoting would change its type or break the
+// YAML, as for a nested list or a map around the link.
+function quoteUnit(s) {
+  const t = s.trim();
+  if (/^["']/.test(t) || t.search(LINK) < 0) return s;
+  if (/[[\]{}]/.test(t.replace(LINK, ''))) return undefined;
+  return s.replace(t, () => JSON.stringify(t));
+}
+// A value with its links quoted: a flow list item by item, else the value as one scalar, so [[a]] is a link and [[[a]]] a list.
+function quoteValue(v) {
+  const t = v.trim();
+  if (t.search(LINK) < 0 || !/^\[.*\]$/.test(t.replace(LINK, 'L'))) return quoteUnit(v);
+  const items = flowItems(t.slice(1, -1)).map(quoteUnit);
+  return items.includes(undefined) ? undefined : v.replace(t, () => `[${items.join(',')}]`);
+}
+// A front matter row with its value's links quoted; its key or "- ", its comment and other rows stay as they are.
+function quoteRow(r) {
+  const m = r.match(/^(\s*-\s+|[^\s#:-][^:]*?:\s+)(.*)$/);
+  if (!m) return r;
+  const v = uncomment(m[2]);
+  const q = quoteValue(v);
+  return q === undefined ? undefined : `${m[1]}${q}${m[2].slice(v.length)}`;
+}
+
 // The front matter block: null without one, { ok: false } when it never closes or holds a row that is no key, list
 // item under a list key, comment or blank (a --- rule at the top of a note, an indented continuation, say), else its keys.
 // A key is any text up to ": ". A key's value, without its YAML comment, is a string, or a list for [a, "b"] and for the
@@ -280,7 +316,8 @@ export function check(vault, config, { date = localDate(), all = false, filed = 
       const own = top && f.name === 'date' && n.folder === 'daily' && isDate(n.name) ? n.name : top && f.name === 'project' && n.folder === 'projects' ? n.name : null;
       find('front-matter-missing', n.path, f.name, own === null ? {} : { fix: 'auto', change: [{ op: 'add', path: n.path, line: row(f.name, own) }] });
     }
-    for (const f of fields.filter((x) => (x.list || x.date) && (x.every || x.folder === n.folder) && x.name in n.fm.keys)) {
+    const valued = fields.filter((x) => (x.list || x.date) && (x.every || x.folder === n.folder));
+    for (const f of valued.filter((x) => x.name in n.fm.keys)) {
       const v = n.fm.keys[f.name];
       // An empty value or a list is outside a list of single values, and no case fix makes it fit.
       if (typeof v !== 'string') {
@@ -291,6 +328,15 @@ export function check(vault, config, { date = localDate(), all = false, filed = 
       const fixed = f.list?.find((x) => x.toLowerCase() === v.toLowerCase());
       const to = fixed && `${f.name}: ${fixed}${comment(n.fm.raw[f.name])}`;
       find('front-matter-value', n.path, `${f.name}: ${v}`, fixed ? { ask: `Change "${n.fm.raw[f.name]}" to "${to}" in ${n.path}?`, change: [{ op: 'change', path: n.path, from: n.fm.raw[f.name], to }] } : {});
+    }
+    // An unquoted [[link]], outside the keys above: quoting would not make their values fit. The Ask line names no link,
+    // so the Health block adds none.
+    for (const [k, raw] of Object.entries(n.fm.raw).filter(([k]) => !valued.some((x) => x.name === k))) {
+      const from = raw.split('\n');
+      const to = from.map(quoteRow);
+      if (to.every((r, i) => r === from[i])) continue;
+      const ask = { ask: `Quote the links in ${k} of ${n.path}, so Obsidian shows them as links?`, change: [{ op: 'change', path: n.path, from: raw, to: to.join('\n') }] };
+      find('front-matter-value', n.path, from.map((r) => r.trim()).filter(Boolean).join(' '), to.includes(undefined) ? {} : ask);
     }
   }
 
@@ -351,9 +397,10 @@ export function check(vault, config, { date = localDate(), all = false, filed = 
   let unresolved = 0;
   for (const n of notes) {
     const seen = new Set();
-    // Links in fenced or inline code are examples, not links.
+    // Links in fenced or inline code are examples, not links, and those of the Health block are the undo data of its changes.
     const lv = levels(n.rows);
-    const prose = n.rows.filter((_, k) => lv[k] !== null).join('\n').replace(/`[^`\n]*`/g, '');
+    const records = new Set(healthRows(n.rows));
+    const prose = n.rows.filter((r, k) => lv[k] !== null && !records.has(r)).join('\n').replace(/`[^`\n]*`/g, '');
     for (const [, raw] of prose.matchAll(/\[\[([^[\]|#^]*)[^[\]]*\]\]/g)) {
       const to = raw.trim().toLowerCase();
       if (!to) continue;

@@ -31,6 +31,8 @@ A pack names no other folder or top-level file.
 
 Front matter fields sit in a note's front matter. Inline fields sit on a line as `[field:: value]`. A person is written as Note shapes says.
 
+A person or note link in front matter is a quoted `"[[<name>]]"`, in a flow list such as `people: ["[[Riya Patel]]"]` or as `- "[[<name>]]"` rows. YAML reads an unquoted `[[<name>]]` as a nested list, and Obsidian shows a link property only when it is quoted.
+
 | Field | Where | Values |
 |---|---|---|
 | `date` | front matter, every note | `YYYY-MM-DD` |
