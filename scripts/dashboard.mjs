@@ -112,9 +112,11 @@ function collect(vault, today) {
     if (!n) return -1;
     return byKey.get(key(n)) ?? (n.includes('@') ? -1 : addPerson(n));
   };
-  const persons = (raw) => [...new Set(String(raw).split(',').map((v) => person(v)).filter((p) => p >= 0))];
+  // A list splits at commas outside [[links]], so [[Doe, Jane]] stays one person.
+  const persons = (raw) => [...new Set((String(raw).match(/(?:\[\[[^\]]*\]\]|[^,])+/g) ?? []).map((v) => person(v)).filter((p) => p >= 0))];
 
-  const projectNotes = notes(vault, 'projects');
+  // A note named with a mail address stays out, as in people/.
+  const projectNotes = notes(vault, 'projects').filter((n) => !n.name.includes('@'));
   const projects = projectNotes.map((n) => n.name);
   const projectKeys = new Map(projects.map((p, i) => [key(p), i]));
   // Only a project with a note counts, so a field's free text never reaches the page.
@@ -142,7 +144,7 @@ function collect(vault, today) {
     const p = byKey.get(key(n.name));
     for (const { h2, row } of rows(n.text)) {
       const m = h2 === 'Log' && row.match(/^- (\d{4}-\d{2}-\d{2})\s/);
-      if (m) contact(p, m[1], 'log', project(fields(row).project));
+      if (m) contact(p, m[1], 'log', project(fields(row.replace(SOURCE, '')).project));
     }
   }
 

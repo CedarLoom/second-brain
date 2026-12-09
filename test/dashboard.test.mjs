@@ -26,15 +26,17 @@ function scratch() {
 }
 
 // Free text the page must not carry: log, win, effect, meeting, audience and field text, an alias and a mail address.
-const PLANTED = ['PLANTED-AUDIENCE', 'PLANTED-ROLE', 'PLANTED-LINKNOTE', 'PLANTED-DASH', 'PLANTED-SUBJECT', 'PLANTED-OWE', 'PLANTED-FENCE', 'PLANTED-LOG', 'PLANTED-WIN', 'PLANTED-EFFECT', 'PLANTED-MEETING', 'Sammy', 'sam@example.com'];
+const PLANTED = ['PLANTED-AUDIENCE', 'PLANTED-ROLE', 'PLANTED-LINKNOTE', 'PLANTED-DASH', 'PLANTED-SUBJECT', 'PLANTED-OWE', 'PLANTED-FENCE', 'PLANTED-LOG', 'PLANTED-WIN', 'PLANTED-EFFECT', 'PLANTED-MEETING', 'Sammy', 'sam@example.com', 'ops@example.com'];
 
 function fixture(write) {
   // Aliases as a list without indent; "May" is also an everyday word.
   write('people/Sam Lee.md', '---\naliases:\n- Sammy\n- sam@example.com\norg: Acme\nrelation: manager\n---\n\n## Working with\n\n## Log\n- 2026-12-01 PLANTED-LOG review [project:: [[billing]]] (source: chat)\n');
-  write('people/Riya Patel.md', '---\naliases:\n  - Riya\n  - May\norg: Globex\nrelation: stakeholder\n---\n\n## Log\n- 2026-11-15 Asked for pricing (source: chat)\n');
+  write('people/Riya Patel.md', '---\naliases:\n  - Riya\n  - May\norg: Globex\nrelation: stakeholder\n---\n\n## Log\n- 2026-11-15 Asked for pricing (source: chat "[project:: billing]")\n');
+  // A project note named with a mail address stays off the page.
+  write('projects/ops@example.com.md', '# ops\n');
   write(
     'goals.md',
-    '# Goals\n\n## Audience\n- Riya Patel: PLANTED-AUDIENCE\n- Dana Fox (PLANTED-ROLE)\n- [[Kim Ng]] PLANTED-LINKNOTE\n- Lee Wu — PLANTED-DASH\n\n## Review criteria\n\n### Criteria\n- Customer impact: at Senior: ships; at Staff: shapes (source: Ladder, Impact)\n- Mentoring: at Senior: helps; at Staff: grows (source: Ladder, Leadership)\n- Technical scope: at Senior: team; at Staff: org (source: Ladder, Scope)\n',
+    '# Goals\n\n## Audience\n- Riya Patel: PLANTED-AUDIENCE\n- Dana Fox (PLANTED-ROLE)\n- [[Kim Ng]] PLANTED-LINKNOTE\n- Lee Wu \u2014 PLANTED-DASH\n\n## Review criteria\n\n### Criteria\n- Customer impact: at Senior: ships; at Staff: shapes (source: Ladder, Impact)\n- Mentoring: at Senior: helps; at Staff: grows (source: Ladder, Leadership)\n- Technical scope: at Senior: team; at Staff: org (source: Ladder, Scope)\n',
   );
   write(
     'projects/billing.md',
@@ -63,6 +65,8 @@ function fixture(write) {
       '- [ ] Pair on it [owe:: Ann Bell, Bo Chen] [due:: 2026-11-02] (source: chat 2026-11-01)',
       '  - moved to 2026-12-31 (source: chat 2026-11-02)',
       '- [ ] Talk [owe:: the finance team about the PLANTED-OWE plan] (source: chat 2026-11-05)',
+      // A comma inside a link is part of the name.
+      '- [ ] Intro [owe:: [[Doe, Jane]]] (source: chat 2026-11-07)',
       '',
     ].join('\n'),
   );
@@ -97,6 +101,7 @@ test('the dashboard embeds the counts of the vault and none of its free text, al
     plain('Lee Wu'),
     plain('Ann Bell'),
     plain('Bo Chen'),
+    plain('Doe, Jane'),
   ]);
   assert.deepEqual(data.projects, ['billing']);
   assert.deepEqual(data.criteria, ['Customer impact', 'Mentoring', 'Technical scope']);
@@ -108,6 +113,7 @@ test('the dashboard embeds the counts of the vault and none of its free text, al
     '2026-11-01 owe 5 0',
     '2026-11-01 owe 6 0',
     '2026-11-03 wait 3 0',
+    '2026-11-07 owe 7 0',
     '2026-11-15 log 0 -1',
     '2026-11-20 seen 0 0',
     '2026-11-30 meeting 1 -1',
@@ -124,6 +130,7 @@ test('the dashboard embeds the counts of the vault and none of its free text, al
     { p: 3, dir: 'wait', open: true, due: null },
     { p: 5, dir: 'owe', open: true, due: '2026-12-31' },
     { p: 6, dir: 'owe', open: true, due: '2026-12-31' },
+    { p: 7, dir: 'owe', open: true, due: null },
   ]);
 });
 
