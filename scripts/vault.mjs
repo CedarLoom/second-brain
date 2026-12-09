@@ -27,11 +27,33 @@ export const configPath = () => join(homeDir(), 'config.json');
 // The local date of a time as YYYY-MM-DD, by default today.
 export const localDate = (time = Date.now()) => new Date(time - new Date(time).getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 
+// A real calendar date YYYY-MM-DD: 2026-02-30 is refused.
+export const isDate = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().startsWith(v);
+// A due date in the Dataview format the plan writes, or in the Obsidian Tasks emoji format (the calendar emoji).
+export const DUE = /\s*(?:\[due::\s*(\d{4}-\d{2}-\d{2})\]|\u{1F4C5}️?\s*(\d{4}-\d{2}-\d{2}))/u;
+// The heading level of each row: 0 for other rows, null for fenced code and its fences.
+// A fence closes on the same marker, at least as long, with nothing after it but whitespace.
+// A backtick line whose rest holds a backtick is inline code, not a fence (CommonMark 0.31.2, 4.5).
+export function levels(rows) {
+  let fence = null;
+  return rows.map((r) => {
+    const f = r.match(/^\s*(`{3,}|~{3,})(.*)/);
+    if (fence) {
+      if (f && f[1][0] === fence[0] && f[1].length >= fence.length && !f[2].trim()) fence = null;
+      return null;
+    }
+    if (f && !(f[1][0] === '`' && f[2].includes('`'))) {
+      fence = f[1];
+      return null;
+    }
+    return r.match(/^(#{1,6})\s+\S/)?.[1].length ?? 0;
+  });
+}
+
 // Moves a regular file into the folder without overwriting anything there: a taken name gets -1, -2 and so on. Returns the new path.
 // A hard link, or on a volume without them (exFAT, FAT) an exclusive copy, fails on a taken name where rename replaces it,
 // so a concurrent move that takes the name first keeps its file. A failed removal of the source takes the new name back.
-export function moveInto(src, dir) {
-  const name = basename(src);
+export function moveInto(src, dir, name = basename(src)) {
   const ext = extname(name);
   mkdirSync(dir, { recursive: true });
   let link = true;

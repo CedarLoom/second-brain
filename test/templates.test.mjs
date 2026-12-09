@@ -77,6 +77,7 @@ test('the core defines its sections, places and field values', () => {
     'front matter': {
       date: ['YYYY-MM-DD'], people: null, project: null, source: null, status: ['active', 'paused', 'done'],
       aliases: null, org: null, role: null, relation: ['manager', 'report', 'peer', 'stakeholder', 'external'], repos: null, keywords: null,
+      merged_into: null,
     },
     inline: {
       status: ['accepted', 'superseded'], owe: null, wait: null, due: ['YYYY-MM-DD'], completion: ['YYYY-MM-DD'],

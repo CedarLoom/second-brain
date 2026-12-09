@@ -2,8 +2,10 @@
 // The daily run. The agent reads inbox/ and its folders and writes a plan; this script applies it and writes the review.
 //   node scripts/daily.mjs apply <plan.json>   add the plan's lines to the notes, each ending with its source, move each planned
 //                                              file to archive/<date>/, a file of inbox/<folder>/ to archive/<date>/<folder>/,
-//                                              write the weekly status, then append the review to daily/<date>.md
+//                                              write the weekly status, run the Health step, then append the review to daily/<date>.md
 //   node scripts/daily.mjs weekly <plan.json>  write only the weekly status of a plan that holds only "weekly"
+//   node scripts/daily.mjs answer <id> yes|no  record the answer to a Health question; a yes makes its change
+//   node scripts/daily.mjs undo <id>           reverse the changes with the id and record the answer no
 // The plan is a JSON object; every key but files[].file and files[].source is optional:
 //   { "files": [{ "file": "<path in inbox/, such as web-shop/a.txt>", "source": "<source in the core's form>",
 //                 "add": [{ "note": "projects/<name>.md", "heading": "Tasks", "lines": ["- [ ] ..."] }],
@@ -12,17 +14,14 @@
 //     "review": { "<active pack id>": ["- ... (source: ...)"] },
 //     "weekly": ["- ... (source: ...)"], "visibility": ["- ... (source: <win>; <person>)"],
 //     "conflicts": [{ "note": "<path in the vault>", "rule": "<rule>" }] }
-import { closeSync, constants, copyFileSync, fstatSync, fsyncSync, lstatSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, copyFileSync, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { constants as osConstants } from 'node:os';
-import { basename, dirname, join, relative } from 'node:path';
+import { basename, dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { check, frontMatter, healthRows } from './health.mjs';
 import { audit, inboxFiles } from './rules.mjs';
-import { configuredVault, isGeneral, loadConfig, localDate, moveInto, packs, projectNote } from './vault.mjs';
+import { configuredVault, DUE, isDate, isGeneral, isSkipped, levels, loadConfig, localDate, moveInto, packs, projectNote } from './vault.mjs';
 
-// A real calendar date YYYY-MM-DD: 2026-02-30 is refused.
-const isDate = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().startsWith(v);
-// A due date in the Dataview format the plan writes, or in the Obsidian Tasks emoji format (the calendar emoji).
-const DUE = /\s*(?:\[due::\s*(\d{4}-\d{2}-\d{2})\]|\u{1F4C5}️?\s*(\d{4}-\d{2}-\d{2}))/u;
 // The files the daily run reads in inbox/ and its folders; session pointers are .json files.
 const INGEST = /\.(eml|msg|txt|md|json)$/i;
 // The headings of templates/core.md the plan may add lines under, by note folder. Meetings go through meetings, the review is the script's.
@@ -73,25 +72,6 @@ const lines = (value, what, task) => {
   if (!items.length) throw new Error(`${what} must hold at least one line`);
   return items.map((l, k) => line(l, `${what}[${k}]`, task));
 };
-
-// The heading level of each row: 0 for other rows, null for fenced code and its fences.
-// A fence closes on the same marker, at least as long, with nothing after it but whitespace.
-// A backtick line whose rest holds a backtick is inline code, not a fence (CommonMark 0.31.2, 4.5).
-function levels(rows) {
-  let fence = null;
-  return rows.map((r) => {
-    const f = r.match(/^\s*(`{3,}|~{3,})(.*)/);
-    if (fence) {
-      if (f && f[1][0] === fence[0] && f[1].length >= fence.length && !f[2].trim()) fence = null;
-      return null;
-    }
-    if (f && !(f[1][0] === '`' && f[2].includes('`'))) {
-      fence = f[1];
-      return null;
-    }
-    return r.match(/^(#{1,6})\s+\S/)?.[1].length ?? 0;
-  });
-}
 
 // Checks the whole plan before anything is written, so a bad plan changes nothing.
 // Each file entry becomes its writes: { note, fresh (the text of a new note), path (headings) and lines, or fix (the whole note) }.
@@ -285,11 +265,17 @@ function update(vault, name, fresh, change, file) {
 
 // Each file's lines are written before it moves, and printed once written and once moved: a run that stops halfway leaves
 // the rest in inbox/, never a file without its lines, and names a file whose lines are written but which did not move.
+// The archive folder of a file of inbox/<folder>/, or of the top of inbox/ without a folder. A folder whose archive name an
+// earlier run gave to a file, such as archive/<date>/x.md, archives to x.md-1/ and so on.
+function archiveDir(vault, date, folder) {
+  let dir = join(vault, 'archive', date, folder ?? '');
+  for (let n = 1; folder && lstatSync(dir, { throwIfNoEntry: false })?.isDirectory() === false; n++) dir = join(vault, 'archive', date, `${folder}-${n}`);
+  return dir;
+}
+
 function apply(vault, files, date) {
   for (const { file, path, folder, writes } of files) {
-    // A folder whose archive name an earlier run gave to a file, such as archive/<date>/x.md, archives to x.md-1/ and so on.
-    let dir = join(vault, 'archive', date, folder ?? '');
-    for (let n = 1; folder && lstatSync(dir, { throwIfNoEntry: false })?.isDirectory() === false; n++) dir = join(vault, 'archive', date, `${folder}-${n}`);
+    const dir = archiveDir(vault, date, folder);
     for (const note of new Set(writes.map((w) => w.note))) {
       const mine = writes.filter((w) => w.note === note);
       const change = (text) => mine.reduce((t, w) => {
@@ -350,14 +336,14 @@ function dueTasks(vault, date) {
   return due.sort(([a], [b]) => a.localeCompare(b)).map(([, l]) => l);
 }
 
-// The review: open tasks due by the date, one block per active pack in the config's order, and the possible rule conflicts
-// that the audit finds or the plan names.
-function review(vault, date, active, plan) {
+// The review: open tasks due by the date, one block per active pack in the config's order, the possible rule conflicts
+// that the audit finds or the plan names, and the Health block.
+function review(vault, date, active, plan, healthLines) {
   const found = audit(vault).map((l) => l.split('\t'));
   const conflicts = [...new Map([...found, ...plan.conflicts].map(([note, rule]) => [`${note}\t${rule}`, `- [${note}](<../${note}>): ${rule} (source: rules.md)`])).values()];
   const blocks = [
     ['Tasks', dueTasks(vault, date)], ...active.map((p) => [p.title, plan.review[p.id] ?? []]),
-    ['Visibility chances', plan.visibility], ['Possible rule conflicts', conflicts],
+    ['Visibility chances', plan.visibility], ['Possible rule conflicts', conflicts], ['Health', healthLines],
   ];
   return ['## Review\n', ...blocks.map(([title, ls]) => `### ${title}\n\n${(ls.length ? ls : ['- None']).join('\n')}\n`)].join('\n');
 }
@@ -383,8 +369,226 @@ function weekly(vault, name, date, ls) {
   if (update(vault, name, `# ${date}\n`, weeklyChange(name, ls))) console.log(`weekly status in ${name}`);
 }
 
-function main([command, planFile]) {
-  if (!['apply', 'weekly'].includes(command) || !planFile) throw new Error('usage: daily.mjs apply|weekly <plan.json>');
+// A Done line of `### Health`: the undo data of one change, its values as JSON strings.
+const QUOTED = '"(?:[^"\\\\]|\\\\.)*"';
+const DONE = new RegExp(`^- Done (H-[0-9a-f]{8}): (?:moved (${QUOTED}) to (${QUOTED})|added (${QUOTED}) to (${QUOTED})|changed (${QUOTED}) to (${QUOTED}) in (${QUOTED}))\\s*$`);
+const ID = /^H-[0-9a-f]{8}$/;
+const plain = (r) => r.replace(/\r$/, '');
+// A name in one folder: no separator, not . or ..
+const isName = (s) => typeof s === 'string' && s !== '.' && s !== '..' && /^[^/\\]+$/.test(s);
+// The folder of a path in inbox/ that the daily run reads: null at the top, the folder one level down, undefined for any
+// other path (deeper, skipped/, a dot folder, a separator in a name).
+function inboxFolder(p) {
+  const [top, ...rest] = typeof p === 'string' ? p.split('/') : [];
+  if (top !== 'inbox' || !rest.length || rest.length > 2 || !rest.every(isName)) return undefined;
+  if (rest.length === 1) return null;
+  return rest[0].startsWith('.') || isSkipped(rest[0]) ? undefined : rest[0];
+}
+
+// A note path the Health fixes may change: a .md file inside the vault, outside inbox/, archive/ and dot folders.
+const isNotePath = (p) => typeof p === 'string' && p.endsWith('.md') && p.split('/').every((s) => isName(s) && !s.startsWith('.')) && !/^(inbox|archive)\//.test(p);
+
+// The row index of the closing --- of the note's front matter, or null when it has none. A broken block is refused:
+// it is reported and never touched.
+function frontEnd(rows, path) {
+  const fm = frontMatter(rows);
+  if (fm && !fm.ok) throw new Error(`${path}: its front matter is broken, so it stays as it is`);
+  return fm && fm.end;
+}
+
+// The vault path, once its folder resolves inside the vault: a symlinked folder could lead a change out of it.
+function inside(vault, rel) {
+  const path = join(vault, rel);
+  const root = realpathSync(vault);
+  const dir = realpathSync(dirname(path));
+  if (dir !== root && !dir.startsWith(root + sep)) throw new Error(`${rel} is outside the vault`);
+  return path;
+}
+
+// Changes rows inside the front matter only, so the rest of the note stays byte for byte: add a row at its end (a new
+// block at the top when the note has none), turn the rows of from into those of to, or remove the last row equal to remove.
+function editFront(text, path, { add, from, to, remove }) {
+  const rows = text.split('\n');
+  const eol = (rows[0] ?? '').endsWith('\r') ? '\r' : '';
+  const end = frontEnd(rows, path);
+  if (add !== undefined) {
+    if (end === null) rows.unshift(`---${eol}`, `${add}${eol}`, `---${eol}`);
+    else rows.splice(end, 0, `${add}${eol}`);
+    return rows.join('\n');
+  }
+  if (end === null) throw new Error(`${path} has no front matter`);
+  if (remove !== undefined) {
+    const k = rows.slice(0, end).map(plain).lastIndexOf(remove);
+    if (k < 1) throw new Error(`${path}: ${JSON.stringify(remove)} is no longer in its front matter`);
+    rows.splice(k, 1);
+    return rows.join('\n');
+  }
+  const a = from.split('\n');
+  const k = rows.findIndex((_, i) => i > 0 && i + a.length <= end && a.every((x, j) => plain(rows[i + j]) === x));
+  if (k < 0) throw new Error(`${path}: ${JSON.stringify(from)} is no longer in its front matter`);
+  rows.splice(k, a.length, ...to.split('\n').map((x) => `${x}${eol}`));
+  return rows.join('\n');
+}
+
+// Makes one change of a finding and returns its Done line. A move goes to archive/<date>/ and never over a file there.
+function doChange(vault, id, c, date) {
+  const q = JSON.stringify;
+  if (c.op === 'move') {
+    const folder = inboxFolder(c.from);
+    if (folder === undefined) throw new Error(`${c.from} is not a file in inbox/ or one of its folders`);
+    const src = inside(vault, c.from);
+    if (!lstatSync(src).isFile()) throw new Error(`${c.from} is not a file in inbox/ or one of its folders`);
+    // The day's archive folder must resolve inside the vault too: a symlinked archive/ would carry the file out.
+    mkdirSync(inside(vault, `archive/${date}`), { recursive: true });
+    const dir = archiveDir(vault, date, folder);
+    mkdirSync(dir, { recursive: true });
+    inside(vault, `${relative(vault, dir)}/${basename(src)}`);
+    return `- Done ${id}: moved ${q(c.from)} to ${q(relative(vault, moveInto(src, dir)).split(sep).join('/'))}`;
+  }
+  if (!isNotePath(c.path)) throw new Error(`${c.path} is not a note path`);
+  inside(vault, c.path);
+  let added = c.line;
+  update(vault, c.path, null, (text) => {
+    if (text === null) throw new Error(`${c.path} is missing`);
+    if (c.op === 'change') return editFront(text, c.path, { from: c.from, to: c.to });
+    if (frontEnd(text.split('\n'), c.path) === null) added = `---\n${c.line}\n---`;
+    return editFront(text, c.path, { add: c.line });
+  });
+  return c.op === 'add' ? `- Done ${id}: added ${q(added)} to ${q(c.path)}` : `- Done ${id}: changed ${q(c.from)} to ${q(c.to)} in ${q(c.path)}`;
+}
+
+// Adds the lines under `### Health` of the first `## Review` of the day's note.
+function record(vault, date, lines) {
+  update(vault, `daily/${date}.md`, `# ${date}\n`, (text) => addLines(text, ['## Review', '### Health'], lines));
+}
+
+// The Health step of the daily run: the check, the two fixes that need no yes, and the lines of `### Health`.
+// A fix that fails is reported in the block and the run goes on.
+// shortcut: the Done lines reach the daily note with the review, after the fixes; a review that then fails to write
+// leaves them only in the run's output, printed as each fix is made. Write them first if runs fail there.
+function health(vault, config, date) {
+  const r = check(vault, config, { date });
+  const done = [];
+  const failed = [];
+  const counts = { ...r.counts };
+  let moves = 0;
+  for (const f of r.findings.filter((x) => x.fix === 'auto')) {
+    try {
+      for (const c of f.change) {
+        done.push(doChange(vault, f.id, c, date));
+        console.log(`health: ${done.at(-1).slice(2)}`);
+        if (c.op === 'move') moves++;
+      }
+      counts[f.check]--;
+    } catch (e) {
+      failed.push(`${f.id} (${e.message})`);
+    }
+  }
+  const was = (c) => r.previous[c] ?? 0;
+  const moved = Object.entries(counts).filter(([c, n]) => n !== was(c)).map(([c, n]) => `${c} ${n} (was ${was(c)})`);
+  const asks = r.findings.filter((f) => f.ask);
+  const shown = r.cadence === 'daily' ? asks.slice(0, 3) : asks;
+  const left = r.inbox - moves;
+  const end = `<!-- health ${JSON.stringify({ counts })} -->`;
+  if (!done.length && !failed.length && !moved.length && !asks.length && !r.streaks.length && !r.unreadable.length) {
+    return [`- Ok: ${r.notes.toLocaleString('en-US')} notes checked, ${left ? `inbox ${left} files` : 'inbox empty'}, nothing for you.`, end];
+  }
+  const pack = (h) => `## ${h.heading} (${h.packs.length ? `${h.packs.join(', ')} pack` : 'core'})`;
+  return [
+    ...(moved.length ? [`- Moved: ${moved.join(', ')}.`] : []),
+    ...done,
+    ...failed.map((f) => `- Not fixed: ${f}.`),
+    ...shown.map((f) => `- Ask ${f.id}: ${f.ask} Answer "${f.id} yes" or "${f.id} no".`),
+    ...(asks.length > shown.length ? [`- ${asks.length - shown.length} more questions wait for the first run of the week.`] : []),
+    ...r.streaks.map((s) => `- ${s.check} found something on 4 runs in a row${s.headings.length ? `; its lines sit under ${s.headings.map(pack).join(', ')}` : ''}.`),
+    ...(r.unreadable.length || r.notChecked.length ? [`- Not checked: ${[...r.unreadable, ...r.notChecked].join('; ')}.`] : []),
+    end,
+  ];
+}
+
+// Records the user's answer to an open question under today's `### Health`; a yes makes the finding's change first.
+function answer(vault, config, id, value, date) {
+  const found = check(vault, config, { date, all: true }).findings.filter((x) => x.id === id);
+  if (found.length > 1) throw new Error(`${id} names ${found.length} findings and cannot be answered`);
+  const f = found[0];
+  if (!f?.ask) throw new Error(`${id} is no open question`);
+  // The answer is recorded once its change is made; a change that stops halfway records only the steps made, with
+  // their undo data, and the question stays open.
+  const done = [];
+  try {
+    if (value === 'yes') for (const c of f.change) done.push(doChange(vault, id, c, date));
+  } catch (e) {
+    if (done.length) record(vault, date, done);
+    throw e;
+  }
+  record(vault, date, [`- ${id}: ${value}`, ...done]);
+  return [`recorded ${id}: ${value} in daily/${date}.md`, ...done.map((l) => l.slice(2))];
+}
+
+// Reverses each change with the id, newest first, from the Done lines of the daily notes, and records the answer no so
+// the change is not made again. A step whose text changed since is refused and reported; the other steps still run.
+function undo(vault, id, date) {
+  const steps = [];
+  for (const name of readdirSync(join(vault, 'daily')).filter((n) => /^\d{4}-\d{2}-\d{2}\.md$/.test(n)).sort()) {
+    for (const r of healthRows((readNote(join(vault, 'daily', name), `daily/${name}`) ?? '').split(/\r?\n/))) {
+      const m = r.match(DONE);
+      if (m?.[1] !== id) continue;
+      try {
+        steps.push(m.slice(2).map((x) => (x === undefined ? x : JSON.parse(x))));
+      } catch {
+        throw new Error(`daily/${name}: a Done line of ${id} does not parse: ${JSON.stringify(r)}`);
+      }
+    }
+  }
+  if (!steps.length) throw new Error(`no change with the id ${id} in daily/`);
+  const out = [];
+  const failed = [];
+  for (const [movedFrom, movedTo, line, addedTo, from, to, changedIn] of steps.reverse()) {
+    try {
+      if (movedFrom !== undefined) {
+        // archive/<date>/[<folder>[-<n>]/]<name> goes back to inbox/[<folder>/]<name>, the folder made again when it is gone.
+        const folder = inboxFolder(movedFrom);
+        const [dir, day, ...rest] = movedTo.split('/');
+        const sub = folder === null ? rest.length === 1 : rest.length === 2 && (rest[0] === folder || (rest[0].startsWith(`${folder}-`) && /^\d+$/.test(rest[0].slice(folder.length + 1))));
+        if (folder === undefined || dir !== 'archive' || !isDate(day) || !sub || !rest.every(isName)) throw new Error(`${movedTo} is no archived inbox file`);
+        const src = inside(vault, movedTo);
+        if (!lstatSync(src).isFile()) throw new Error(`${movedTo} is not a file`);
+        if (folder) mkdirSync(inside(vault, `inbox/${folder}`), { recursive: true });
+        const back = dirname(inside(vault, movedFrom));
+        out.push(`moved ${movedTo} back to ${relative(vault, moveInto(src, back, basename(movedFrom))).split(sep).join('/')}`);
+        continue;
+      }
+      const path = addedTo ?? changedIn;
+      if (!isNotePath(path)) throw new Error(`${path} is not a note path`);
+      inside(vault, path);
+      update(vault, path, null, (text) => {
+        if (text === null) throw new Error(`${path} is missing`);
+        if (changedIn !== undefined) return editFront(text, path, { from: to, to: from });
+        const block = line.split('\n');
+        if (block.length === 1) return editFront(text, path, { remove: line });
+        // A block the fix created goes as a whole, while it is still the front matter and holds only the added row.
+        const rows = text.split('\n');
+        const created = block.length === 3 && block[0] === '---' && block[2] === '---' && !block[1].includes('---');
+        if (!created || frontEnd(rows, path) !== 2 || !block.every((b, k) => plain(rows[k] ?? '') === b)) throw new Error(`${path}: the front matter it added changed`);
+        return rows.slice(3).join('\n');
+      });
+      out.push(`reversed in ${path}`);
+    } catch (e) {
+      failed.push(e.message);
+    }
+  }
+  if (out.length) record(vault, date, [`- ${id}: no`]);
+  if (failed.length) throw new Error(`${out.length ? `${out.join('; ')}; but ` : ''}not reversed: ${failed.join('; ')}`);
+  return [...out, `recorded ${id}: no in daily/${date}.md`];
+}
+
+function main([command, arg, value, ...rest]) {
+  const usage = 'usage: daily.mjs apply|weekly <plan.json> | daily.mjs answer <id> yes|no | daily.mjs undo <id>';
+  if (rest.length) throw new Error(usage);
+  if (command === 'answer' && ID.test(arg ?? '') && ['yes', 'no'].includes(value)) return answer(configuredVault(), loadConfig(), arg, value, localDate());
+  if (command === 'undo' && ID.test(arg ?? '') && value === undefined) return undo(configuredVault(), arg, localDate());
+  if (!['apply', 'weekly'].includes(command) || !arg || value !== undefined) throw new Error(usage);
+  const planFile = arg;
   let raw;
   try {
     raw = JSON.parse(readFileSync(planFile, 'utf8'));
@@ -392,8 +596,9 @@ function main([command, planFile]) {
     throw new Error(`${planFile}: ${e.message}`);
   }
   const vault = configuredVault();
+  const config = loadConfig();
   const all = packs();
-  const active = loadConfig().templates.flatMap((id) => all.filter((p) => p.id === id));
+  const active = config.templates.flatMap((id) => all.filter((p) => p.id === id));
   const date = localDate();
   if (command === 'weekly' && (!raw || typeof raw !== 'object' || Object.keys(raw).join() !== 'weekly' || !Array.isArray(raw.weekly))) {
     throw new Error('a weekly plan holds only the key "weekly", a list of lines');
@@ -408,7 +613,8 @@ function main([command, planFile]) {
   if (plan.weekly) weeklyChange(name, plan.weekly)(readNote(join(vault, name), name) ?? `# ${date}\n`);
   apply(vault, plan.files, date);
   if (plan.weekly) weekly(vault, name, date, plan.weekly);
-  const body = review(vault, date, active, plan);
+  const healthLines = health(vault, config, date);
+  const body = review(vault, date, active, plan, healthLines);
   // Appended, one review per run, so a note the user started that day keeps its text.
   update(vault, name, `# ${date}\n`, (text) => `${text}${text.endsWith('\n') ? '' : '\n'}\n${body}`);
   const left = inboxFiles(vault).filter((f) => INGEST.test(f)).length;

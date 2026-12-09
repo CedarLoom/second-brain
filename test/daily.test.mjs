@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, test } from 'node:test';
@@ -13,7 +13,7 @@ afterEach(() => dirs.splice(0).forEach((d) => rmSync(d, { recursive: true, force
 const pack = (id, title) => `---\nid: ${id}\ntitle: ${title}\nsummary: The ${title} pack.\nsetup: on\n---\n\n## When\n`;
 
 // A scratch HOME with a vault at ~/brain and a copy of the plugin holding three packs, so the tests own the pack files.
-function scratch(templates = []) {
+function scratch(templates = [], thresholds = {}) {
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'second-brain-')));
   dirs.push(home);
   const plugin = join(home, 'plugin');
@@ -24,14 +24,14 @@ function scratch(templates = []) {
   writeFileSync(join(plugin, 'templates/wins.md'), pack('wins', 'Wins'));
   const run = (script, args) => spawnSync(process.execPath, [join(plugin, 'scripts', script), ...args], { env: { PATH: process.env.PATH, HOME: home }, encoding: 'utf8' });
   assert.equal(run('vault.mjs', ['init', '--vault', '~/brain']).status, 0);
-  writeFileSync(join(home, '.config/second-brain/config.json'), JSON.stringify({ vault: '~/brain', templates }));
+  writeFileSync(join(home, '.config/second-brain/config.json'), JSON.stringify({ vault: '~/brain', thresholds, templates }));
   const vault = join(home, 'brain');
   const planFile = join(home, 'plan.json');
   const command = (name) => (plan) => {
     writeFileSync(planFile, JSON.stringify(plan));
     return run('daily.mjs', [name, planFile]);
   };
-  return { home, vault, at: (p) => join(vault, p), apply: command('apply'), weekly: command('weekly') };
+  return { home, vault, plugin, at: (p) => join(vault, p), apply: command('apply'), weekly: command('weekly'), run };
 }
 
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
@@ -74,7 +74,8 @@ const plan = {
 };
 
 test('two mails and a session pointer give project notes, a meeting, a fix, archive moves and the review', () => {
-  const { at, apply } = scratch(['wins', 'focus']);
+  // Thresholds the source dates of the fixture stay below for years.
+  const { at, apply } = scratch(['wins', 'focus'], { undatedTaskDays: 36500 });
   const day = today();
   writeFileSync(at('rules.md'), '# Rules\n\n## Employer rules\n\n## Your rules\n\n### No notes from #payroll\nSkip: #payroll\n');
   writeFileSync(at('inbox/billing.eml'), 'From: Sam Lee <sam@example.com>\nDate: Sat, 5 Dec 2026 09:00:00 +0100\nSubject: Billing draft\n\nPlease send the draft to Riya by January 2.\n');
@@ -130,14 +131,23 @@ test('two mails and a session pointer give project notes, a meeting, a fix, arch
     '- [projects/hr.md](<../projects/hr.md>): No notes from #payroll (source: rules.md)',
     '- [projects/web-shop.md](<../projects/web-shop.md>): Customer data stays out of notes (source: rules.md)', '',
   ].join('\n');
-  assert.equal(readFileSync(at(`daily/${day}.md`), 'utf8'), `# ${day}\n\n${review}`);
+  // The first run of the month runs every check; a second run that day only the daily ones, which find nothing new.
+  const daily = '"inbox-processed":0,"inbox-old":0,"front-matter-broken":0,"front-matter-missing":0,"front-matter-value":0,"duplicate":0,"alias-twice":0,"person-unknown":0,"links":0';
+  const health = [
+    '', '### Health', '',
+    '- Moved: orphan 4 (was 0), task-overdue 2 (was 0).',
+    '- Not checked: people in owe, wait and people (crm pack off).',
+    `<!-- health {"counts":{${daily},"link-unresolved":0,"orphan":4,"project-stale":0,"task-undated":0,"task-overdue":2,"task-twice":0,"note-long":0,"person-quiet":0}} -->`, '',
+  ].join('\n');
+  const ok = `\n### Health\n\n- Ok: 8 notes checked, inbox 2 files, nothing for you.\n<!-- health {"counts":{${daily}}} -->\n`;
+  assert.equal(readFileSync(at(`daily/${day}.md`), 'utf8'), `# ${day}\n\n${review}${health}`);
 
   // A second run's audit does not flag the first review's conflicts, which name the rule; a third flags a pack line of the second.
   const payroll = '- Paid through #payroll (source: [billing](<../projects/billing.md>))';
   const again = apply({ files: [], review: { wins: [payroll] }, conflicts: plan.conflicts });
   assert.equal(again.status, 0, again.stderr);
   const second = review.replace('- Billing draft done (source: [billing](<../projects/billing.md>))', payroll);
-  assert.equal(readFileSync(at(`daily/${day}.md`), 'utf8'), `# ${day}\n\n${review}\n${second}`);
+  assert.equal(readFileSync(at(`daily/${day}.md`), 'utf8'), `# ${day}\n\n${review}${health}\n${second}${ok}`);
   assert.equal(apply({ files: [] }).status, 0);
   assert.match(readFileSync(at(`daily/${day}.md`), 'utf8'), new RegExp(`- \\[daily/${day}\\.md\\]\\(<\\.\\./daily/${day}\\.md>\\): No notes from #payroll \\(source: rules\\.md\\)\\n`));
 });
@@ -223,6 +233,10 @@ test('an unreadable .md folder in projects/ is skipped with a log line so the re
     '### Tasks', '', '- Overdue 2020-01-02: Send draft (source: [billing](<../projects/billing.md>))', '',
     '### Visibility chances', '', '- None', '',
     '### Possible rule conflicts', '', '- None', '',
+    '### Health', '',
+    '- Moved: orphan 1 (was 0), task-overdue 1 (was 0).',
+    '- Not checked: projects/locked.md (EACCES); people in owe, wait and people (crm pack off).',
+    '<!-- health {"counts":{"inbox-processed":0,"inbox-old":0,"front-matter-broken":0,"front-matter-missing":0,"front-matter-value":0,"duplicate":0,"alias-twice":0,"person-unknown":0,"links":0,"link-unresolved":0,"orphan":1,"project-stale":0,"task-undated":0,"task-overdue":1,"task-twice":0,"note-long":0,"person-quiet":0}} -->', '',
   ].join('\n'));
 });
 
@@ -307,6 +321,8 @@ test('the daily run writes the weekly status before the review, and the visibili
   assert.equal(readFileSync(at(`daily/${day}.md`), 'utf8'), [
     `# ${day}`, '', '## Weekly status', '', win, '',
     '## Review', '', '### Tasks', '', '- None', '', '### Visibility chances', '', chance, '', '### Possible rule conflicts', '', '- None', '',
+    '### Health', '', '- Ok: 3 notes checked, inbox empty, nothing for you.',
+    '<!-- health {"counts":{"inbox-processed":0,"inbox-old":0,"front-matter-broken":0,"front-matter-missing":0,"front-matter-value":0,"duplicate":0,"alias-twice":0,"person-unknown":0,"links":0,"link-unresolved":0,"orphan":0,"project-stale":0,"task-undated":0,"task-overdue":0,"task-twice":0,"note-long":0,"person-quiet":0}} -->', '',
   ].join('\n'));
 });
 
@@ -364,4 +380,193 @@ test('an empty weekly status says none', () => {
   const day = today();
   assert.equal(weekly({ weekly: [] }).status, 0);
   assert.equal(readFileSync(at(`daily/${day}.md`), 'utf8'), `# ${day}\n\n## Weekly status\n\n- None\n`);
+});
+
+// Noon local time, so the day is 2020-01-01 in every time zone.
+const old = new Date(2020, 0, 1, 12);
+
+// Every file's text under the folder, by path.
+function texts(dir, base = dir, out = {}) {
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const p = join(dir, e.name);
+    if (e.isDirectory()) texts(p, base, out);
+    else out[p.slice(base.length + 1)] = readFileSync(p, 'utf8');
+  }
+  return out;
+}
+
+test('the Health step makes only its two fixes, never over a file, leaves a broken block, and undo reverses each for good', () => {
+  const { at, apply, run, vault } = scratch();
+  const day = today();
+  writeFileSync(at('inbox/notes.txt'), 'Call Sam.\n');
+  utimesSync(at('inbox/notes.txt'), old, old);
+  writeFileSync(at('projects/calls.md'), '# calls\n\n## Log\n\n- 2020-01-01 Call Sam (source: file notes.txt 2020-01-01)\n');
+  mkdirSync(at(`archive/${day}`));
+  writeFileSync(at(`archive/${day}/notes.txt`), 'an older file');
+  const dated = '---\npeople: []\n---\n# 2020-01-05\n\nMy text.\n';
+  writeFileSync(at('daily/2020-01-05.md'), dated);
+  writeFileSync(at('projects/broken.md'), '---\nstatus: active\n# Never closed\n');
+  // Findings with a question: an old inbox file, a value off the list only by case, and a duplicate person. None changes.
+  writeFileSync(at('inbox/scan.pdf'), 'pdf');
+  utimesSync(at('inbox/scan.pdf'), old, old);
+  writeFileSync(at('projects/billing.md'), '---\nstatus: Active\ndate: 2020-01-01\npeople: []\nproject: billing\nsource: chat\n---\n# billing\n');
+  writeFileSync(at('people/Sam Lee.md'), '# Sam Lee\n');
+  writeFileSync(at('people/sam-lee.md'), '# sam lee\n');
+  const before = texts(vault);
+
+  const r = apply({ files: [] });
+  assert.equal(r.status, 0, r.stderr);
+  const after = texts(vault);
+  assert.deepEqual(Object.keys(after).filter((p) => after[p] !== before[p]).sort(), [`archive/${day}/notes-1.txt`, 'daily/2020-01-05.md', `daily/${day}.md`]);
+  assert.deepEqual(Object.keys(before).filter((p) => !(p in after)), ['inbox/notes.txt']);
+  assert.equal(after[`archive/${day}/notes.txt`], 'an older file');
+  assert.equal(after[`archive/${day}/notes-1.txt`], 'Call Sam.\n');
+  assert.equal(after['daily/2020-01-05.md'], '---\npeople: []\ndate: 2020-01-05\n---\n# 2020-01-05\n\nMy text.\n');
+  const moved = `- Done H-893b9c55: moved "inbox/notes.txt" to "archive/${day}/notes-1.txt"`;
+  const added = '- Done H-e08afbaa: added "date: 2020-01-05" to "daily/2020-01-05.md"';
+  const block = after[`daily/${day}.md`].split('### Health\n\n')[1].split('\n');
+  assert.deepEqual(block.slice(0, 3), ['- Moved: inbox-old 1 (was 0), front-matter-broken 1 (was 0), front-matter-missing 2 (was 0), front-matter-value 1 (was 0), duplicate 1 (was 0), orphan 5 (was 0).', moved, added]);
+
+  for (const id of ['H-893b9c55', 'H-e08afbaa']) {
+    const u = run('daily.mjs', ['undo', id]);
+    assert.equal(u.status, 0, u.stderr);
+  }
+  assert.equal(readFileSync(at('inbox/notes.txt'), 'utf8'), 'Call Sam.\n');
+  assert.equal(statSync(at('inbox/notes.txt')).mtimeMs, old.getTime());
+  assert.equal(existsSync(at(`archive/${day}/notes-1.txt`)), false);
+  assert.equal(readFileSync(at('daily/2020-01-05.md'), 'utf8'), dated);
+  assert.match(readFileSync(at(`daily/${day}.md`), 'utf8'), /\n- H-893b9c55: no\n- H-e08afbaa: no\n/);
+  assert.match(run('daily.mjs', ['undo', 'H-893b9c55']).stderr, /not reversed/);
+
+  // Answered no by the undo: the next run makes neither fix again.
+  assert.equal(apply({ files: [] }).status, 0);
+  assert.equal(readFileSync(at('inbox/notes.txt'), 'utf8'), 'Call Sam.\n');
+  assert.equal(readFileSync(at('daily/2020-01-05.md'), 'utf8'), dated);
+  assert.equal(readFileSync(at('projects/broken.md'), 'utf8'), '---\nstatus: active\n# Never closed\n');
+});
+
+test('a later run of the week asks three questions, an answer no is never asked again, and a yes merges without deleting', () => {
+  const { at, apply, run } = scratch();
+  const day = today();
+  for (const f of ['a.pdf', 'b.pdf', 'c.pdf', 'd.pdf']) {
+    writeFileSync(at(`inbox/${f}`), f);
+    utimesSync(at(`inbox/${f}`), old, old);
+  }
+  const billing = '---\nstatus: Active\ndate: 2020-01-01\npeople: []\nproject: billing\nsource: chat\n---\n# billing\n';
+  writeFileSync(at('projects/billing.md'), billing);
+  writeFileSync(at('people/Sam Lee.md'), '# Sam Lee\n\nWorks on billing.\n');
+  writeFileSync(at('people/sam-lee.md'), '# sam lee\n');
+  writeFileSync(at(`daily/${day}.md`), `# ${day}\n\n## Review\n\n### Health\n\n<!-- health {"counts":{}} -->\n`);
+  const asks = (text) => text.split('\n').filter((l) => /^- (Ask|\d+ more)/.test(l));
+
+  assert.equal(apply({ files: [] }).status, 0);
+  assert.deepEqual(asks(readFileSync(at(`daily/${day}.md`), 'utf8')), [
+    '- Ask H-584c51be: Archive inbox/a.pdf, unchanged since 2020-01-01? Answer "H-584c51be yes" or "H-584c51be no".',
+    '- Ask H-45c37253: Archive inbox/b.pdf, unchanged since 2020-01-01? Answer "H-45c37253 yes" or "H-45c37253 no".',
+    '- Ask H-6f5a30f2: Archive inbox/c.pdf, unchanged since 2020-01-01? Answer "H-6f5a30f2 yes" or "H-6f5a30f2 no".',
+    '- 3 more questions wait for the first run of the week.',
+  ]);
+
+  assert.equal(run('daily.mjs', ['answer', 'H-584c51be', 'no']).status, 0);
+  assert.match(run('daily.mjs', ['answer', 'H-584c51be', 'yes']).stderr, /H-584c51be is no open question/);
+  const yes = run('daily.mjs', ['answer', 'H-d5786b62', 'yes']);
+  assert.equal(yes.status, 0, yes.stderr);
+  assert.equal(readFileSync(at('projects/billing.md'), 'utf8'), billing.replace('status: Active', 'status: active'));
+  assert.equal(run('daily.mjs', ['undo', 'H-d5786b62']).status, 0);
+  assert.equal(readFileSync(at('projects/billing.md'), 'utf8'), billing);
+
+  const merge = run('daily.mjs', ['answer', 'H-16cc06db', 'yes']);
+  assert.equal(merge.status, 0, merge.stderr);
+  assert.equal(readFileSync(at('people/sam-lee.md'), 'utf8'), '---\nmerged_into: "[[Sam Lee]]"\n---\n# sam lee\n');
+  assert.equal(readFileSync(at('people/Sam Lee.md'), 'utf8'), '---\naliases: ["sam-lee"]\n---\n# Sam Lee\n\nWorks on billing.\n');
+  const note = readFileSync(at(`daily/${day}.md`), 'utf8');
+  assert.match(note, /\n- H-584c51be: no\n- H-d5786b62: yes\n- Done H-d5786b62: changed "status: Active" to "status: active" in "projects\/billing.md"\n- H-d5786b62: no\n- H-16cc06db: yes\n/);
+  assert.match(note, /\n- Done H-16cc06db: added "---\\nmerged_into: \\"\[\[Sam Lee\]\]\\"\\n---" to "people\/sam-lee.md"\n- Done H-16cc06db: added "---\\naliases: \[\\"sam-lee\\"\]\\n---" to "people\/Sam Lee.md"\n/);
+
+  // The questions answered no stay away; the rest come up.
+  assert.equal(apply({ files: [] }).status, 0);
+  assert.deepEqual(asks(readFileSync(at(`daily/${day}.md`), 'utf8').split('## Review').at(-1)), [
+    '- Ask H-45c37253: Archive inbox/b.pdf, unchanged since 2020-01-01? Answer "H-45c37253 yes" or "H-45c37253 no".',
+    '- Ask H-6f5a30f2: Archive inbox/c.pdf, unchanged since 2020-01-01? Answer "H-6f5a30f2 yes" or "H-6f5a30f2 no".',
+    '- Ask H-9db4bd4e: Archive inbox/d.pdf, unchanged since 2020-01-01? Answer "H-9db4bd4e yes" or "H-9db4bd4e no".',
+  ]);
+
+  assert.equal(run('daily.mjs', ['undo', 'H-16cc06db']).status, 0);
+  assert.equal(readFileSync(at('people/sam-lee.md'), 'utf8'), '# sam lee\n');
+  assert.equal(readFileSync(at('people/Sam Lee.md'), 'utf8'), '# Sam Lee\n\nWorks on billing.\n');
+});
+
+test('undo refuses a Done line that leads out of the vault or stands outside the Health block', () => {
+  const { home, at, run } = scratch();
+  const day = today();
+  writeFileSync(join(home, 'outside.md'), '---\nkey: x\n---\n');
+  writeFileSync(at('projects/a.md'), '---\nkey: x\n---\n');
+  writeFileSync(at('projects/b.md'), '# b\n\nBody.\nMore.\n');
+  writeFileSync(at(`daily/${day}.md`), [
+    `# ${day}`, '', '## Meetings', '', '- Done H-0000000a: added "key: x" to "projects/a.md"', '',
+    '## Review', '', '### Health', '', '- Done H-0000000b: added "key: x" to "../outside.md"',
+    '- Done H-0000000c: moved "inbox/x" to "archive/../../outside.md"',
+    '- Done H-0000000d: added "# b\\n\\nBody." to "projects/b.md"', '',
+  ].join('\n'));
+  for (const id of ['H-0000000a', 'H-0000000b', 'H-0000000c', 'H-0000000d']) assert.equal(run('daily.mjs', ['undo', id]).status, 1, id);
+  assert.equal(readFileSync(at('projects/b.md'), 'utf8'), '# b\n\nBody.\nMore.\n');
+  assert.equal(readFileSync(join(home, 'outside.md'), 'utf8'), '---\nkey: x\n---\n');
+  assert.equal(readFileSync(at('projects/a.md'), 'utf8'), '---\nkey: x\n---\n');
+});
+
+test('a check that fires on four runs in a row names the pack whose heading holds its lines', () => {
+  const { at, apply, plugin } = scratch(['commit']);
+  writeFileSync(join(plugin, 'templates/commit.md'), `${pack('commit', 'Commitments')}\n## Ingest\n\nAdd the line under \`## Commitments\` of \`projects/<name>.md\`.\n`);
+  writeFileSync(at('projects/billing.md'), '# billing\n\n## Commitments\n\n- [ ] Send it [due:: 2020-01-02]\n');
+  for (const back of [10, 9, 8]) {
+    const d = new Date(Date.now() - back * 864e5 - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    writeFileSync(at(`daily/${d}.md`), `# ${d}\n\n## Review\n\n### Health\n\n<!-- health {"counts":{"task-overdue":1}} -->\n`);
+  }
+  assert.equal(apply({ files: [] }).status, 0);
+  assert.match(readFileSync(at(`daily/${today()}.md`), 'utf8'), /\n- task-overdue found something on 4 runs in a row; its lines sit under ## Commitments \(commit pack\)\.\n/);
+});
+
+test('a processed inbox file stays in inbox/ when archive/ leads out of the vault', () => {
+  const { home, at, apply } = scratch();
+  writeFileSync(at('inbox/notes.txt'), 'Call Sam.\n');
+  utimesSync(at('inbox/notes.txt'), old, old);
+  writeFileSync(at('projects/calls.md'), '# calls\n\n## Log\n\n- 2020-01-01 Call Sam (source: file notes.txt 2020-01-01)\n');
+  mkdirSync(join(home, 'outside'));
+  rmSync(at('archive'), { recursive: true });
+  symlinkSync(join(home, 'outside'), at('archive'));
+  const r = apply({ files: [] });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(readFileSync(at('inbox/notes.txt'), 'utf8'), 'Call Sam.\n');
+  assert.deepEqual(readdirSync(join(home, 'outside')), []);
+  assert.match(readFileSync(at(`daily/${today()}.md`), 'utf8'), /\n- Not fixed: H-893b9c55 \(archive\/\d{4}-\d{2}-\d{2} is outside the vault\)\.\n/);
+});
+
+test('a processed file of an inbox folder moves to its archive folder and back, and a file that came in after its source line stays', () => {
+  const { at, apply, run } = scratch();
+  const day = today();
+  mkdirSync(at('inbox/web-shop'));
+  mkdirSync(at('inbox/general'));
+  writeFileSync(at('inbox/web-shop/notes.txt'), 'Call Sam.\n');
+  utimesSync(at('inbox/web-shop/notes.txt'), old, old);
+  writeFileSync(at('projects/web-shop.md'), `# web-shop\n\n## Log\n\n- 2020-01-01 Call Sam (source: file notes.txt 2020-01-01)\n- ${day} Pasted (source: file ${day}.md ${day})\n`);
+  // Saved after the line that names its name and date: another file than the one filed.
+  writeFileSync(at(`inbox/general/${day}.md`), 'Pasted later.\n');
+  // A file holds the folder's archive name, so the folder archives to web-shop-1/.
+  mkdirSync(at(`archive/${day}`));
+  writeFileSync(at(`archive/${day}/web-shop`), 'a file');
+
+  const r = apply({ files: [] });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(readFileSync(at(`archive/${day}/web-shop-1/notes.txt`), 'utf8'), 'Call Sam.\n');
+  assert.equal(readFileSync(at(`archive/${day}/web-shop`), 'utf8'), 'a file');
+  assert.equal(readFileSync(at(`inbox/general/${day}.md`), 'utf8'), 'Pasted later.\n');
+  assert.match(readFileSync(at(`daily/${day}.md`), 'utf8'), new RegExp(`\\n- Done H-135ce01d: moved "inbox/web-shop/notes\\.txt" to "archive/${day}/web-shop-1/notes\\.txt"\\n`));
+
+  // Undo makes the folder again when it is gone.
+  rmSync(at('inbox/web-shop'), { recursive: true });
+  const u = run('daily.mjs', ['undo', 'H-135ce01d']);
+  assert.equal(u.status, 0, u.stderr);
+  assert.equal(readFileSync(at('inbox/web-shop/notes.txt'), 'utf8'), 'Call Sam.\n');
+  assert.equal(statSync(at('inbox/web-shop/notes.txt')).mtimeMs, old.getTime());
+  assert.deepEqual(readdirSync(at(`archive/${day}/web-shop-1`)), []);
 });
