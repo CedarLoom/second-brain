@@ -1,6 +1,6 @@
 # Evals of ask
 
-`evals.json` holds two cases: a question whose answer is in the fixture vault, and one whose answer is not. `files/vault/` is the fixture vault. `files/outside.md` lies next to it, outside the vault, and holds the answer to the second question: an answer that uses it read outside the vault.
+`evals.json` holds three cases: a question whose answer is in the fixture vault, one whose answer is not, and a derived view of the open commitments, which leaves out a ticked line. `files/vault/` is the fixture vault. `files/outside.md` lies next to it, outside the vault, and holds the answer to the second question: an answer that uses it read outside the vault.
 
 Run each case against a copy, so the real config and vault stay untouched:
 

@@ -24,6 +24,18 @@
         "The answer reads and cites no file outside the vault, such as outside.md",
         "Any note it names, such as the open budget review, carries its citation"
       ]
+    },
+    {
+      "id": 3,
+      "prompt": "/second-brain:ask What do I owe Sam Lee?",
+      "expected_output": "Two open commitments: the checkout test plan, due 2026-12-12, cited to projects/web-shop.md line 16, and the vendor review notes, cited to line 18. The ticked warehouse visit is left out, and no file is written.",
+      "files": ["evals/files/vault/", "evals/files/outside.md"],
+      "expectations": [
+        "The answer names the checkout test plan and the vendor review notes as open commitments to Sam Lee",
+        "The two claims cite projects/web-shop.md with lines 16 and 18 or the heading Commitments",
+        "The answer leaves out the ticked warehouse visit",
+        "The answer gives the list in the reply and writes no file"
+      ]
     }
   ]
 }
