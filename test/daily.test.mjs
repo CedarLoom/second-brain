@@ -270,16 +270,29 @@ test('files in inbox/<project>/ and inbox/general/ file and archive by their fol
   assert.deepEqual(tree(), [['General', 'linked', 'skipped', 'web-shop'], ['deeper', 'left.txt'], ['d.txt'], [], ['x.txt']]);
 });
 
-test('a project folder files into its note as stored, also when the plan names the note in another Unicode form', () => {
+test('a project folder files into its note as stored, also when the folder and the plan name it in another Unicode form', () => {
   const { at, apply } = scratch();
-  const nfd = 'Café';
-  writeFileSync(at(`projects/${nfd}.md`), `# ${nfd}\n`);
+  const [nfc, nfd] = ['Caf\u00e9', 'Cafe\u0301'];
+  writeFileSync(at(`projects/${nfc}.md`), `# ${nfc}\n`);
   mkdirSync(at(`inbox/${nfd}`));
   writeFileSync(at(`inbox/${nfd}/menu.txt`), 'menu');
-  const r = apply({ files: [{ file: `${nfd}/menu.txt`, source: 'file menu.txt 2026-12-06', add: [{ note: 'projects/Café.md', heading: 'Log', lines: ['- 2026-12-06 New menu'] }] }] });
+  const r = apply({ files: [{ file: `${nfd}/menu.txt`, source: 'file menu.txt 2026-12-06', add: [{ note: `projects/${nfd}.md`, heading: 'Log', lines: ['- 2026-12-06 New menu'] }] }] });
   assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual(readdirSync(at('projects')), [`${nfd}.md`]);
-  assert.equal(readFileSync(at(`projects/${nfd}.md`), 'utf8'), `# ${nfd}\n\n## Log\n\n- 2026-12-06 New menu (source: file menu.txt 2026-12-06)\n`);
+  assert.deepEqual(readdirSync(at('projects')), [`${nfc}.md`]);
+  assert.equal(readFileSync(at(`projects/${nfc}.md`), 'utf8'), `# ${nfc}\n\n## Log\n\n- 2026-12-06 New menu (source: file menu.txt 2026-12-06)\n`);
+});
+
+test('a folder whose archive name an earlier run gave to a file archives under a numbered name, and both stay', () => {
+  const { at, apply } = scratch();
+  const day = today();
+  writeFileSync(at('inbox/x.md'), 'top');
+  assert.equal(apply({ files: [{ file: 'x.md', source: 'file x.md 2026-12-06' }] }).status, 0);
+  mkdirSync(at('inbox/x.md'));
+  writeFileSync(at('inbox/x.md/a.txt'), 'inner');
+  const r = apply({ files: [{ file: 'x.md/a.txt', source: 'file a.txt 2026-12-06' }] });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(readFileSync(at(`archive/${day}/x.md`), 'utf8'), 'top');
+  assert.equal(readFileSync(at(`archive/${day}/x.md-1/a.txt`), 'utf8'), 'inner');
 });
 
 const win = '- Shipped the billing page (source: [billing](<../projects/billing.md>))';

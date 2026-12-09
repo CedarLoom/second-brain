@@ -69,3 +69,22 @@ test('screen also skips forbidden files in project folders and general/, but lea
     rmSync(home, { recursive: true, force: true });
   }
 });
+
+// macOS stores one name per Unicode form, so only Linux holds both beside each other.
+test('skip refuses a symlink whose name differs from a listed file only in Unicode form', { skip: process.platform === 'darwin' }, () => {
+  const home = mkdtempSync(join(tmpdir(), 'second-brain-'));
+  try {
+    const run = (file, args) => spawnSync(process.execPath, [file, ...args], { env: { PATH: process.env.PATH, HOME: home }, encoding: 'utf8' });
+    assert.equal(run(vaultScript, ['init', '--vault', '~/brain']).status, 0);
+    const at = (p) => join(home, 'brain', p);
+    writeFileSync(at('rules.md'), '# Rules\n\n## No payroll\nSkip: #payroll\n');
+    writeFileSync(at('inbox/Café.txt'), 'menu\n');
+    writeFileSync(join(home, 'target.txt'), 'outside\n');
+    symlinkSync(join(home, 'target.txt'), at('inbox/Café.txt'));
+    const r = run(rulesScript, ['skip', at('inbox/Café.txt'), 'No payroll']);
+    assert.equal(r.status, 1);
+    assert.deepEqual(readdirSync(at('inbox')).sort(), ['Café.txt', 'Café.txt'].sort());
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
