@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, fstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, test } from 'node:test';
@@ -80,8 +80,11 @@ test('the dashboard embeds the counts of the vault and none of its free text, al
   assert.equal(r.status, 0, r.stderr);
   const out = join(home, 'config/dashboard.html');
   assert.equal(r.stdout.trim(), out);
-  assert.equal(statSync(out).mode & 0o777, 0o600);
-  const html = readFileSync(out, 'utf8');
+  // One descriptor for the mode and the text, so both come from the same file.
+  const fd = openSync(out);
+  assert.equal(fstatSync(fd).mode & 0o777, 0o600);
+  const html = readFileSync(fd, 'utf8');
+  closeSync(fd);
   for (const text of PLANTED) assert.ok(!html.includes(text), `the page carries ${text}`);
 
   const data = JSON.parse(html.match(/<script type="application\/json" id="data">(.*?)<\/script>/s)[1]);
@@ -143,7 +146,7 @@ test('the page allows only its own inline scripts, by hash, and loads nothing', 
   const html = readFileSync(join(home, 'config/dashboard.html'), 'utf8');
   const csp = html.match(/http-equiv="Content-Security-Policy" content="([^"]*)"/)[1];
   assert.match(csp, /^default-src 'none'; script-src /);
-  const scripts = [...html.matchAll(/<script>(.*?)<\/script>/gs)].map((m) => `'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`);
+  const scripts = [...html.matchAll(/<script>(.*?)<\/script[^>]*>/gis)].map((m) => `'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`);
   assert.equal(scripts.length, 4);
   assert.equal(csp.split('; ')[1], `script-src ${scripts.join(' ')}`);
   assert.doesNotMatch(html, /<script[^>]*\ssrc=|<link\b/);
