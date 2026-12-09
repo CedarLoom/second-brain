@@ -23,7 +23,7 @@ First read the open commitment lines in `projects/` and `daily/`:
 
 - A promise that matches an open line, the same thing between the same persons, adds no line.
 - A moved date adds a sub-line under the open line, `  - moved to <date> (source: ...)`. The `due` field stays.
-- A kept promise ticks the open line and adds `[completion:: <date>]` before its source, which stays: `- [x] <what> [owe:: <person>] [completion:: <date>] (source: ...)`.
+- A kept promise ticks the open line and adds `[completion:: <date>]` before its source, which stays: `- [x] <what> [owe:: <person>] [due:: <date>] [completion:: <date>] (source: ...)`.
 - A line without a source is the user's and stays as it is.
 - The daily run only adds new lines: there, a moved date or a kept promise goes into the review instead.
 
