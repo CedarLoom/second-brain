@@ -20,7 +20,7 @@ Each case names the template it needs. The core is always on. Switch a pack on w
 | Meeting prep and follow-up | core, plus `crm` for 1:1 prep | Planned |
 | Decision log | core | Planned |
 | Where was I | a later pack | Planned |
-| Weekly status draft | core | Planned |
+| Weekly status draft | core | Available |
 | Fix journal | core | Planned |
 
 ### Work log and wins
@@ -120,11 +120,19 @@ Forbid in `rules.md` (`## Employer rules` or `## Your rules`): for example, sess
 
 ### Weekly status draft
 
-Core, from the lines the packs file. Planned: [#8](https://github.com/CedarLoom/second-brain/issues/8).
+Core, from the lines the packs file.
 
-You run `/second-brain:daily` on the first workday of the week. The agent drafts `## Weekly status` in `daily/<date>.md` from last week's wins, commitments and decisions. The draft is a view: the facts stay in their project notes.
+On Friday, `/second-brain:daily` drafts `## Weekly status` in that day's `daily/<date>.md`; `/second-brain:weekly` drafts it on any day. The draft takes the wins, the ticked tasks and commitments, and the decisions of the 7 days before and today, at most 20 lines, each with its note:
 
-Later, you edit the draft and send it yourself; the plugin sends nothing.
+```markdown
+## Weekly status
+
+- Shipped the new billing page (source: [billing-page](<../projects/billing-page.md>))
+```
+
+The draft is a view: the facts stay in their project notes. Every daily review also lists visibility chances: a new win that matches a person under `## Audience` in `goals.md`, named by the win's note and `goals.md`, or with `crm` on, the person's note.
+
+Later, you edit the draft and send it yourself. The plugin sends nothing, posts nothing and puts nothing in a calendar.
 
 Forbid in `rules.md` (`## Employer rules` or `## Your rules`): for example, names of unreleased products in a status.
 
@@ -231,7 +239,8 @@ On macOS the vault may not be under `~/Desktop` or `~/Documents`. macOS privacy 
 | `/second-brain:dig <question>` | `$dig <question>` | `/dig <question>` | Researches the question and writes `research/<date>-<slug>.md` with its sources, linked from the project note |
 | `/second-brain:ask <question>` | `$ask <question>` | `/ask <question>` | Answers the question from the vault alone, citing the note and line behind each claim, or says that the vault holds no answer |
 | `/second-brain:poc <idea>` | `$poc <idea>` | `/poc <idea>` | Builds a small proof of concept in `poc/<slug>/`. When [CedarLoom](https://github.com/CedarLoom/cedarloom) is installed and you name a repository, it files one issue there instead |
-| `/second-brain:daily` | `$daily` | `/daily` | Files the inbox into notes by the core and the packs that are on, archives the raw files and appends the day's review to `daily/<date>.md` |
+| `/second-brain:daily` | `$daily` | `/daily` | Files the inbox into notes by the core and the packs that are on, archives the raw files and appends the day's review to `daily/<date>.md`; on Friday it also drafts the weekly status there |
+| `/second-brain:weekly` | `$weekly` | `/weekly` | Drafts the weekly status for your manager into today's `daily/<date>.md`, each line with its note. It sends nothing |
 | `/second-brain:templates` | `$templates` | `/templates` | Lists the template packs and switches one on or off; a pack that is off by default needs your yes. Then asks the pack's setup questions |
 
 No command sends a message or spends money; the one issue that `poc` may file is the only thing it posts. All keep to your `rules.md`.
@@ -250,6 +259,7 @@ A due date is written in the Dataview format of Obsidian Tasks; the review also 
 
 - `### Tasks`: the open `## Tasks` lines of the project notes due today or earlier.
 - One block per pack that is on, named by its title, from the pack's `## Review`.
+- `### Visibility chances`: new wins that a person under `## Audience` in `goals.md` should see.
 - `### Possible rule conflicts`: each note that may break a rule in `rules.md`, with the rule.
 
 The plugin fetches nothing: the inbox holds what you and your tools drop there. Files of other types stay in the inbox, and so does a file the run could not read; the run reports how many are left.
