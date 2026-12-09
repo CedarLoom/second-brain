@@ -27,7 +27,7 @@ test('init writes the default config and creates the whole vault', () => {
   const r = run(script, ['init', '--vault', '~/brain'], home);
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.stdout.trim(), join(home, 'brain'));
-  assert.deepEqual(JSON.parse(readFileSync(join(home, '.config/second-brain/config.json'), 'utf8')), { vault: join(home, 'brain'), thresholds: {} });
+  assert.deepEqual(JSON.parse(readFileSync(join(home, '.config/second-brain/config.json'), 'utf8')), { vault: join(home, 'brain'), thresholds: {}, templates: [] });
   for (const p of ['inbox', 'archive', 'projects', 'people', 'daily', 'research', 'poc', 'goals.md', 'rules.md']) {
     assert.ok(existsSync(join(home, 'brain', p)), p);
   }

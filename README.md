@@ -96,6 +96,7 @@ On macOS the vault may not be under `~/Desktop` or `~/Documents`. macOS privacy 
 | `/second-brain:ask <question>` | `$ask <question>` | `/ask <question>` | Answers the question from the vault alone, citing the note and line behind each claim, or says that the vault holds no answer |
 | `/second-brain:poc <idea>` | `$poc <idea>` | `/poc <idea>` | Builds a small proof of concept in `poc/<slug>/`. When [CedarLoom](https://github.com/CedarLoom/cedarloom) is installed and you name a repository, it files one issue there instead |
 | `/second-brain:daily` | `$daily` | `/daily` | Turns the inbox into project notes and tasks, archives the raw files and appends the day's review to `daily/<date>.md` |
+| `/second-brain:templates` | `$templates` | `/templates` | Lists the template packs and switches one on or off; a pack that is off by default needs your yes. Then asks the pack's setup questions |
 
 No command sends a message or spends money; the one issue that `poc` may file is the only thing it posts. All keep to your `rules.md`.
 
@@ -193,12 +194,28 @@ The config is `config.json` in the folder `$SECOND_BRAIN_HOME`, by default `~/.c
 ```json
 {
   "vault": "~/second-brain",
-  "thresholds": {}
+  "thresholds": {},
+  "templates": []
 }
 ```
 
 - `vault`: the vault folder, an absolute path or one that starts with `~/`.
 - `thresholds`: numbers of 0 or more that the plugin's features read.
+- `templates`: the ids of the template packs that are on. The session start names them in this order. A missing key means none.
+
+## Templates
+
+A template pack is a file `templates/<id>.md` in the plugin. It tells the agent what to file, review and answer for one kind of work, by the shared rules in `templates/core.md`. Each session start names the core file and the file of each pack that is on, so the agent reads a pack only when its work comes up. An id without a pack file in the installed version is skipped, and the session says so.
+
+Switch packs with the templates skill, or with the script:
+
+```sh
+node scripts/vault.mjs templates             # each pack: id, title, on or off, summary
+node scripts/vault.mjs templates add <id>    # switch a pack on
+node scripts/vault.mjs templates remove <id> # switch a pack off
+```
+
+Both commands rewrite `config.json` and keep its other keys. Switching a pack off stops its filing from the next session on; its notes stay in the vault.
 
 ## Two brains
 
