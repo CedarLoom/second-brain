@@ -35,6 +35,26 @@ const unquote = (s) => {
   if (/^'(?:[^']|'')*'$/.test(t)) return t.slice(1, -1).replaceAll("''", "'");
   return t.replace(/^"(.*)"$/, '$1');
 };
+// The value without its YAML comment: a # at the start or after a blank, outside quotes, starts one. A quote opens only
+// where a value or a flow list item starts; elsewhere it is plain text.
+const uncomment = (v) => {
+  let q = null;
+  for (let i = 0; i < v.length; i++) {
+    const c = v[i];
+    if (q === '"' && c === '\\') i++;
+    else if (q === "'" && c === "'" && v[i + 1] === "'") i++;
+    else if (q) q = c === q ? null : q;
+    else if ((c === '"' || c === "'") && /(^|[[,])\s*$/.test(v.slice(0, i))) q = c;
+    else if (c === '#' && (i === 0 || /\s/.test(v[i - 1]))) return v.slice(0, i).trimEnd();
+  }
+  return v;
+};
+// A front matter row's comment with one blank before it, so a changed row keeps it; '' without one.
+const comment = (raw) => {
+  const v = raw.slice(raw.indexOf(':') + 1).trim();
+  const c = v.slice(uncomment(v).length).trim();
+  return c && ` ${c}`;
+};
 // A person or note as written in a field: [[name|shown]] or a plain name.
 const target = (s) => unquote(s).replace(/^\[\[([^\]|#]*)[^\]]*\]\]$/, '$1').trim();
 // A front matter row for a key and value; a value YAML would misread, such as a number, true or null, is quoted.
@@ -42,9 +62,9 @@ const row = (key, value) => `${key}: ${/^\w[\w .-]*$/.test(value) && !/^([\d.]+|
 
 // The front matter block: null without one, { ok: false } when it never closes or holds a row that is no key, list
 // item under a list key, comment or blank (a --- rule at the top of a note, an indented continuation, say), else its keys.
-// A key is any text up to ": ". A key's value is a string, or a list for [a, "b"] and for the "- item" rows under an empty
-// key. raw holds each key's rows (the key row, and a block list's items with the comments and blanks among them), indent
-// the indentation of its first item. A continuation row is refused: a change of one row would drop it.
+// A key is any text up to ": ". A key's value, without its YAML comment, is a string, or a list for [a, "b"] and for the
+// "- item" rows under an empty key. raw holds each key's rows (the key row, and a block list's items with the comments and
+// blanks among them), indent the indentation of its first item. A continuation row is refused: a change of one row would drop it.
 export function frontMatter(rows) {
   if (rows[0]?.replace(/\r$/, '') !== '---') return null;
   const end = rows.findIndex((r, k) => k > 0 && r.replace(/\r$/, '') === '---');
@@ -58,7 +78,7 @@ export function frontMatter(rows) {
     if (kv) {
       key = kv[1];
       raw[key] = r;
-      const v = (kv[2] ?? '').trim();
+      const v = uncomment((kv[2] ?? '').trim());
       keys[key] = /^\[.*\]$/.test(v) ? (v.slice(1, -1).match(/"(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^,]+/g) ?? []).map(unquote).filter(Boolean) : v === '' ? [] : unquote(v);
       continue;
     }
@@ -69,7 +89,7 @@ export function frontMatter(rows) {
     }
     const item = r.match(/^(\s*)-\s+(.*)$/);
     if (!item || !block) return { ok: false };
-    keys[key].push(unquote(item[2]));
+    keys[key].push(unquote(uncomment(item[2])));
     indent[key] ??= item[1];
     raw[key] += `\n${r}`;
   }
@@ -196,7 +216,7 @@ function addAliases(note, names) {
   if (Array.isArray(note.fm.keys.aliases) && raw.includes('\n')) {
     return [{ op: 'change', path: note.path, from: raw, to: [raw, ...fresh.map((n) => `${note.fm.indent.aliases ?? '  '}- ${JSON.stringify(n)}`)].join('\n') }];
   }
-  return [{ op: 'change', path: note.path, from: raw, to: `aliases: ${quoted([...asList(note.fm.keys.aliases), ...fresh])}` }];
+  return [{ op: 'change', path: note.path, from: raw, to: `aliases: ${quoted([...asList(note.fm.keys.aliases), ...fresh])}${comment(raw)}` }];
 }
 
 // The check. config holds thresholds and templates; options: date (YYYY-MM-DD, today by default), all (run every
@@ -269,7 +289,7 @@ export function check(vault, config, { date = localDate(), all = false, filed = 
       }
       if (f.date ? isDate(v) : f.list.includes(v)) continue;
       const fixed = f.list?.find((x) => x.toLowerCase() === v.toLowerCase());
-      const to = fixed && `${f.name}: ${fixed}`;
+      const to = fixed && `${f.name}: ${fixed}${comment(n.fm.raw[f.name])}`;
       find('front-matter-value', n.path, `${f.name}: ${v}`, fixed ? { ask: `Change "${n.fm.raw[f.name]}" to "${to}" in ${n.path}?`, change: [{ op: 'change', path: n.path, from: n.fm.raw[f.name], to }] } : {});
     }
   }
@@ -371,7 +391,7 @@ export function check(vault, config, { date = localDate(), all = false, filed = 
       const dates = n.rows.filter((r) => /^\s*[-*+] /.test(r)).flatMap((r) => r.match(/\d{4}-\d{2}-\d{2}/g) ?? []).filter((d) => isDate(d) && d <= date);
       const last = dates.sort().at(-1) ?? since(n);
       if (last >= minus(date, t.staleProjectDays)) continue;
-      find('project-stale', n.path, '', { ask: `Set status: paused in ${n.path}? It has no dated line since ${last}.`, change: [{ op: 'change', path: n.path, from: n.fm.raw.status, to: 'status: paused' }] });
+      find('project-stale', n.path, '', { ask: `Set status: paused in ${n.path}? It has no dated line since ${last}.`, change: [{ op: 'change', path: n.path, from: n.fm.raw.status, to: `status: paused${comment(n.fm.raw.status)}` }] });
     }
 
     // Open tasks: undated, overdue, twice.
@@ -405,12 +425,14 @@ export function check(vault, config, { date = localDate(), all = false, filed = 
   if (cadence === 'monthly') {
     for (const n of notes.filter((x) => x.folder === 'people' && !merged(x))) {
       let inLog = false;
-      let last = since(n);
+      const dates = [];
       for (const r of n.rows) {
         if (/^#{1,2}\s/.test(r)) inLog = /^## Log\s*$/.test(r);
         const d = inLog && r.match(/^\s*[-*+] (\d{4}-\d{2}-\d{2})/)?.[1];
-        if (d && (!last || d > last)) last = d;
+        if (d && isDate(d) && d <= date) dates.push(d);
       }
+      // The latest Log line counts; the note's date or last edit only when it has none.
+      const last = dates.sort().at(-1) ?? since(n);
       if (last < minus(date, t.quietPersonDays)) find('person-quiet', n.path, '');
     }
   }

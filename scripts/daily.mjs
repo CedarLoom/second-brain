@@ -165,15 +165,22 @@ function checkPlan(vault, plan, active) {
   return { files, review: packLines, weekly, visibility, conflicts };
 }
 
+// Whether a row put after these rows sits inside a code fence that never closes.
+const fenced = (rows) => levels([...rows, '']).at(-1) === null;
+
 // Adds the lines at the end of the own text of the section the heading path names, such as ['## Meetings', '### 09:30 Sync'],
 // adding each missing heading at the end of its parent. A line already in that section, ticked or not, is not added again;
 // a row only has to start with it, as Obsidian Tasks appends the completion date when a task is ticked.
-function addLines(text, path, add) {
+// Lines that would land inside a code fence that never closes are refused: no reader would see them as rows.
+function addLines(name, text, path, add) {
   const rows = (text.endsWith('\n') ? text : `${text}\n`).split('\n');
   rows.pop();
   const level = levels(rows);
   // Inserts the block at the row, with a blank row before a heading that follows it.
-  const put = (at, block) => rows.splice(at, 0, ...block, ...(at < rows.length && rows[at].trim() ? [''] : []));
+  const put = (at, block) => {
+    if (fenced(rows.slice(0, at))) throw new Error(`${name}: the new lines would land inside a code fence that never closes; close it and run again`);
+    rows.splice(at, 0, ...block, ...(at < rows.length && rows[at].trim() ? [''] : []));
+  };
   const back = (end, from) => {
     while (end > from && !rows[end - 1].trim()) end--;
     return end;
@@ -279,7 +286,7 @@ function apply(vault, files, date) {
     for (const note of new Set(writes.map((w) => w.note))) {
       const mine = writes.filter((w) => w.note === note);
       const change = (text) => mine.reduce((t, w) => {
-        if (!w.fix) return addLines(t, w.path, w.lines);
+        if (!w.fix) return addLines(note, t, w.path, w.lines);
         if (!t.startsWith(w.fresh)) throw new Error(`${note} exists with other text; ${file} stayed in inbox/`);
         return t;
       }, text);
@@ -355,12 +362,12 @@ function weeklyChange(name, ls) {
     const rows = text.split('\n');
     const level = levels(rows);
     const start = rows.findIndex((r, k) => level[k] === 2 && r.trim() === '## Weekly status');
-    if (start < 0) return addLines(text, ['## Weekly status'], ls.length ? ls : ['- None']);
+    if (start < 0) return addLines(name, text, ['## Weekly status'], ls.length ? ls : ['- None']);
     const end = level.findIndex((l, k) => k > start && l > 0 && l <= 2);
     const held = rows.slice(start + 1, end < 0 ? rows.length : end).filter((r, k) => level[start + 1 + k] === 0 && r.startsWith('- '));
     const count = held.length + ls.filter((l) => !held.some((r) => r.startsWith(l))).length;
     if (count > WEEKLY_MAX && count > held.length) throw new Error(`${name} would hold ${count} weekly status lines: at most ${WEEKLY_MAX}, so it reads in five minutes`);
-    return ls.length ? addLines(text, ['## Weekly status'], ls) : text;
+    return ls.length ? addLines(name, text, ['## Weekly status'], ls) : text;
   };
 }
 
@@ -466,9 +473,16 @@ function doChange(vault, id, c, date) {
   return c.op === 'add' ? `- Done ${id}: added ${q(added)} to ${q(c.path)}` : `- Done ${id}: changed ${q(c.from)} to ${q(c.to)} in ${q(c.path)}`;
 }
 
-// Adds the lines under `### Health` of the first `## Review` of the day's note.
+// The change that adds the lines under `### Health` of the first `## Review` of the day's note.
+const healthChange = (date, lines) => (text) => addLines(`daily/${date}.md`, text, ['## Review', '### Health'], lines);
+
+// Throws when the lines could not be recorded, before any change is made that a record must follow.
+function canRecord(vault, date, lines) {
+  healthChange(date, lines)(readNote(join(vault, 'daily', `${date}.md`), `daily/${date}.md`) ?? `# ${date}\n`);
+}
+
 function record(vault, date, lines) {
-  update(vault, `daily/${date}.md`, `# ${date}\n`, (text) => addLines(text, ['## Review', '### Health'], lines));
+  update(vault, `daily/${date}.md`, `# ${date}\n`, healthChange(date, lines));
 }
 
 // The Health step of the daily run: the check, the two fixes that need no yes, and the lines of `### Health`.
@@ -523,6 +537,7 @@ function answer(vault, config, id, value, date) {
   if (!f?.ask) throw new Error(`${id} is no open question`);
   // The answer is recorded once its change is made; a change that stops halfway records only the steps made, with
   // their undo data, and the question stays open.
+  canRecord(vault, date, [`- ${id}: ${value}`]);
   const done = [];
   try {
     // Each Done line is printed as soon as its change is made, so a record that then fails still leaves the undo data.
@@ -554,6 +569,7 @@ function undo(vault, id, date) {
     }
   }
   if (!steps.length) throw new Error(`no change with the id ${id} in daily/`);
+  canRecord(vault, date, [`- ${id}: no`]);
   const out = [];
   const failed = [];
   for (const [movedFrom, movedTo, line, addedTo, from, to, changedIn] of steps.reverse()) {
@@ -628,6 +644,8 @@ function main([command, arg, value, ...rest]) {
   }
   // The section limit is checked before any file moves; apply() adds no weekly status lines, so the check holds after it.
   if (plan.weekly) weeklyChange(name, plan.weekly)(readNote(join(vault, name), name) ?? `# ${date}\n`);
+  // The review is appended at the end, where a code fence that never closes would hide its Health block from later runs.
+  if (fenced((readNote(join(vault, name), name) ?? '').split('\n'))) throw new Error(`${name} ends inside a code fence that never closes; close it and run again`);
   apply(vault, plan.files, date);
   if (plan.weekly) weekly(vault, name, date, plan.weekly);
   const healthLines = health(vault, config, date, plan.files.map((f) => f.file));

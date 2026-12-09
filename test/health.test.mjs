@@ -137,6 +137,24 @@ test('the check finds each kind of decay on the first run of the month, changes 
   assert.equal(health().findings.map((f) => f.id).join(), r.findings.map((f) => f.id).join());
 });
 
+test('a merge keeps an alias row\'s comment, and a Log line counts before the date of the last edit', () => {
+  const { write, health } = scratch();
+  // No front matter date and edited today: only the Log line tells when the person was last in touch.
+  write('people/Sam Lee.md', '---\naliases: [Sam] # preferred nickname\n---\n# Sam Lee\n\n## Log\n\n- 2020-01-01 Met\n', new Date());
+  write('people/sam-lee.md', '---\naliases: # nicknames\nrelation: Peer # from HR\n---\n# sam lee\n');
+  write('people/Riya Rao.md', '---\naliases: # none yet\n---\n# Riya Rao\n');
+  write('people/riya-rao.md', '# riya rao\n');
+  const r = health();
+  const merge = (path) => r.findings.find((f) => f.check === 'duplicate' && f.path === path).change[0];
+  assert.deepEqual(merge('people/riya-rao.md'), { op: 'change', path: 'people/Riya Rao.md', from: 'aliases: # none yet', to: 'aliases: ["riya-rao"] # none yet' });
+  assert.deepEqual(r.findings.find((f) => f.check === 'duplicate' && f.path === 'people/sam-lee.md').change, [
+    { op: 'change', path: 'people/Sam Lee.md', from: 'aliases: [Sam] # preferred nickname', to: 'aliases: ["Sam", "sam-lee"] # preferred nickname' },
+    { op: 'add', path: 'people/sam-lee.md', line: 'merged_into: "[[Sam Lee]]"' },
+  ]);
+  assert.deepEqual(r.findings.find((f) => f.check === 'front-matter-value').change, [{ op: 'change', path: 'people/sam-lee.md', from: 'relation: Peer # from HR', to: 'relation: peer # from HR' }]);
+  assert.deepEqual(strip(r).filter(([check]) => check === 'person-quiet').map(([, path]) => path), ['people/Riya Rao.md', 'people/riya-rao.md', 'people/Sam Lee.md', 'people/sam-lee.md']);
+});
+
 test('a run after a recorded one in the same week runs only the daily checks, and thresholds override the defaults', () => {
   const two = new Date(Date.now() - 2 * 864e5);
   const quiet = scratch();

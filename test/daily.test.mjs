@@ -503,6 +503,21 @@ test('a later run of the week asks three questions, an answer no is never asked 
   assert.equal(readFileSync(at('people/Sam Lee.md'), 'utf8'), '# Sam Lee\n\nWorks on billing.\n');
 });
 
+test('a daily note that ends inside an open code fence takes no answer and no review, and nothing changes', () => {
+  const { at, apply, run } = scratch();
+  const day = today();
+  const billing = '---\nstatus: Active\ndate: 2020-01-01\npeople: []\nproject: billing\nsource: chat\n---\n# billing\n';
+  writeFileSync(at('projects/billing.md'), billing);
+  const note = `# ${day}\n\n\`\`\`\nnever closed\n`;
+  writeFileSync(at(`daily/${day}.md`), note);
+  const yes = run('daily.mjs', ['answer', 'H-d5786b62', 'yes']);
+  assert.equal(yes.status, 1);
+  assert.match(yes.stderr, /daily\/\d{4}-\d{2}-\d{2}\.md: the new lines would land inside a code fence that never closes/);
+  assert.match(apply({ files: [] }).stderr, /daily\/\d{4}-\d{2}-\d{2}\.md ends inside a code fence that never closes/);
+  assert.equal(readFileSync(at('projects/billing.md'), 'utf8'), billing);
+  assert.equal(readFileSync(at(`daily/${day}.md`), 'utf8'), note);
+});
+
 test('undo refuses a Done line that leads out of the vault or stands outside the Health block', () => {
   const { home, at, run } = scratch();
   const day = today();
