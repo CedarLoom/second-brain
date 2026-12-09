@@ -19,7 +19,7 @@ Each case names the template it needs. The core is always on. Switch a pack on w
 | Commitments | `commitments` | Available |
 | Meeting prep and follow-up | core, plus `crm` for 1:1 prep | Planned |
 | Decision log | core | Planned |
-| Where was I | a later pack | Planned |
+| Where was I | `where` | Available |
 | Weekly status draft | core | Available |
 | Fix journal | core | Planned |
 
@@ -110,11 +110,11 @@ Forbid in `rules.md` (`## Employer rules` or `## Your rules`): for example, boar
 
 ### Where was I
 
-A later pack. Planned: it builds on the [session pointers](#session-pointers), which the plugin writes today.
+Template `where`. It reads the [session pointers](#session-pointers) and writes nothing.
 
-You say: "Where was I on the billing page?"
+You say: "/second-brain:ask where was I on the billing page?"
 
-The agent reads the session pointers in `inbox/` and `projects/billing-page.md` and writes nothing. It answers with your last sessions on the project, its open tasks and the next step you noted.
+The agent reads the pointers of the project in `inbox/` and `archive/`, newest first, and `projects/billing-page.md`. It answers with your last three sessions and their dates, the lines the daily run filed from each, the open tasks and the next step you noted, each with its note. It opens no transcript.
 
 Forbid in `rules.md` (`## Employer rules` or `## Your rules`): for example, sessions in a client's repository.
 
