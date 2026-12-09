@@ -183,7 +183,7 @@ test('a plan with a bad entry after a good one changes nothing', () => {
     [bad({ fixes: [{ slug: 'taken', error: 'Error: new', lines: ['- x'] }] }), /exists with other text/],
     [{ ...bad({}), review: { focus: ['- x (source: chat)'] } }, /not an active pack/],
     [{ ...bad({}), conflicts: [{ note: '../x.md', rule: 'R' }] }, /inside the vault/],
-    [{ ...bad({}), conflicts: [{ note: 'projects/a](https://example.com) [b.md', rule: 'R' }] }, /inside the vault/],
+    [{ ...bad({}), conflicts: [{ note: 'projects/a](x) [b.md', rule: 'R' }] }, /inside the vault/],
     [{ ...bad({}), review: { wins: ['- [ ] x (source: chat)'] } }, /without a checkbox/],
     [bad({ file: 'scan.pdf' }), /is not a/],
   ];

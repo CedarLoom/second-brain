@@ -11,7 +11,7 @@
 //     "conflicts": [{ "note": "<path in the vault>", "rule": "<rule>" }] }
 import { closeSync, constants, copyFileSync, existsSync, fstatSync, fsyncSync, lstatSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { constants as osConstants } from 'node:os';
-import { basename, dirname, isAbsolute, join, relative } from 'node:path';
+import { basename, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { audit } from './rules.mjs';
 import { configuredVault, loadConfig, localDate, moveInto, packs } from './vault.mjs';
