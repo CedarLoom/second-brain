@@ -384,6 +384,9 @@ test('an empty weekly status says none', () => {
 
 // Noon local time, so the day is 2020-01-01 in every time zone.
 const old = new Date(2020, 0, 1, 12);
+// A minute ahead: a note that names a file's source changed after the file came in. Linux stamps a file in the same
+// clock tick as one written just before it, so the tests set the order.
+const ahead = (path) => utimesSync(path, new Date(Date.now() + 60000), new Date(Date.now() + 60000));
 
 // Every file's text under the folder, by path.
 function texts(dir, base = dir, out = {}) {
@@ -401,6 +404,7 @@ test('the Health step makes only its two fixes, never over a file, leaves a brok
   writeFileSync(at('inbox/notes.txt'), 'Call Sam.\n');
   utimesSync(at('inbox/notes.txt'), old, old);
   writeFileSync(at('projects/calls.md'), '# calls\n\n## Log\n\n- 2020-01-01 Call Sam (source: file notes.txt 2020-01-01)\n');
+  ahead(at('projects/calls.md'));
   mkdirSync(at(`archive/${day}`));
   writeFileSync(at(`archive/${day}/notes.txt`), 'an older file');
   const dated = '---\npeople: []\n---\n# 2020-01-05\n\nMy text.\n';
@@ -537,6 +541,7 @@ test('a processed inbox file stays in inbox/ when archive/ leads out of the vaul
   writeFileSync(at('inbox/notes.txt'), 'Call Sam.\n');
   utimesSync(at('inbox/notes.txt'), old, old);
   writeFileSync(at('projects/calls.md'), '# calls\n\n## Log\n\n- 2020-01-01 Call Sam (source: file notes.txt 2020-01-01)\n');
+  ahead(at('projects/calls.md'));
   mkdirSync(join(home, 'outside'));
   rmSync(at('archive'), { recursive: true });
   symlinkSync(join(home, 'outside'), at('archive'));
@@ -554,7 +559,10 @@ test('a processed file of an inbox folder moves to its archive folder and back, 
   mkdirSync(at('inbox/general'));
   writeFileSync(at('inbox/web-shop/notes.txt'), 'Call Sam.\n');
   utimesSync(at('inbox/web-shop/notes.txt'), old, old);
-  writeFileSync(at('projects/web-shop.md'), `# web-shop\n\n## Log\n\n- 2020-01-01 Call Sam (source: file notes.txt 2020-01-01)\n- ${day} Pasted (source: file ${day}.md ${day})\n`);
+  writeFileSync(at('projects/web-shop.md'), '# web-shop\n\n## Log\n\n- 2020-01-01 Call Sam (source: file notes.txt 2020-01-01)\n');
+  ahead(at('projects/web-shop.md'));
+  writeFileSync(at('research/pasted.md'), `# pasted\n\n- ${day} Pasted (source: file ${day}.md ${day})\n`);
+  utimesSync(at('research/pasted.md'), old, old);
   // Saved after the line that names its name and date: another file than the one filed.
   writeFileSync(at(`inbox/general/${day}.md`), 'Pasted later.\n');
   // A file holds the folder's archive name, so the folder archives to web-shop-1/.

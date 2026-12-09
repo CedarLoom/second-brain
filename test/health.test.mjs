@@ -46,8 +46,9 @@ function snapshot(dir) {
   const walk = (d) => {
     for (const e of readdirSync(d, { withFileTypes: true })) {
       const p = join(d, e.name);
+      const text = e.isFile() ? readFileSync(p, 'utf8') : null;
       const st = statSync(p);
-      out[p] = [st.size, st.mode, st.mtimeMs, e.isFile() ? readFileSync(p, 'utf8') : null];
+      out[p] = [st.size, st.mode, st.mtimeMs, text];
       if (e.isDirectory()) walk(p);
     }
   };
