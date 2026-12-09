@@ -2,7 +2,7 @@
 // and headings that templates/core.md defines.
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { fileURLToPath } from 'node:url';
 
 const dir = fileURLToPath(new URL('../templates/', import.meta.url));
