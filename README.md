@@ -16,7 +16,7 @@ Each case names the template it needs. The core is always on. Switch a pack on w
 |---|---|---|
 | Work log and wins | `worklog` | Planned |
 | People notes | `crm`, off until you agree | Planned |
-| Commitments | `commitments` | Planned |
+| Commitments | `commitments` | Available |
 | Meeting prep and follow-up | core, plus `crm` for 1:1 prep | Planned |
 | Decision log | core | Planned |
 | Where was I | a later pack | Planned |
@@ -53,7 +53,7 @@ Forbid in `rules.md` (`## Employer rules` or `## Your rules`): for example, heal
 
 ### Commitments
 
-Template `commitments`. Planned: [#27](https://github.com/CedarLoom/second-brain/issues/27).
+Template `commitments`. In Obsidian, set the Tasks plugin's task format to Dataview, so it reads the `[owe::]`, `[wait::]`, `[due::]` and `[completion::]` fields.
 
 You say: "I told Riya I'd send the pricing review by Friday. I'm waiting on Sam for the budget numbers."
 
@@ -64,7 +64,9 @@ The agent adds two lines under `## Commitments` in `projects/billing-page.md`:
 - [ ] Budget numbers [wait:: Sam Lee] (source: chat)
 ```
 
-Later, the daily review lists what you owe that is due, and "/second-brain:ask what am I waiting for?" lists the open `wait` lines.
+A moved date adds a sub-line `  - moved to 2026-12-15 (source: ...)`; a kept promise is ticked with `[completion:: 2026-12-11]`. A promise with no clear direction is filed nowhere and listed in the review as unclear.
+
+Later, the daily review lists what is overdue or due in the next 3 days, and on the first run of the week the undated `wait` lines older than 7 days. "/second-brain:ask what am I waiting for?" lists the open `wait` lines, each with its note. The agent reminds only you and sends nothing.
 
 Forbid in `rules.md` (`## Employer rules` or `## Your rules`): for example, commitments made in a customer's private channel.
 
