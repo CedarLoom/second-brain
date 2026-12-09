@@ -157,7 +157,7 @@ function checkPlan(vault, plan, active) {
   // A view line starts with its text, names a source and holds no Dataview field, in brackets or parentheses.
   const view = (key, source) => list(plan[key], key).map((l, k) => {
     const text = viewLine(l, `${key}[${k}]`);
-    if (/^- \s/.test(text) || !source.test(text)) throw new Error(`${key}[${k}] must be "- <text> ${source === ANY ? '(source: <note>)' : '(source: <win note>; goals.md)'}"${crm ? ', or people/<name>.md for goals.md' : ''}`);
+    if (/^- \s/.test(text) || !source.test(text)) throw new Error(`${key}[${k}] must be "- <text> ${source === ANY ? '(source: <note>)"' : `(source: <win note>; goals.md)"${crm ? ', or people/<name>.md for goals.md' : ''}`}`);
     if (/[[(][^\]()[]*::/.test(text)) throw new Error(`${key}[${k}] may not hold a [field::]: the note it comes from holds it`);
     return text;
   });
@@ -351,10 +351,10 @@ function review(vault, date, active, plan) {
   return ['## Review\n', ...blocks.map(([title, ls]) => `### ${title}\n\n${(ls.length ? ls : ['- None']).join('\n')}\n`)].join('\n');
 }
 
-// Adds the weekly status to the note and prints so once written. A line already there is not added again, the section
-// keeps to the limit, and "- None" only starts a section.
-function weekly(vault, name, date, ls) {
-  const change = (text) => {
+// The change that adds the weekly status to a note's text. A line already there is not added again, the section keeps to
+// the limit unless the user grew it, and "- None" only starts a section.
+function weeklyChange(name, ls) {
+  return (text) => {
     const rows = text.split('\n');
     const level = levels(rows);
     const start = rows.findIndex((r, k) => level[k] === 2 && r.trim() === '## Weekly status');
@@ -362,10 +362,14 @@ function weekly(vault, name, date, ls) {
     const end = level.findIndex((l, k) => k > start && l > 0 && l <= 2);
     const held = rows.slice(start + 1, end < 0 ? rows.length : end).filter((r, k) => level[start + 1 + k] === 0 && r.startsWith('- '));
     const count = held.length + ls.filter((l) => !held.some((r) => r.startsWith(l))).length;
-    if (count > WEEKLY_MAX) throw new Error(`${name} would hold ${count} weekly status lines: at most ${WEEKLY_MAX}, so it reads in five minutes`);
+    if (count > WEEKLY_MAX && count > held.length) throw new Error(`${name} would hold ${count} weekly status lines: at most ${WEEKLY_MAX}, so it reads in five minutes`);
     return ls.length ? addLines(text, ['## Weekly status'], ls) : text;
   };
-  if (update(vault, name, `# ${date}\n`, change)) console.log(`weekly status in ${name}`);
+}
+
+// Writes the weekly status and prints so once written.
+function weekly(vault, name, date, ls) {
+  if (update(vault, name, `# ${date}\n`, weeklyChange(name, ls))) console.log(`weekly status in ${name}`);
 }
 
 function main([command, planFile]) {
@@ -389,6 +393,8 @@ function main([command, planFile]) {
     weekly(vault, name, date, plan.weekly);
     return [];
   }
+  // The section limit is checked before any file moves; apply() adds no weekly status lines, so the check holds after it.
+  if (plan.weekly) weeklyChange(name, plan.weekly)(readNote(join(vault, name), name) ?? `# ${date}\n`);
   apply(vault, plan.files, date);
   if (plan.weekly) weekly(vault, name, date, plan.weekly);
   const body = review(vault, date, active, plan);

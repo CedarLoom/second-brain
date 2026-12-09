@@ -269,10 +269,26 @@ test('the weekly command writes only the weekly status, adds a line once and kee
   // The limit holds for the whole section, and an empty draft adds no "- None" to it.
   const more = Array.from({ length: 19 }, (_, k) => `- Win ${k} (source: chat)`);
   assert.match(weekly({ weekly: more }).stderr, /would hold 21 weekly status lines/);
-  assert.equal(weekly({ weekly: [] }).stdout, '');
+  assert.deepEqual([weekly({ weekly: [] })].map((r) => [r.status, r.stdout]), [[0, '']]);
   assert.equal(weekly([win]).status, 1);
   assert.equal(readFileSync(at(`daily/${day}.md`), 'utf8'),
     `# ${day}\n\nMy own note.\n\n## Weekly status\n\n${win}\n- Decided to launch in March (source: [billing](<../projects/billing.md>))\n`);
+});
+
+test('a daily run whose weekly status would pass the limit moves no file', () => {
+  const { at, apply } = scratch();
+  const day = today();
+  const full = Array.from({ length: 20 }, (_, k) => `- Win ${k} (source: chat)`);
+  writeFileSync(at(`daily/${day}.md`), `# ${day}\n\n## Weekly status\n\n${full.join('\n')}\n`);
+  writeFileSync(at('inbox/a.txt'), 'a');
+  const r = apply({ files: [{ file: 'a.txt', source: 'file a.txt 2026-12-06', add: [{ note: 'projects/a.md', heading: 'Log', lines: ['- 2026-12-06 A'] }] }], weekly: [win] });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /would hold 21/);
+  assert.deepEqual(readdirSync(at('inbox')), ['a.txt']);
+  assert.deepEqual(readdirSync(at('projects')), []);
+  // A section the user grew past the limit takes a run that adds nothing.
+  writeFileSync(at(`daily/${day}.md`), `# ${day}\n\n## Weekly status\n\n${full.join('\n')}\n${win}\n`);
+  assert.equal(apply({ files: [], weekly: [win] }).status, 0);
 });
 
 test('a plan with weekly null writes no weekly status, and a people/ note names a person only while the crm pack is on', () => {
