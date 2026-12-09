@@ -59,7 +59,7 @@ The agent adds to `people/Sam Lee.md`:
 
 Later, "/second-brain:ask what should I know before my 1:1 with Sam?" answers from that note, with the open commitments both ways when the `commitments` pack is on. The daily review, on its first run of the week, asks "in touch?" for your manager and reports after 14 days without a log line, and for stakeholders after 30.
 
-"Forget Sam Lee", asked in a session, lists the note and every line in your notes that names Sam by name, first name or alias, marking lines that match the first name alone, and deletes them after your yes. A heading or list line about Sam alone goes with the lines under it; a line naming others loses only Sam. Today's daily note then gets one line with the counts and no name. Lines in `rules.md`, raw files in `inbox/` and `archive/`, and session pointers in `inbox/` whose transcript names Sam are listed and kept; the next daily run files those in `inbox/` again, but nothing from the forget session. Files a rule skipped stay unread. It is the only deletion in the plugin.
+"Forget Sam Lee", asked in a session, lists the note and every line in your notes that names Sam by name, first name or alias, marking lines that match the first name alone, and deletes them after your yes. A heading or list line about Sam alone goes with the lines under it; a line naming others loses only Sam. Today's daily note then gets one line with the counts and no name. The [dashboard](#dashboard) is written again without Sam; if that run fails, the old page still shows Sam until a later run succeeds. Lines in `rules.md`, raw files in `inbox/` and `archive/`, and session pointers in `inbox/` whose transcript names Sam are listed and kept; the next daily run files those in `inbox/` again, but nothing from the forget session. Files a rule skipped stay unread. It is the only deletion in the plugin.
 
 Forbid in `rules.md` (`## Employer rules` or `## Your rules`): for example, health or family details about a person.
 
@@ -248,7 +248,7 @@ On macOS the vault may not be under `~/Desktop` or `~/Documents`. macOS privacy 
 | `/second-brain:ask <question>` | `$ask <question>` | `/ask <question>` | Answers the question from the vault alone, citing the note and line behind each claim, or says that the vault holds no answer |
 | `/second-brain:poc <idea>` | `$poc <idea>` | `/poc <idea>` | Builds a small proof of concept in `poc/<slug>/`. When [CedarLoom](https://github.com/CedarLoom/cedarloom) is installed and you name a repository, it files one issue there instead |
 | `/second-brain:ingest`, or "ingest this" | `$ingest`, or "ingest this" | `/ingest`, or "ingest this" | Copies the item you hand over, a file or pasted text, into `inbox/<project>/` or `inbox/general/` and says which; the daily run files it |
-| `/second-brain:daily` | `$daily` | `/daily` | Files the inbox into notes by the core and the packs that are on, archives the raw files and appends the day's review to `daily/<date>.md`; on Friday it also drafts the weekly status there |
+| `/second-brain:daily` | `$daily` | `/daily` | Files the inbox into notes by the core and the packs that are on, archives the raw files and appends the day's review to `daily/<date>.md`; on Friday it also drafts the weekly status there. Last, it writes the [dashboard](#dashboard) |
 | `/second-brain:weekly` | `$weekly` | `/weekly` | Drafts the weekly status for your manager into today's `daily/<date>.md`, each line with its note. It sends nothing |
 | `/second-brain:templates` | `$templates` | `/templates` | Lists the template packs and switches one on or off; a pack that is off by default needs your yes. Then asks the pack's setup questions |
 
@@ -340,6 +340,18 @@ launchd (macOS), saved as `~/Library/LaunchAgents/local.second-brain.daily.plist
 ```
 
 Load it with `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.second-brain.daily.plist`. The login shell (`zsh -l`) reads `~/.zprofile` for your `PATH`. When `node` or `claude` comes from a version manager set up in `~/.zshrc`, start the command with `PATH=...` as in the crontab line.
+
+## Dashboard
+
+The daily run ends with `node scripts/dashboard.mjs`; you can also run it yourself. It reads the vault and writes one page, `dashboard.html` in the config folder (`$SECOND_BRAIN_HOME`), readable only by you (mode 0600), and prints its path. Open it in a browser.
+
+The page shows who you work with, how often, where your wins cover your review criteria and what is promised both ways. An interaction is a dated line that names a person: a `## Log` line in `people/<name>.md`, a meeting under `## Meetings` that names the person or an alias, or an `owe`, `wait` or `seen` field.
+
+- Overview: four tiles (open and overdue commitments, wins without effect, audience members who saw a win) and all views: days since last contact against 14 and 30 days, interactions per person by source, contact per person per week, people by projects, the network of people and projects, wins per criterion with gaps first, wins per month by `kind`, and open commitments per person both ways.
+- Next review: strengths (the criteria with the most wins with an effect), gaps (no win), below target (wins, but none with an effect yet), then the criteria, people and commitments views.
+- A period picker offers the last 30, 90 or 120 days; open commitments count whatever their date. Light and dark follow your system. Every chart has a table of its values under it.
+
+The page holds names, organizations, relations, project and criterion names, dates and counts: no log text, no win text, no aliases and no mail addresses. Add `?share=1` to its address to name people by rank and hide organizations, for example for a screen share. It makes no network request and works offline: its policy allows only its own scripts, the libraries in `vendor/` ([Chart.js](https://www.chartjs.org/), [chartjs-chart-matrix](https://chartjs-chart-matrix.pages.dev/) and [Cytoscape.js](https://js.cytoscape.org/), each under the MIT license).
 
 ## Session pointers
 

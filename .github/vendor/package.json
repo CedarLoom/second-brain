@@ -1,0 +1,9 @@
+{
+  "private": true,
+  "description": "The libraries scripts/dashboard.mjs inlines from vendor/; .github/scripts/vendor-libs.mjs copies them there.",
+  "devDependencies": {
+    "chart.js": "4.6.2",
+    "chartjs-chart-matrix": "3.1.0",
+    "cytoscape": "3.35.0"
+  }
+}
