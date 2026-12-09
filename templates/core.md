@@ -53,13 +53,13 @@ Front matter fields sit in a note's front matter. Inline fields sit on a line as
 | `effect` | inline, win line | the effect, in one phrase |
 | `seen` | inline, win line | the persons who saw the win |
 | `criterion` | inline, win line | a criterion from `## Review criteria` in `goals.md` |
-| `project` | inline, any line in a daily note | a project note name |
+| `project` | inline, a line in a daily note or a person note's `## Log` | a project note name |
 
 ## Headings
 
 - Person note: `## Working with`, `## Log`.
 - Project note: `## Log`, `## Tasks`, `## Decisions`, `## Wins`, `## Commitments`.
-- Daily note: `## Meetings`, `## Wins`, `## Commitments`, `## Weekly status`, `## Review`.
+- Daily note: `## Log`, `## Meetings`, `## Wins`, `## Commitments`, `## Weekly status`, `## Review`.
 - `goals.md`: `## Goals`, `## Audience`, `## Review criteria`.
 - `rules.md`: `## Employer rules`, `## Your rules`.
 

@@ -83,7 +83,7 @@ test('the core defines its sections, places and field values', () => {
       kind: ['delivery', 'collaboration', 'docs', 'company', 'learned'], effect: null, seen: null, criterion: null, project: null,
     },
   });
-  assert.deepEqual(core.headings, ['## Working with', '## Log', '## Log', '## Tasks', '## Decisions', '## Wins', '## Commitments', '## Meetings', '## Wins',
+  assert.deepEqual(core.headings, ['## Working with', '## Log', '## Log', '## Tasks', '## Decisions', '## Wins', '## Commitments', '## Log', '## Meetings', '## Wins',
     '## Commitments', '## Weekly status', '## Review', '## Goals', '## Audience', '## Review criteria', '## Employer rules', '## Your rules']);
 });
 
