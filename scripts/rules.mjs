@@ -23,10 +23,13 @@ export function readRules(vault) {
 
 // shortcut: reads files as UTF-8, so only plain-text content matches; in .msg (UTF-16), .docx, .pdf and other binary formats only the
 // file name does, and the ingest agent judges the content by the rules it has in context. Decode per format if that matters.
-const ruleFor = (rules, file) => {
-  const text = `${basename(file)}\n${readFileSync(file, 'utf8')}`.toLowerCase();
+const ruleFor = (rules, file, content = readFileSync(file, 'utf8')) => {
+  const text = `${basename(file)}\n${content}`.toLowerCase();
   return rules.find((r) => r.terms.some((t) => text.includes(t)));
 };
+
+// A `## Review` section up to the next `## ` heading or the end.
+const REVIEW = /^## Review\b[\s\S]*?(?=\n## |(?![\s\S]))/gm;
 
 // Moves the file out of the inbox's way without overwriting anything, and logs the date, its stored name and the rule, never its content.
 export function skip(vault, file, heading) {
@@ -58,18 +61,31 @@ export function screen(vault) {
     });
 }
 
-// Markdown notes outside the inbox, which screen covers; nothing is moved or changed.
+// Markdown notes outside the inbox, which screen covers; nothing is moved or changed. An unreadable entry is reported and the audit goes on.
+// A daily note's review repeats the notes and names each conflict's rule, so it would flag itself: it is left out.
 export function audit(vault) {
   const rules = readRules(vault);
   const found = [];
   const walk = (dir) => {
-    for (const e of readdirSync(dir, { withFileTypes: true })) {
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch (err) {
+      console.error(`second-brain: ${relative(vault, dir)} not audited: ${err.message}`);
+      return;
+    }
+    for (const e of entries) {
       const p = join(dir, e.name);
       if (e.name.startsWith('.')) continue;
       if (e.isDirectory() && p !== join(vault, 'inbox')) walk(p);
       else if (e.isFile() && e.name.endsWith('.md') && !(dir === vault && (e.name === 'rules.md' || e.name === 'goals.md'))) {
-        const rule = ruleFor(rules, p);
-        if (rule) found.push(`${relative(vault, p)}\t${rule.heading}`);
+        try {
+          const text = readFileSync(p, 'utf8');
+          const rule = ruleFor(rules, p, dir === join(vault, 'daily') ? text.replace(REVIEW, '') : text);
+          if (rule) found.push(`${relative(vault, p)}\t${rule.heading}`);
+        } catch (err) {
+          console.error(`second-brain: ${relative(vault, p)} not audited: ${err.message}`);
+        }
       }
     }
   };
