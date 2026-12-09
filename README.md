@@ -59,7 +59,7 @@ The agent adds to `people/Sam Lee.md`:
 
 Later, "/second-brain:ask what should I know before my 1:1 with Sam?" answers from that note, with the open commitments both ways when the `commitments` pack is on. The weekly review asks "in touch?" for your manager and reports after 14 days without a log line, and for stakeholders after 30.
 
-"Forget Sam Lee", in a session, lists the note and every line that mentions Sam, and deletes them after your yes. Today's daily note then gets one line with the counts and no name. Lines in `rules.md` and raw files in `inbox/` and `archive/` are listed and kept. It is the only deletion in the plugin.
+"Forget Sam Lee", in a session, lists the note and every line that mentions Sam, and deletes them after your yes. Today's daily note then gets one line with the counts and no name. Lines in `rules.md` and raw files in `inbox/` and `archive/` are listed and kept; the next daily run files those in `inbox/` again. It is the only deletion in the plugin.
 
 Forbid in `rules.md` (`## Employer rules` or `## Your rules`): for example, health or family details about a person.
 

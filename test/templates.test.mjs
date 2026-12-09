@@ -169,3 +169,7 @@ test('the pack check passes a good pack and names each break', () => {
   ];
   for (const [text, file, errors] of cases) assert.deepEqual(checkPack(text, file), errors, errors[0]);
 });
+
+test('the crm pack stays off until the user agrees', () => {
+  assert.match(readFileSync(`${dir}crm.md`, 'utf8'), /^---\nid: crm\ntitle: People notes\nsummary: .+\nsetup: off\n---\n/);
+});
