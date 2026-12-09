@@ -14,15 +14,15 @@ This skill writes no person note and no goal itself. A pack's `## Setup` writes 
 
 ## Basic and full
 
-The user may add `full` to the command. On a first setup, `full` runs rounds 1 to 5. Without `full`, run the basic setup:
+The user may add `full` to the command. On a first setup, `full` runs rounds 1 to 5. On a first setup without `full`, run the basic setup:
 
 1. Run round 1.
-2. Run `node vault.mjs templates`. For each pack whose `<plugin root>/templates/<id>.md` front matter has `setup: on`, run `node vault.mjs templates add <id>`. On an error, show it and stop.
-3. Run no further round. In the report, name what `full` or a rerun would add: round 2 to choose other packs, round 3 for the packs' setup, round 4 for the employer, round 5 for the user's rules.
+2. Run `node vault.mjs templates`. For each pack it lists as off whose `<plugin root>/templates/<id>.md` front matter has `setup: on`, run `node vault.mjs templates add <id>`. On an error, show it and stop.
+3. Run no further round. In the report, name the rounds `full` adds, which a rerun of brain-setup offers: round 2 to choose other packs, round 3 for the packs' setup, round 4 for the employer, round 5 for the user's rules.
 
 ## Rerun
 
-The session start context names the vault once it is set up. Then, with or without `full`, skip round 1 and ask which of rounds 2 to 5 to run: templates, pack setup, employer, rules. Run only those. Change only what those rounds write; every other note and config key keeps its value. When the user picks round 2 but not round 3, the packs round 2 switches on get their setup right after it; the setup of a pack already on runs only in round 3.
+A rerun is a setup where the session start context names the vault, or where round 1 already ran in this session. On a rerun, with or without `full`, skip round 1 and ask which of rounds 2 to 5 to run: templates, pack setup, employer, rules. Run only those. Change only what those rounds write; every other note and config key keeps its value. When the user picks round 2 but not round 3, the packs round 2 switches on get their setup right after it; the setup of a pack already on runs only in round 3.
 
 ## 1. Vault folder
 
@@ -41,7 +41,7 @@ Done when the config holds the chosen packs. Each `add` and `remove` prints the 
 
 ## 3. Pack setup
 
-For each pack that is on, in config order, read its `## Setup` in `<plugin root>/templates/<id>.md`. Ask its questions one at a time and do what it says with the answers, by `<plugin root>/templates/core.md`. Skip a pack without `## Setup`. When round 2 ran `add` or `remove`, the packs are the list its last run printed, even an empty one; else the active templates the session start names.
+For each pack that is on, in config order, read its `## Setup` in `<plugin root>/templates/<id>.md`. Ask its questions one at a time and do what it says with the answers, by `<plugin root>/templates/core.md`. Skip a pack without `## Setup`. When round 2 ran `add` or `remove`, the packs are the list its last run printed, even an empty one; else the `templates` list in the config file the session start names.
 
 - Goals in `goals.md` count in any shape, such as `## <goal>` with `Target:` from an older setup. A pack's setup asks only for what is missing and moves or rewrites none of them.
 - When the user picked this round on a rerun, show what each pack's setup wrote before, and change only what the user asks.
