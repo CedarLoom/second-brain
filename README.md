@@ -7,7 +7,7 @@ It is one plugin for Claude Code, Codex and Antigravity. It installs alone and n
 ## Requirements
 
 - [Node.js](https://nodejs.org/) 22 or later on the PATH. Check with `node --version`. The scripts use Node.js alone and install nothing.
-- Claude Code, Codex or Antigravity.
+- Claude Code, Codex or Antigravity (`agy` 1.5.25 or later, which sends `rootConversationId` to hooks).
 
 ## Install
 
