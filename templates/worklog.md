@@ -13,7 +13,7 @@ setup: on
 
 ## Ingest
 
-Add one line under `## Wins` in `projects/<name>.md` when the win belongs to a project, else in `daily/<date>.md`:
+Add one line under `## Wins` in `projects/<name>.md` when the win belongs to a project, else in today's `daily/<date>.md`. The date is the day of the win, else of its source:
 
 ```md
 - YYYY-MM-DD <what> [kind:: <kind>] [effect:: <what changed>] [criterion:: <name>] (source: ...)
@@ -23,7 +23,7 @@ Add one line under `## Wins` in `projects/<name>.md` when the win belongs to a p
 - An unknown effect leaves out `[effect::]`. Never guess an effect.
 - Credit by others adds `[seen:: <person>]`.
 - `[criterion::]` takes only a name from `### Criteria` under `## Review criteria` in `goals.md`. No name fits: leave the field out.
-- The same win from two sources stays one line with both sources, such as `(source: chat; mail 2026-12-01 "Release")`.
+- The same win from two sources stays one line. A session adds the second source to that line, such as `(source: chat; mail 2026-12-01 "Release")`. The daily run only adds lines, so it leaves a win already under `## Wins` as it is.
 
 ## Review
 
@@ -31,8 +31,8 @@ First run of the week, under the pack's heading:
 
 - The wins of the last 7 days, each with its note.
 - Wins older than 14 days without `[effect::]`, each as "effect yet?".
-- Each goal under `## Goals` and each criterion under `### Criteria` that no win of the last 30 days serves.
-- Four weeks before a date under `### Review dates` in `goals.md`: "review in 4 weeks: build the brag document?".
+- Each goal in `goals.md` and each criterion under `### Criteria` that no win of the last 30 days serves. A win serves a goal when its line or its project note names the goal, and a criterion by its `[criterion::]`.
+- When a date under `### Review dates` in `goals.md` is 22 to 28 days away: "review in 4 weeks: build the brag document?".
 
 ## Ask
 
@@ -55,4 +55,4 @@ First run of the week, under the pack's heading:
 
 2. Ask for the audience: the people who should see the user's work. Write one line per person under `## Audience` in `goals.md`, such as `- <person>`.
 
-Add what is missing. Keep the goals and people already there.
+Ask only for what `goals.md` lacks, and keep the goals and people already in it.
