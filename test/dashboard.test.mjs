@@ -29,14 +29,14 @@ function scratch() {
 const PLANTED = ['PLANTED-AUDIENCE', 'PLANTED-ROLE', 'PLANTED-LINKNOTE', 'PLANTED-DASH', 'PLANTED-SUBJECT', 'PLANTED-OWE', 'PLANTED-FENCE', 'PLANTED-LOG', 'PLANTED-WIN', 'PLANTED-EFFECT', 'PLANTED-MEETING', 'Sammy', 'sam@example.com', 'ops@example.com'];
 
 function fixture(write) {
-  // Aliases as a list without indent; "May" is also an everyday word.
-  write('people/Sam Lee.md', '---\naliases:\n- Sammy\n- sam@example.com\norg: Acme\nrelation: manager\n---\n\n## Working with\n\n## Log\n- 2026-12-01 PLANTED-LOG review [project:: [[billing]]] (source: chat)\n');
+  // Aliases as a flow list, a quoted alias keeps its comma; "May" is also an everyday word.
+  write('people/Sam Lee.md', '---\naliases: [Sammy, "Lee, Sam", sam@example.com]\norg: Acme\nrelation: manager\n---\n\n## Working with\n\n## Log\n- 2026-12-01 PLANTED-LOG review [project:: [[billing]]] (source: chat)\n');
   write('people/Riya Patel.md', '---\naliases:\n  - Riya\n  - May\norg: Globex\nrelation: stakeholder\n---\n\n## Log\n- 2026-11-15 Asked for pricing (source: chat "[project:: billing]")\n');
   // A project note named with a mail address stays off the page.
   write('projects/ops@example.com.md', '# ops\n');
   write(
     'goals.md',
-    '# Goals\n\n## Audience\n- Riya Patel: PLANTED-AUDIENCE\n- Dana Fox (PLANTED-ROLE)\n- [[Kim Ng]] PLANTED-LINKNOTE\n- Lee Wu \u2014 PLANTED-DASH\n\n## Review criteria\n\n### Criteria\n- Customer impact: at Senior: ships; at Staff: shapes (source: Ladder, Impact)\n- Mentoring: at Senior: helps; at Staff: grows (source: Ladder, Leadership)\n- Technical scope: at Senior: team; at Staff: org (source: Ladder, Scope)\n',
+    '# Goals\n\n## Audience\n- Riya Patel: PLANTED-AUDIENCE\n- Dana Fox (PLANTED-ROLE)\n- [[Kim Ng]] PLANTED-LINKNOTE\n- Lee Wu \u2014 PLANTED-DASH\n\n## Review criteria\n\n### Criteria\n- Customer impact (IC): at Senior: ships; at Staff: shapes (source: Ladder, Impact)\n- Mentoring: at Senior: helps; at Staff: grows (source: Ladder, Leadership)\n- Technical scope: at Senior: team; at Staff: org (source: Ladder, Scope)\n',
   );
   write(
     'projects/billing.md',
@@ -53,13 +53,13 @@ function fixture(write) {
       '```',
       '',
       '## Wins',
-      '- 2026-11-20 Shipped the PLANTED-WIN page [kind:: delivery] [effect:: PLANTED-EFFECT] [seen:: Riya Patel] [criterion:: Customer impact] (source: chat)',
+      '- 2026-11-20 Shipped the PLANTED-WIN page [kind:: delivery] [effect:: PLANTED-EFFECT] [seen:: Riya Patel] [criterion:: Customer impact (IC)] (source: chat)',
       '- 2026-11-25 Wrote the docs [kind:: docs] [criterion:: mentoring] (source: chat)',
       '',
       '## Commitments',
       '- [ ] Send the review [owe:: [[Riya Patel]]] [due:: 2026-11-01] (source: chat 2026-10-20)',
       '  - moved to 2026-12-30 (source: chat 2026-10-25)',
-      '- [x] Budget [wait:: sam@example.com] [completion:: 2026-11-02] (source: chat 2026-10-21)',
+      '- [x] Budget [wait:: [[Lee, Sam]]] [completion:: 2026-11-02] (source: chat 2026-10-21)',
       // A field and a due marker in the source belong to the source.
       '- [ ] Numbers [wait:: Kim Ng] (source: file notes.txt \u{1F4C5} 2026-11-03 "Re: [owe:: PLANTED-SUBJECT]")',
       '- [ ] Pair on it [owe:: Ann Bell, Bo Chen] [due:: 2026-11-02] (source: chat 2026-11-01)',
@@ -104,7 +104,7 @@ test('the dashboard embeds the counts of the vault and none of its free text, al
     plain('Doe, Jane'),
   ]);
   assert.deepEqual(data.projects, ['billing']);
-  assert.deepEqual(data.criteria, ['Customer impact', 'Mentoring', 'Technical scope']);
+  assert.deepEqual(data.criteria, ['Customer impact (IC)', 'Mentoring', 'Technical scope']);
   assert.deepEqual(data.audience, [0, 2, 3, 4]);
   const key = (x) => `${x.d} ${x.s} ${x.p} ${x.j}`;
   assert.deepEqual(data.interactions.map(key).sort(), [

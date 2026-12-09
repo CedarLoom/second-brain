@@ -57,7 +57,7 @@ function nameOf(raw) {
   return n.split(/\s+/).length <= 4 ? n : '';
 }
 
-// The front matter keys: a value, or a list written as [a, b] or as "- a" rows.
+// The front matter keys: a value, or a list written as [a, "b, c"] or as "- a" rows.
 function frontMatter(text) {
   const out = {};
   let last = null;
@@ -66,7 +66,7 @@ function frontMatter(text) {
     if (kv) {
       last = kv[1];
       const v = kv[2];
-      out[last] = v.startsWith('[') && v.endsWith(']') && !v.startsWith('[[') ? v.slice(1, -1).split(',').map(clean).filter(Boolean) : v ? clean(v) : [];
+      out[last] = v.startsWith('[') && v.endsWith(']') && !v.startsWith('[[') ? (v.slice(1, -1).match(/\s*(?:"[^"]*"|'[^']*'|[^,]+)/g) ?? []).map(clean).filter(Boolean) : v ? clean(v) : [];
     } else if (last && Array.isArray(out[last]) && /^\s*-\s+\S/.test(row)) out[last].push(clean(row.replace(/^\s*-\s+/, '')));
   }
   return out;
@@ -153,7 +153,7 @@ function collect(vault, today) {
     ...new Set(
       goals
         .filter(({ h2, h3, row }) => h2 === 'Review criteria' && h3 === 'Criteria' && row.startsWith('- '))
-        .map(({ row }) => clean(row.slice(2).split(':')[0].replace(/\s*\(.*$/, '')))
+        .map(({ row }) => clean(row.slice(2).split(':')[0]))
         .filter(Boolean),
     ),
   ];
