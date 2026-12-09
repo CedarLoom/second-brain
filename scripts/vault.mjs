@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 export const DIRS = ['inbox', 'archive', 'projects', 'people', 'daily', 'research', 'poc'];
 export const FILES = {
   'goals.md': '# Goals\n\nWhat you want to achieve at work, and who should see it.\n',
-  'rules.md': '# Rules\n\nWhat may and may not go into this vault, under your employer\'s rules.\n',
+  'rules.md': '# Rules\n\nWhat may and may not go into this vault, under your employer\'s rules.\n\n## Employer rules\n\n## Your rules\n',
 };
 
 export function homeDir() {

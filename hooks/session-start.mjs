@@ -1,4 +1,4 @@
-// SessionStart hook (Claude Code, Codex, Gemini CLI): creates what is missing in the configured vault and tells the session where it is.
+// SessionStart hook (Claude Code, Codex, Antigravity): creates what is missing in the configured vault and tells the session where it is.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { configPath, ensureVault, loadConfig, packs, templatesDir } from '../scripts/vault.mjs';
@@ -38,10 +38,14 @@ try {
     const head = `second-brain vault: ${ensureVault(config.vault)} (config ${configPath()}).\n${templateLines(config.templates)}`;
     line = `${head}\n\n${guide(config.vault, 9000 - head.length)}`;
   } else {
-    line = `second-brain: no vault set up yet (no ${configPath()}). When the user asks for one, have them run the second-brain brain-setup skill (/second-brain:brain-setup in Claude Code, $brain-setup in Codex).`;
+    line = `second-brain: no vault set up yet (no ${configPath()}). When the user asks for one, have them run the second-brain brain-setup skill (/second-brain:brain-setup in Claude Code, $brain-setup in Codex, /brain-setup in Antigravity).`;
   }
 } catch (e) {
   // Surfaced to the session, so the agent can tell the user what to fix.
   line = `second-brain: ${e.message}`;
 }
-process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: event, additionalContext: line } }));
+// Antigravity names itself in its hook command and takes context as an injected system message.
+const output = process.argv[2] === 'antigravity'
+  ? { injectSteps: [{ systemMessage: { systemMessage: line } }] }
+  : { hookSpecificOutput: { hookEventName: event, additionalContext: line } };
+process.stdout.write(JSON.stringify(output));

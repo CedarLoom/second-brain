@@ -1,4 +1,4 @@
-// Lint of the manifests for Claude Code, Codex and Gemini CLI: valid JSON, one name and version, every path they name exists,
+// Lint of the manifests for Claude Code, Codex and Antigravity: valid JSON, one name and version, every path they name exists,
 // and each hook command runs as its agent runs it.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -10,13 +10,13 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const read = (p) => JSON.parse(readFileSync(join(root, p), 'utf8'));
-const manifests = ['.claude-plugin/plugin.json', '.codex-plugin/plugin.json', 'gemini-extension.json'];
+const manifests = ['.claude-plugin/plugin.json', '.codex-plugin/plugin.json', '.antigravity-plugin/plugin.json'];
 
 test('every manifest parses and names the same plugin and version', () => {
   const [claude, ...others] = manifests.map(read);
   assert.match(claude.version, /^\d+\.\d+\.\d+$/);
   assert.equal(claude.name, 'second-brain');
-  for (const m of others) assert.deepEqual([m.name, m.version], [claude.name, claude.version]);
+  for (const m of others) assert.deepEqual([m.name, m.version, m.description], [claude.name, claude.version, claude.description]);
   for (const m of [claude, ...others]) assert.ok(m.description?.length > 0);
 });
 
@@ -30,29 +30,32 @@ test('every path the Codex manifest names exists', () => {
   for (const p of [codex.hooks, codex.skills]) assert.ok(existsSync(join(root, p)), p);
 });
 
-// Claude Code and Gemini CLI both load hooks/hooks.json: Claude Code sets CLAUDE_PLUGIN_ROOT, Gemini CLI substitutes ${extensionPath}.
-test('each agent\'s SessionStart hook command runs and returns context', () => {
+// Claude Code loads hooks/hooks.json and sets CLAUDE_PLUGIN_ROOT, Codex loads hooks/codex.json and sets PLUGIN_ROOT.
+// Antigravity loads hooks.json at the plugin root, keyed by hook name, and starts its commands in the plugin folder.
+const antigravity = (event) => read('hooks.json')['second-brain'][event][0].command;
+
+test('each agent\'s SessionStart hook command runs and returns context in its agent\'s shape', () => {
   const [claude] = read('hooks/hooks.json').hooks.SessionStart[0].hooks;
   const [codex] = read('hooks/codex.json').hooks.SessionStart[0].hooks;
   const home = mkdtempSync(join(tmpdir(), 'second-brain-'));
   try {
     const cases = [
-      ['Claude Code', claude.command, { CLAUDE_PLUGIN_ROOT: root }],
-      ['Gemini CLI', claude.command.replaceAll('${extensionPath}', root), {}],
-      ['Codex', codex.command, { PLUGIN_ROOT: root }],
+      ['Claude Code', claude.command, { CLAUDE_PLUGIN_ROOT: root }, (o) => o.hookSpecificOutput.additionalContext],
+      ['Codex', codex.command, { PLUGIN_ROOT: root }, (o) => o.hookSpecificOutput.additionalContext],
+      ['Antigravity', antigravity('SessionStart'), {}, (o) => o.injectSteps[0].systemMessage.systemMessage],
     ];
-    for (const [agent, command, env] of cases) {
-      const r = spawnSync('sh', ['-c', command], { env: { PATH: process.env.PATH, HOME: home, ...env }, input: '{"hook_event_name":"SessionStart"}', encoding: 'utf8' });
+    for (const [agent, command, env, context] of cases) {
+      const r = spawnSync('sh', ['-c', command], { cwd: root, env: { PATH: process.env.PATH, HOME: home, ...env }, input: '{"hook_event_name":"SessionStart","hookEventName":"SessionStart"}', encoding: 'utf8' });
       assert.equal(r.status, 0, `${agent}: ${r.stderr}`);
-      assert.match(JSON.parse(r.stdout).hookSpecificOutput.additionalContext, /^second-brain/, agent);
+      assert.match(context(JSON.parse(r.stdout)), /^second-brain/, agent);
     }
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
 });
 
-// Codex also sets CLAUDE_PLUGIN_ROOT for compatibility; Gemini CLI sets GEMINI_SESSION_ID.
-test('each agent\'s SessionEnd hook command writes a pointer that names its agent', () => {
+// Codex also sets CLAUDE_PLUGIN_ROOT for compatibility. Antigravity writes its pointer on Stop.
+test('each agent\'s session end hook command writes a pointer that names its agent', () => {
   const [claude] = read('hooks/hooks.json').hooks.SessionEnd[0].hooks;
   const [codex] = read('hooks/codex.json').hooks.SessionEnd[0].hooks;
   const home = mkdtempSync(join(tmpdir(), 'second-brain-'));
@@ -60,14 +63,14 @@ test('each agent\'s SessionEnd hook command writes a pointer that names its agen
     const env = { PATH: process.env.PATH, HOME: home };
     assert.equal(spawnSync(process.execPath, [join(root, 'scripts/vault.mjs'), 'init', '--vault', '~/brain'], { env }).status, 0);
     const cases = [
-      ['claude-code', claude.command, { CLAUDE_PLUGIN_ROOT: root }],
-      ['gemini-cli', claude.command.replaceAll('${extensionPath}', root), { GEMINI_SESSION_ID: 's2' }],
-      ['codex', codex.command, { PLUGIN_ROOT: root, CLAUDE_PLUGIN_ROOT: root }],
+      ['claude-code', claude.command, { CLAUDE_PLUGIN_ROOT: root }, { hook_event_name: 'SessionEnd', session_id: 'claude-code', transcript_path: '/t.jsonl', cwd: '/w/p' }, ''],
+      ['codex', codex.command, { PLUGIN_ROOT: root, CLAUDE_PLUGIN_ROOT: root }, { hook_event_name: 'SessionEnd', session_id: 'codex', transcript_path: '/t.jsonl', cwd: '/w/p' }, ''],
+      ['antigravity', antigravity('Stop'), {}, { hookEventName: 'Stop', conversationId: 'antigravity', transcriptPath: '/t.jsonl', cwd: '/w/p', executionNum: 0, fullyIdle: true }, '{"decision":"stop"}'],
     ];
-    for (const [agent, command, extra] of cases) {
-      const input = JSON.stringify({ hook_event_name: 'SessionEnd', session_id: agent, transcript_path: '/t.jsonl', cwd: '/w/p' });
-      const r = spawnSync('sh', ['-c', command], { env: { ...env, ...extra }, input, encoding: 'utf8' });
+    for (const [agent, command, extra, event, stdout] of cases) {
+      const r = spawnSync('sh', ['-c', command], { cwd: root, env: { ...env, ...extra }, input: JSON.stringify(event), encoding: 'utf8' });
       assert.equal(r.status, 0, `${agent}: ${r.stderr}`);
+      assert.equal(r.stdout, stdout, agent);
       const [file] = readdirSync(join(home, 'brain/inbox')).filter((f) => f.endsWith(`-${agent}.json`));
       assert.equal(JSON.parse(readFileSync(join(home, 'brain/inbox', file), 'utf8')).agent, agent);
     }

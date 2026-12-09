@@ -20,7 +20,7 @@ The scripts are in `<plugin root>/scripts/`, where the plugin root is two folder
    - `.txt`, `.md` and other `.json` files: notes or data the user dropped in.
 5. Decide for each file, by the rules and goals of the session context; leave out what a rule forbids:
    - `source`: one line. A mail: `<sender>, <date as YYYY-MM-DD>, <subject>`. A pointer: `session <session_id> (<agent>, <project>), <date of ended_at>`. Another file: `<file name>, <date it was last changed>`.
-   - `project`: the name of a note in `projects/` without `.md`; reuse an existing name when the file belongs to it. A pointer's project is its `project` field. A new project gets a short lowercase name with hyphens.
+   - `project`: the name of a note in `projects/` without `.md`; reuse an existing name when the file belongs to it. A pointer's project is its `project` field; when that is `null`, take the project from the transcript. A new project gets a short lowercase name with hyphens.
    - `tasks`: work the user must do or follow up on, each one line in the imperative, with `due` as `YYYY-MM-DD` when the source names a date.
    - `mentions`: things that may need action that nobody asked the user for, each one line.
    - `notes`: facts worth keeping, such as decisions, dates and people's roles, each one line.
