@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Templates
 
-A template is a pack file in `<plugin root>/templates/`, where the plugin root is two folders above this skill's folder. The config's `templates` list holds the packs that are on, in the order the daily run applies them.
+A template is a pack file in `<plugin root>/templates/`, where the plugin root is two folders above this skill's folder. The config's `templates` list holds the packs that are on. The session start names them in this order.
 
 1. Run `node <plugin root>/scripts/vault.mjs templates`. It prints one pack per line: id, title, on or off, and summary, separated by tabs. On an error, show the message to the user and stop. Show the packs to the user and ask which to switch on or off, unless the user's text after the command names it.
 2. Switch a pack on:

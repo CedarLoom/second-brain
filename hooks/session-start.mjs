@@ -26,7 +26,9 @@ function templateLines(active) {
       ? `second-brain active template: ${id}, file ${join(templatesDir, `${id}.md`)}.`
       : `second-brain: template "${id}" has no pack file in this version; it is skipped.`);
   }
-  return lines.join('\n');
+  const text = lines.join('\n');
+  // A long list would crowd out the rules and goals, so it is named instead.
+  return text.length < 3000 ? text : `${lines[0]}\nsecond-brain active templates: the "templates" list in ${configPath()}, each file ${join(templatesDir, '<id>.md')}; an id without a file is skipped.`;
 }
 
 let event = 'SessionStart';

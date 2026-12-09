@@ -197,7 +197,7 @@ The config is `config.json` in the folder `$SECOND_BRAIN_HOME`, by default `~/.c
 
 - `vault`: the vault folder, an absolute path or one that starts with `~/`.
 - `thresholds`: numbers of 0 or more that the plugin's features read.
-- `templates`: the ids of the template packs that are on, in the order the daily run applies them. A missing key means none.
+- `templates`: the ids of the template packs that are on. The session start names them in this order. A missing key means none.
 
 ## Templates
 
