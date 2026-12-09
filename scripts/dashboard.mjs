@@ -213,7 +213,7 @@ function collect(vault, today) {
   // An alias stays out of the page.
   const names = spelled.map(([k, p]) => [new RegExp(`(?<![\\p{L}\\p{N}_])${k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}_])`, 'u'), p]);
   for (const m of meetings) {
-    const text = m.text.join('\n');
+    const text = m.text.join('\n').normalize('NFC');
     const j = project(fields(text).project);
     for (const p of new Set(names.filter(([re]) => re.test(text)).map(([, p]) => p))) contact(p, m.date, 'meeting', j);
   }

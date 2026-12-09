@@ -134,6 +134,17 @@ test('the dashboard embeds the counts of the vault and none of its free text, al
   ]);
 });
 
+test('a meeting names a person in another Unicode form of the same name', () => {
+  const { home, run, write } = scratch();
+  write('people/Jos\u00e9.md', '# Jos\u00e9\n');
+  write('daily/2026-11-30.md', '# 2026-11-30\n\n## Meetings\n\n### 09:00 Lunch with Jose\u0301\n');
+  const r = run('dashboard.mjs');
+  assert.equal(r.status, 0, r.stderr);
+  const html = readFileSync(join(home, 'config/dashboard.html'), 'utf8');
+  const data = JSON.parse(html.match(/<script type="application\/json" id="data">(.*?)<\/script>/s)[1]);
+  assert.deepEqual(data.interactions, [{ p: 0, d: '2026-11-30', s: 'meeting', j: -1 }]);
+});
+
 test('the dashboard refuses a config folder inside the vault and writes nothing there', () => {
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'second-brain-')));
   dirs.push(home);
