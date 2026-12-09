@@ -33,7 +33,7 @@ Done when the script prints the vault path.
 ## 2. Templates
 
 1. Run `node vault.mjs templates`. It prints one pack per line: id, title, on or off, and summary, separated by tabs. On an error, show the message to the user and stop.
-2. Read the front matter of each `<plugin root>/templates/<id>.md`. Show the packs with their summaries. When round 1 ran in this session, pre-select each pack with `setup: on`; else pre-select the packs that are on.
+2. Read the front matter of each `<plugin root>/templates/<id>.md`. Show the packs with their summaries. On a first setup, pre-select each pack with `setup: on`; on a rerun, pre-select the packs that are on.
 3. Ask the user to confirm or change the choice. Before switching on a pack with `setup: off`, tell the user what it files, from its summary and `## When`, and ask for an explicit yes. Without a yes, leave it off.
 4. For each chosen pack that is off, run `node vault.mjs templates add <id>`. For each pack that is on and not chosen, run `node vault.mjs templates remove <id>`; its notes stay in the vault. On an error, show it and stop.
 
