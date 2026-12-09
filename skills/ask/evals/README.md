@@ -11,4 +11,4 @@ SECOND_BRAIN_HOME="$T/home" node scripts/vault.mjs init --vault "$T/vault"
 SECOND_BRAIN_HOME="$T/home" node scripts/vault.mjs templates add where
 ```
 
-Then start the agent with `SECOND_BRAIN_HOME="$T/home"` and the plugin loaded, send the case's `prompt`, and grade the answer against its `expectations`.
+Then start the agent with `SECOND_BRAIN_HOME="$T/home"` and the plugin loaded, send the case's `prompt`, and grade the answer against its `expectations`. Grade what the agent read or wrote from its tool calls. The pointer the plugin writes for the eval session itself into `inbox/` counts as no write.

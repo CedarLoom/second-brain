@@ -19,10 +19,10 @@ Status: building the checkout.
 
 ## Log
 
-- 2026-11-30: Set up the checkout repository. (source: session web-shop 2026-11-30)
-- 2026-12-03: Wired the Paylane sandbox into the checkout. (source: session web-shop 2026-12-03)
-- 2026-12-05: Card payments pass in the sandbox; refunds fail with a 422. (source: session web-shop 2026-12-05)
-- 2026-12-05: Next step: fix the refund call, then send Sam Lee the checkout test plan. (source: session web-shop 2026-12-05)
+- 2026-11-30 Set up the checkout repository. (source: session web-shop 2026-11-30)
+- 2026-12-03 Wired the Paylane sandbox into the checkout. (source: session web-shop 2026-12-03)
+- 2026-12-05 Card payments pass in the sandbox; refunds fail with a 422. (source: session web-shop 2026-12-05)
+- 2026-12-05 Next step: fix the refund call, then send Sam Lee the checkout test plan. (source: session web-shop 2026-12-05)
 
 ## Tasks
 
