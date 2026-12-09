@@ -14,7 +14,7 @@ Each case names the template it needs. The core is always on. Switch a pack on w
 
 | Use case | Template | Status |
 |---|---|---|
-| Work log and wins | `worklog` | Planned |
+| Work log and wins | `worklog` | Available |
 | People notes | `crm`, off until you agree | Planned |
 | Commitments | `commitments` | Planned |
 | Meeting prep and follow-up | core, plus `crm` for 1:1 prep | Planned |
@@ -25,17 +25,17 @@ Each case names the template it needs. The core is always on. Switch a pack on w
 
 ### Work log and wins
 
-Template `worklog`. Planned: [#26](https://github.com/CedarLoom/second-brain/issues/26), [#4](https://github.com/CedarLoom/second-brain/issues/4).
+Template `worklog`. Its setup asks for your goals of the year with target dates, and for the people who should see your work.
 
 You say: "Shipped the new billing page today. Riya said support tickets dropped by a third."
 
-The agent adds a win under `## Wins` in `projects/billing-page.md`, or in `daily/<date>.md` when no project fits, and links it to a goal in `goals.md`:
+The agent adds a win under `## Wins` in `projects/billing-page.md`, or in `daily/<date>.md` when no project fits. It links the win to a review criterion from `goals.md` when one fits:
 
 ```markdown
-- Shipped the new billing page [kind:: delivery] [effect:: support tickets down a third] [seen:: Riya Patel] [criterion:: Customer impact] (source: chat)
+- 2026-12-09 Shipped the new billing page [kind:: delivery] [effect:: support tickets down a third] [seen:: Riya Patel] [criterion:: Customer impact] (source: chat)
 ```
 
-Later, "/second-brain:ask what did I deliver toward my goals this half?" lists the wins by goal, each with its note. [CedarLoom/track-record#13](https://github.com/CedarLoom/track-record/issues/13) (planned) turns the wins into candidate entries.
+Later, "/second-brain:ask what did I deliver toward my goals this half?" lists the wins by goal, each with its note. The weekly review lists the week's wins, asks for the effect of older wins and names goals without a recent win. "Brag document for 2026" builds one in the reply and stores it nowhere. [CedarLoom/track-record#13](https://github.com/CedarLoom/track-record/issues/13) (planned) turns the wins into candidate entries.
 
 Forbid in `rules.md` (`## Employer rules` or `## Your rules`): for example, revenue figures in a win.
 
