@@ -4,6 +4,128 @@ second-brain is a local Markdown vault for your work, kept by your coding agent.
 
 It is one plugin for Claude Code, Codex and Antigravity. It installs alone and never requires the [CedarLoom](https://github.com/CedarLoom/cedarloom) plugins.
 
+[Use cases](#use-cases) shows what you say, what the agent files and what comes back later.
+
+## Use cases
+
+Each case names the template it needs. The core is always on. Switch a pack on with the templates skill (`/second-brain:templates`); brain-setup will offer the packs once [#25](https://github.com/CedarLoom/second-brain/issues/25) ships. A planned case names the issue that delivers it.
+
+`rules.md` is where you forbid content in every case: `## Employer rules` holds what the employer skill noted from your company documents, `## Your rules` your own rules in your words. See [Rules](#rules).
+
+| Use case | Template | Status |
+|---|---|---|
+| Work log and wins | `worklog` | Planned |
+| People notes | `crm`, off until you agree | Planned |
+| Commitments | `commitments` | Planned |
+| Meeting prep and follow-up | core, plus `crm` for 1:1 prep | Planned |
+| Decision log | core | Planned |
+| Where was I | a later pack | Planned |
+| Weekly status draft | core | Planned |
+| Fix journal | core | Planned |
+
+### Work log and wins
+
+Template `worklog`. Planned: [#26](https://github.com/CedarLoom/second-brain/issues/26), [#4](https://github.com/CedarLoom/second-brain/issues/4).
+
+You say: "Shipped the new billing page today. Riya said support tickets dropped by a third."
+
+The agent adds a win under `## Wins` in `projects/billing-page.md`, or in `daily/<date>.md` when no project fits, and links it to a goal in `goals.md`:
+
+```markdown
+- Shipped the new billing page [kind:: delivery] [effect:: support tickets down a third] [seen:: Riya Patel] [criterion:: Customer impact] (source: chat)
+```
+
+Later, "/second-brain:ask what did I deliver toward my goals this half?" lists the wins by goal, each with its note. [CedarLoom/track-record#13](https://github.com/CedarLoom/track-record/issues/13) (planned) turns the wins into candidate entries.
+
+Forbid in `rules.md` (`## Employer rules` or `## Your rules`): for example, revenue figures in a win.
+
+### People notes (personal CRM)
+
+Template `crm`, off until you agree to it. Planned: [#28](https://github.com/CedarLoom/second-brain/issues/28).
+
+You say: "Had my 1:1 with Sam Lee. Sam prefers written agendas and moves to the platform team in January."
+
+The agent adds to `people/Sam Lee.md`: the preference under `## Working with`, the move as a dated line under `## Log`, both with `(source: chat)`.
+
+Later, "/second-brain:ask what should I know before my 1:1 with Sam?" answers from that note. "Forget Sam Lee" deletes the note after your yes.
+
+Forbid in `rules.md` (`## Employer rules` or `## Your rules`): for example, health or family details about a person.
+
+### Commitments
+
+Template `commitments`. Planned: [#27](https://github.com/CedarLoom/second-brain/issues/27).
+
+You say: "I told Riya I'd send the pricing review by Friday. I'm waiting on Sam for the budget numbers."
+
+The agent adds two lines under `## Commitments` in `projects/billing-page.md`:
+
+```markdown
+- [ ] Send the pricing review [owe:: Riya Patel] [due:: 2026-12-11] (source: chat)
+- [ ] Budget numbers [wait:: Sam Lee] (source: chat)
+```
+
+Later, the daily review lists what you owe that is due, and "/second-brain:ask what am I waiting for?" lists the open `wait` lines.
+
+Forbid in `rules.md` (`## Employer rules` or `## Your rules`): for example, commitments made in a customer's private channel.
+
+### Meeting prep and follow-up
+
+Core meetings, plus the 1:1 prep of the `crm` pack. Planned: [#4](https://github.com/CedarLoom/second-brain/issues/4), [#23](https://github.com/CedarLoom/second-brain/issues/23), [#28](https://github.com/CedarLoom/second-brain/issues/28).
+
+You drop the meeting notes into `inbox/` and run `/second-brain:daily`. The agent writes `### 10:00 Billing sync` under `## Meetings` in `daily/<date>.md` with the outcome, and files the action items as tasks or commitments in the project note. With `crm` on, it adds what you learned about each person to `people/`.
+
+Later, "/second-brain:ask prepare my 1:1 with Sam tomorrow" collects the open items with Sam and the last meetings.
+
+Forbid in `rules.md` (`## Employer rules` or `## Your rules`): for example, notes from HR or works council meetings.
+
+### Decision log
+
+Core. Planned: [#4](https://github.com/CedarLoom/second-brain/issues/4), [#23](https://github.com/CedarLoom/second-brain/issues/23).
+
+You say: "We decided to keep the old checkout until March. Log it."
+
+The agent adds one line under `## Decisions` in `projects/billing-page.md`:
+
+```markdown
+- Keep the old checkout until March [status:: accepted] (source: chat)
+```
+
+Later, "/second-brain:ask why do we keep the old checkout?" answers with that line and its source. A newer decision marks the old one `superseded` and keeps it.
+
+Forbid in `rules.md` (`## Employer rules` or `## Your rules`): for example, board decisions before they are announced.
+
+### Where was I
+
+A later pack. Planned: it builds on the [session pointers](#session-pointers), which the plugin writes today.
+
+You say: "Where was I on the billing page?"
+
+The agent reads the session pointers in `inbox/` and `projects/billing-page.md` and writes nothing. It answers with your last sessions on the project, its open tasks and the next step you noted.
+
+Forbid in `rules.md` (`## Employer rules` or `## Your rules`): for example, sessions in a client's repository.
+
+### Weekly status draft
+
+Core, from the lines the packs file. Planned: [#8](https://github.com/CedarLoom/second-brain/issues/8).
+
+You run `/second-brain:daily` on the first workday of the week. The agent drafts `## Weekly status` in `daily/<date>.md` from last week's wins, commitments and decisions. The draft is a view: the facts stay in their project notes.
+
+Later, you edit the draft and send it yourself; the plugin sends nothing.
+
+Forbid in `rules.md` (`## Employer rules` or `## Your rules`): for example, names of unreleased products in a status.
+
+### Fix journal
+
+Core. Planned: [#4](https://github.com/CedarLoom/second-brain/issues/4), with the dig skill.
+
+You fix `npm ERR! code EINTEGRITY` in a coding session, or ask `/second-brain:dig why does npm ci fail with EINTEGRITY?`. The daily run reads the session pointer, or dig its research, and writes `research/fix-npm-eintegrity.md`, titled with the exact error text: the cause, the fix and the source.
+
+Later, when the error comes back, "/second-brain:ask have I seen EINTEGRITY before?" points to that note.
+
+Forbid in `rules.md` (`## Employer rules` or `## Your rules`): for example, internal hostnames or tokens in an error text.
+
+Private or sensitive use, such as health, finances or hiring notes, belongs in a separate brain: see [Two brains](#two-brains).
+
 ## Requirements
 
 - [Node.js](https://nodejs.org/) 22 or later on the PATH. Check with `node --version`. The scripts use Node.js alone and install nothing.
