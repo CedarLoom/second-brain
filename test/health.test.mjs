@@ -1,0 +1,179 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const dirs = [];
+afterEach(() => dirs.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true })));
+
+const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+// Noon local time, so the day is 2020-01-01 in every time zone.
+const old = new Date(2020, 0, 1, 12);
+
+// A scratch HOME with a vault at ~/brain and a copy of the plugin, so the tests own the pack files.
+function scratch(config = {}) {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'second-brain-')));
+  dirs.push(home);
+  const plugin = join(home, 'plugin');
+  cpSync(join(root, 'scripts'), join(plugin, 'scripts'), { recursive: true });
+  cpSync(join(root, 'templates/core.md'), join(plugin, 'templates/core.md'));
+  const run = (script, args = []) => spawnSync(process.execPath, [join(plugin, 'scripts', script), ...args], { env: { PATH: process.env.PATH, HOME: home }, encoding: 'utf8' });
+  assert.equal(run('vault.mjs', ['init', '--vault', '~/brain']).status, 0);
+  writeFileSync(join(home, '.config/second-brain/config.json'), JSON.stringify({ vault: '~/brain', templates: [], ...config }));
+  const vault = join(home, 'brain');
+  const at = (p) => join(vault, p);
+  const write = (p, text, time = old) => {
+    writeFileSync(at(p), text);
+    utimesSync(at(p), time, time);
+  };
+  const health = () => {
+    const r = run('health.mjs');
+    assert.equal(r.status, 0, r.stderr);
+    const [json, summary, ...more] = r.stdout.split('\n');
+    assert.deepEqual(more, ['']);
+    return { ...JSON.parse(json), summary };
+  };
+  return { home, vault, at, write, run, health };
+}
+
+// Path, size, mode, modification time and text of every entry, to show that the check writes nothing.
+function snapshot(dir) {
+  const out = {};
+  const walk = (d) => {
+    for (const e of readdirSync(d, { withFileTypes: true })) {
+      const p = join(d, e.name);
+      const text = e.isFile() ? readFileSync(p, 'utf8') : null;
+      const st = statSync(p);
+      out[p] = [st.size, st.mode, st.mtimeMs, text];
+      if (e.isDirectory()) walk(p);
+    }
+  };
+  walk(dir);
+  return out;
+}
+
+function fixture(config) {
+  const s = scratch({ templates: ['crm'], thresholds: { noteLines: 20 }, ...config });
+  const { write, at } = s;
+  write('inbox/scan.pdf', 'pdf');
+  write('inbox/.DS_Store', 'x');
+  writeFileSync(at('inbox/fresh.txt'), 'new');
+  write('projects/billing.md', [
+    '---', 'status: Active', 'date: 2020-01-01', 'people: [Sam Lee]', 'source: chat', '---', '# billing', '',
+    '## Tasks', '', '- [ ] Send the draft [due:: 2020-01-02] (source: mail 2020-01-01 "Draft")', '- [ ] Call Sam (source: chat 2020-01-01)', '',
+  ].join('\n'));
+  write('projects/web-shop.md', [
+    '---', 'status: active', 'aliases: [Sammy]', 'project: web-shop', 'date: 2020-01-01', 'people: []', 'source: chat', '---', '',
+    '## Log', '', '- 2020-01-01 Started', '', '## Tasks', '', '- [ ] Call Sam', '',
+  ].join('\n'));
+  write('people/Sam Lee.md', ['---', 'aliases: [Sammy]', 'date: 2020-01-01', 'people: []', 'project: web-shop', 'source: chat', '---', '# Sam Lee', '', 'sam@example.com', '', '## Log', '', '- 2020-01-01 Met', ''].join('\n'));
+  write('people/sam-lee.md', '# sam lee\n\nSee [[Sam Lee]] and [[web-shop]].\n');
+  write('people/Riya.md', ['---', 'aliases:', '  - Ri', 'relation: Peer', 'date: 2020-01-01', 'people: []', 'project: web-shop', 'source: chat', '---', '# Riya', ''].join('\n'));
+  write('daily/2020-01-05.md', ['---', 'people: [[[Riya]]]', 'project: billing', 'source: chat', '---', '# 2020-01-05', '', '- [ ] Pay it back [owe:: [[Sam]]]', '- See [billing](<../projects/billing.md>)', ''].join('\n'));
+  write('research/broken.md', '---\ndate: 2020-01-01\n# Never closed\n');
+  // A --- rule at the top of a note is no front matter block, so the note is not touched.
+  write('poc/rule.md', '---\nA thought.\n---\n');
+  write('poc/list.md', '---\n- Buy milk\n---\n');
+  // A flow list over two rows: a change of its one row would drop the second, so the block counts as broken.
+  write('research/flow.md', '---\naliases: [a,\n  b]\n---\n');
+  write('research/long.md', `# long\n\n${'- line\n'.repeat(25)}`);
+  return s;
+}
+
+const strip = (r) => r.findings.map(({ check, path, detail }) => [check, path, detail]).sort((a, b) => a.join().localeCompare(b.join()));
+
+test('the check finds each kind of decay on the first run of the month, changes nothing and prints JSON and a summary', () => {
+  const { home, health } = fixture();
+  const before = snapshot(home);
+  const r = health();
+  assert.deepEqual(snapshot(home), before);
+  assert.equal(r.cadence, 'monthly');
+  assert.equal(r.notes, 13);
+  assert.equal(r.inbox, 2);
+  assert.deepEqual(strip(r), [
+    ['alias-twice', 'people/Sam Lee.md', 'Sammy projects/web-shop.md'],
+    ['duplicate', 'people/sam-lee.md', 'people/Sam Lee.md'],
+    ['front-matter-broken', 'poc/list.md', ''],
+    ['front-matter-broken', 'poc/rule.md', ''],
+    ['front-matter-broken', 'research/broken.md', ''],
+    ['front-matter-broken', 'research/flow.md', ''],
+    ['front-matter-missing', 'daily/2020-01-05.md', 'date'],
+    ['front-matter-missing', 'projects/billing.md', 'project'],
+    ['front-matter-value', 'people/Riya.md', 'relation: Peer'],
+    ['front-matter-value', 'projects/billing.md', 'status: Active'],
+    ['inbox-old', 'inbox/scan.pdf', '2020-01-01'],
+    ['link-unresolved', 'daily/2020-01-05.md', 'Sam'],
+    ['note-long', 'research/long.md', ''],
+    ['orphan', 'people/sam-lee.md', ''],
+    ['orphan', 'poc/list.md', ''],
+    ['orphan', 'poc/rule.md', ''],
+    ['orphan', 'research/broken.md', ''],
+    ['orphan', 'research/flow.md', ''],
+    ['person-quiet', 'people/Riya.md', ''],
+    ['person-quiet', 'people/Sam Lee.md', ''],
+    ['person-quiet', 'people/sam-lee.md', ''],
+    ['person-unknown', 'people/Sam Lee.md', 'Sam'],
+    ['project-stale', 'projects/web-shop.md', ''],
+    ['task-overdue', 'projects/billing.md', 'Send the draft'],
+    ['task-twice', 'projects/billing.md', 'Call Sam projects/web-shop.md'],
+    ['task-undated', 'daily/2020-01-05.md', 'Pay it back'],
+    ['task-undated', 'projects/billing.md', 'Call Sam'],
+  ]);
+  const by = (check, path) => r.findings.find((f) => f.check === check && f.path === path);
+  assert.equal(by('inbox-old', 'inbox/scan.pdf').id, 'H-bf621042');
+  assert.deepEqual(by('front-matter-missing', 'daily/2020-01-05.md').change, [{ op: 'add', path: 'daily/2020-01-05.md', line: 'date: 2020-01-05' }]);
+  assert.equal(by('front-matter-missing', 'daily/2020-01-05.md').fix, 'auto');
+  assert.deepEqual(by('duplicate', 'people/sam-lee.md').change, [
+    { op: 'change', path: 'people/Sam Lee.md', from: 'aliases: [Sammy]', to: 'aliases: ["Sammy", "sam-lee"]' },
+    { op: 'add', path: 'people/sam-lee.md', line: 'merged_into: "[[Sam Lee]]"' },
+  ]);
+  assert.equal(by('person-unknown', 'people/Sam Lee.md').ask, 'Add the alias "Sam" to people/Sam Lee.md?');
+  assert.equal(r.counts.links, 1);
+  assert.match(r.summary, /^13 notes checked \(monthly\), 27 findings, 2 fixes without a yes, 6 questions\.$/);
+  assert.equal(health().findings.map((f) => f.id).join(), r.findings.map((f) => f.id).join());
+});
+
+test('a merge keeps an alias row\'s comment, and a Log line counts before the date of the last edit', () => {
+  const { write, health } = scratch();
+  // No front matter date and edited today: only the Log line tells when the person was last in touch.
+  write('people/Sam Lee.md', '---\naliases: [Sam] # preferred nickname\n---\n# Sam Lee\n\n## Log\n\n- 2020-01-01 Met\n', new Date());
+  write('people/sam-lee.md', '---\naliases: # nicknames\nrelation: Peer # from HR\n---\n# sam lee\n');
+  write('people/Riya Rao.md', '---\naliases: # none yet\n---\n# Riya Rao\n');
+  write('people/riya-rao.md', '# riya rao\n');
+  const r = health();
+  const merge = (path) => r.findings.find((f) => f.check === 'duplicate' && f.path === path).change[0];
+  assert.deepEqual(merge('people/riya-rao.md'), { op: 'change', path: 'people/Riya Rao.md', from: 'aliases: # none yet', to: 'aliases: ["riya-rao"] # none yet' });
+  assert.deepEqual(r.findings.find((f) => f.check === 'duplicate' && f.path === 'people/sam-lee.md').change, [
+    { op: 'change', path: 'people/Sam Lee.md', from: 'aliases: [Sam] # preferred nickname', to: 'aliases: ["Sam", "sam-lee"] # preferred nickname' },
+    { op: 'add', path: 'people/sam-lee.md', line: 'merged_into: "[[Sam Lee]]"' },
+  ]);
+  assert.deepEqual(r.findings.find((f) => f.check === 'front-matter-value').change, [{ op: 'change', path: 'people/sam-lee.md', from: 'relation: Peer # from HR', to: 'relation: peer # from HR' }]);
+  assert.deepEqual(strip(r).filter(([check]) => check === 'person-quiet').map(([, path]) => path), ['people/Riya Rao.md', 'people/riya-rao.md', 'people/Sam Lee.md', 'people/sam-lee.md']);
+});
+
+test('a run after a recorded one in the same week runs only the daily checks, and thresholds override the defaults', () => {
+  const two = new Date(Date.now() - 2 * 864e5);
+  const quiet = scratch();
+  quiet.write('inbox/call.txt', 'call', two);
+  quiet.write('projects/billing.md', '# billing\n\n## Tasks\n\n- [ ] Send the draft [due:: 2020-01-02]\n');
+  // The check makes nothing the vault lacks.
+  rmSync(quiet.at('poc'), { recursive: true });
+  assert.deepEqual(strip(quiet.health()), [['orphan', 'projects/billing.md', ''], ['task-overdue', 'projects/billing.md', 'Send the draft']]);
+  assert.equal(existsSync(quiet.at('poc')), false);
+  quiet.write(`daily/${today()}.md`, `# ${today()}\n\n## Review\n\n### Health\n\n<!-- health {"counts":{"links":0}} -->\n`, new Date());
+  const r = quiet.health();
+  assert.equal(r.cadence, 'daily');
+  assert.deepEqual(r.findings, []);
+  assert.deepEqual(Object.keys(r.counts), ['inbox-processed', 'inbox-old', 'front-matter-broken', 'front-matter-missing', 'front-matter-value', 'duplicate', 'alias-twice', 'person-unknown', 'links']);
+  assert.deepEqual(r.notChecked, ['weekly checks (on the first run of the week)', 'monthly checks (on the first run of the month)', 'people in owe, wait and people (crm pack off)']);
+
+  const strict = scratch({ thresholds: { inboxDays: 1 } });
+  mkdirSync(strict.at('inbox/general'));
+  strict.write('inbox/general/call.txt', 'call', two);
+  strict.write(`daily/${today()}.md`, `# ${today()}\n\n## Review\n\n### Health\n\n<!-- health {"counts":{}} -->\n`, new Date());
+  assert.deepEqual(strip(strict.health()), [['inbox-old', 'inbox/general/call.txt', new Date(two - two.getTimezoneOffset() * 60000).toISOString().slice(0, 10)]]);
+});

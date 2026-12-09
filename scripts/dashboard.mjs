@@ -7,8 +7,7 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DUE, isDate, levels } from './daily.mjs';
-import { configPath, homeDir, loadConfig, localDate } from './vault.mjs';
+import { configPath, DUE, homeDir, isDate, levels, loadConfig, localDate } from './vault.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const SCRIPTS = ['vendor/chart.js/chart.umd.min.js', 'vendor/chartjs-chart-matrix/chartjs-chart-matrix.min.js', 'vendor/cytoscape/cytoscape.min.js', 'scripts/dashboard-page.js'];

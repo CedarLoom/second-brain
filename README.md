@@ -270,8 +270,29 @@ A due date is written in the Dataview format of Obsidian Tasks; the review also 
 - One block per pack that is on, named by its title, from the pack's `## Review`.
 - `### Visibility chances`: new wins that a person under `## Audience` in `goals.md` should see.
 - `### Possible rule conflicts`: each note that may break a rule in `rules.md`, with the rule.
+- `### Health`: what the hygiene check found, done and asks.
 
 The plugin fetches nothing: the inbox holds what you and your tools drop there. Files of other types stay in the inbox, and so does a file the run could not read; the run reports how many are left.
+
+### Health
+
+Before the review, the run checks the vault for decay with `scripts/health.mjs`, without a model. You can run it yourself: `node scripts/health.mjs` prints the findings as JSON and one summary line, and changes nothing.
+
+- Every run: old inbox files, front matter with missing keys, values outside the core's lists or a broken block, duplicate people and projects, an alias on two notes, a person in `owe`, `wait` or `people` with no person note (while `crm` is on), and the count of unresolved links.
+- First run of the week, also: the unresolved links, the five oldest orphans in `people/`, `projects/`, `research/` and `poc/`, `active` projects with no dated line, open tasks long undated or long overdue, the same open task twice, and long notes.
+- First run of the month, also: people with no `## Log` line for a long time.
+
+The run makes two fixes on its own: it moves an inbox file that a note already names as its source, and that came into the inbox before that note last changed, to `archive/<date>/` (a file of `inbox/<folder>/` to `archive/<date>/<folder>/`), and it inserts a missing `date` in a daily note or `project` in a project note as one line. Every other fix is a question. Each finding has an id such as `H-1a2b3c4d`, and `### Health` lists each change with its undo data:
+
+```markdown
+### Health
+
+- Moved: inbox-old 1 (was 0).
+- Done H-893b9c55: moved "inbox/notes.txt" to "archive/2026-12-09/notes.txt"
+- Ask H-584c51be: Archive inbox/scan.pdf, unchanged since 2026-11-20? Answer "H-584c51be yes" or "H-584c51be no".
+```
+
+Tell your agent "H-584c51be yes" or "undo H-893b9c55"; it runs `node scripts/daily.mjs answer <id> yes|no` or `node scripts/daily.mjs undo <id>`. A question you answer no is never asked again, and an undone change is not made again. A run asks at most three questions; the others wait for the first run of the week. A clean run writes one line, such as `- Ok: 2,014 notes checked, inbox empty, nothing for you.`
 
 ### Schedule it
 
@@ -367,7 +388,7 @@ The config is `config.json` in the folder `$SECOND_BRAIN_HOME`, by default `~/.c
 ```
 
 - `vault`: the vault folder, an absolute path or one that starts with `~/`.
-- `thresholds`: numbers of 0 or more that the plugin's features read.
+- `thresholds`: numbers of 0 or more that the plugin's features read. The Health check reads `inboxDays` (default 7), `staleProjectDays` (90), `undatedTaskDays` (90), `overdueTaskDays` (30), `quietPersonDays` (180) and `noteLines` (1000).
 - `templates`: the ids of the template packs that are on. The session start names them in this order. A missing key means none.
 
 ## Templates
