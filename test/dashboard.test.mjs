@@ -172,6 +172,18 @@ test('the dashboard embeds the counts of the vault and none of its free text, al
   ]);
 });
 
+test('--json prints the data the page embeds and writes no file', () => {
+  const { home, run, write } = scratch();
+  fixture(write);
+  const r = run('dashboard.mjs', ['--json']);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(readdirSync(join(home, 'config')), ['config.json']);
+  assert.equal(run('dashboard.mjs').status, 0);
+  const html = readFileSync(join(home, 'config/dashboard.html'), 'utf8');
+  const data = JSON.parse(html.match(/<script type="application\/json" id="data">(.*?)<\/script>/s)[1]);
+  assert.deepEqual(JSON.parse(r.stdout), data);
+});
+
 test('a meeting names a person in another Unicode form of the same name', () => {
   const { home, run, write } = scratch();
   write('people/Jos\u00e9.md', '# Jos\u00e9\n');

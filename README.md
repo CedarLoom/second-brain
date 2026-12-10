@@ -346,7 +346,7 @@ Load it with `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.seco
 
 ## Dashboard
 
-The daily run ends with `node scripts/dashboard.mjs`; you can also run it yourself. It reads the vault and writes one page, `dashboard.html` in the config folder (`$SECOND_BRAIN_HOME`), readable only by you (mode 0600), and prints its path. Open it in a browser.
+The daily run ends with `node scripts/dashboard.mjs`; you can also run it yourself. It reads the vault and writes one page, `dashboard.html` in the config folder (`$SECOND_BRAIN_HOME`), readable only by you (mode 0600), and prints its path. Open it in a browser. `node scripts/dashboard.mjs --json` prints the data the page embeds as JSON and writes no file, so another front end can show the same views; it holds what the page holds.
 
 The page shows who you work with, how often, where your wins cover your review criteria and what is promised both ways. An interaction is a dated line that names a person: a `## Log` line in `people/<name>.md`, a meeting under `## Meetings` that names the person or an alias, or an `owe`, `wait` or `seen` field.
 
