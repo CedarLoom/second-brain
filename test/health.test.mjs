@@ -213,6 +213,57 @@ test('an unquoted [[link]] in front matter is a question to quote it, and the qu
   ]);
 });
 
+test('each sync conflict copy is named with its note on every run, gets no fix or question, and nothing changes', () => {
+  const { home, at, write, health } = scratch();
+  for (const d of ['inbox/general', 'inbox/skipped', 'archive/2026-12-01']) mkdirSync(at(d), { recursive: true });
+  write('projects/a.md', '# a\n');
+  // The project note's own name would be a fix without a yes, were it not a copy.
+  write('projects/a.sync-conflict-20261209-101500-ABCDEFG.md', '---\ndate: 2020-01-01\npeople: []\nsource: chat\n---\n# a\n');
+  write("people/Sam (Sam's conflicted copy 2026-12-09).md", '# Sam\n');
+  write("people/Sam (Sam's conflicted copy 2026-12-09) (1).md", '# Sam\n');
+  // The longer note of a duplicate pair is the one kept: a merge into the copy would be a question, were it not a copy.
+  write('people/Lee.md', '---\naliases: [Sam Lee]\n---\n# Lee\n');
+  write('people/Lee.sync-conflict-20261209-101500-ABCDEFG.md', '---\naliases: [Lee, Sam Lee]\n---\n# Lee\n\nMore.\n');
+  write('research/r (conflicted copy 2026-12-09 101500).md', '# r\n');
+  write('research/scan.sync-conflict-20261209-101500-ABCDEFG.pdf', 'pdf');
+  write('daily/2026-12-09 (Conflicted copy My iPhone (2) 202612091015).md', '# 2026-12-09\n');
+  // An old inbox file would be a question to archive it, were it not a copy or the file a copy copies.
+  write('inbox/general/call.sync-conflict-20261209-101500-ABCDEFG.txt', 'call');
+  write('inbox/general/call.txt', 'call');
+  write('inbox/.call.sync-conflict-20261209-101500-ABCDEFG.txt', 'call');
+  write('inbox/.scan.sync-conflict-20261209-101500-ABCDEFG.pdf', 'pdf');
+  write('inbox/skipped/x.sync-conflict-20261209-101500-ABCDEFG.txt', 'x');
+  write('archive/2026-12-01/y (conflicted copy 2026-12-01).md', 'y');
+  write('projects/a 2.md', '# a\n');
+  const copies = [
+    ['conflict-copy', 'daily/2026-12-09 (Conflicted copy My iPhone (2) 202612091015).md', 'daily/2026-12-09.md'],
+    ['conflict-copy', 'inbox/.call.sync-conflict-20261209-101500-ABCDEFG.txt', 'inbox/.call.txt'],
+    ['conflict-copy', 'inbox/.scan.sync-conflict-20261209-101500-ABCDEFG.pdf', 'inbox/.scan.pdf'],
+    ['conflict-copy', 'inbox/general/call.sync-conflict-20261209-101500-ABCDEFG.txt', 'inbox/general/call.txt'],
+    ['conflict-copy', 'people/Lee.sync-conflict-20261209-101500-ABCDEFG.md', 'people/Lee.md'],
+    ['conflict-copy', "people/Sam (Sam's conflicted copy 2026-12-09) (1).md", 'people/Sam.md'],
+    ['conflict-copy', "people/Sam (Sam's conflicted copy 2026-12-09).md", 'people/Sam.md'],
+    ['conflict-copy', 'projects/a.sync-conflict-20261209-101500-ABCDEFG.md', 'projects/a.md'],
+    ['conflict-copy', 'research/r (conflicted copy 2026-12-09 101500).md', 'research/r.md'],
+    ['conflict-copy', 'research/scan.sync-conflict-20261209-101500-ABCDEFG.pdf', 'research/scan.pdf'],
+  ];
+  const before = snapshot(home);
+  const r = health();
+  assert.deepEqual(snapshot(home), before);
+  assert.deepEqual(strip(r).filter(([c]) => c === 'conflict-copy'), copies);
+  assert.equal(r.counts['conflict-copy'], 10);
+  assert.deepEqual(strip(r).filter(([, p]) => p.startsWith('inbox/')), copies.slice(1, 4));
+  assert.deepEqual(strip(r).filter(([c]) => c === 'duplicate'), [['duplicate', 'people/Lee.md', 'people/Lee.sync-conflict-20261209-101500-ABCDEFG.md']]);
+  const missing = r.findings.find((f) => f.check === 'front-matter-missing' && f.path === 'projects/a.sync-conflict-20261209-101500-ABCDEFG.md');
+  assert.equal(missing.detail, 'project');
+  assert.deepEqual(r.findings.filter((f) => f.fix || f.ask), []);
+
+  write(`daily/${today()}.md`, `# ${today()}\n\n## Review\n\n### Health\n\n<!-- health {"counts":{}} -->\n`, new Date());
+  const later = health();
+  assert.equal(later.cadence, 'daily');
+  assert.deepEqual(strip(later).filter(([c]) => c === 'conflict-copy'), copies);
+});
+
 test('a run after a recorded one in the same week runs only the daily checks, and thresholds override the defaults', () => {
   const two = new Date(Date.now() - 2 * 864e5);
   const quiet = scratch();
@@ -226,7 +277,7 @@ test('a run after a recorded one in the same week runs only the daily checks, an
   const r = quiet.health();
   assert.equal(r.cadence, 'daily');
   assert.deepEqual(r.findings, []);
-  assert.deepEqual(Object.keys(r.counts), ['inbox-processed', 'inbox-old', 'front-matter-broken', 'front-matter-missing', 'front-matter-value', 'duplicate', 'alias-twice', 'person-unknown', 'links']);
+  assert.deepEqual(Object.keys(r.counts), ['inbox-processed', 'inbox-old', 'conflict-copy', 'front-matter-broken', 'front-matter-missing', 'front-matter-value', 'duplicate', 'alias-twice', 'person-unknown', 'links']);
   assert.deepEqual(r.notChecked, ['weekly checks (on the first run of the week)', 'monthly checks (on the first run of the month)', 'people in owe, wait and people (crm pack off)']);
 
   const strict = scratch({ thresholds: { inboxDays: 1 } });
