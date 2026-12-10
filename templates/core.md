@@ -32,7 +32,7 @@ A pack names no other folder or top-level file.
 `people` in the config sets how notes name people. The session context names roles mode when it is on.
 
 - `names`, the default: a person by name.
-- `roles`: a person is one of the group labels `team`, `management`, `customer side` and `other org`. Never write a name, alias, mail address or handle, nor a role that one person holds, such as head of X: that counts as a name. This holds for every person value: `owe`, `wait`, `seen`, `people`, `## Audience` lines and meeting lines. Where no label fits, leave the person out.
+- `roles`: a person is one of the group labels `team`, `management`, `customer side` and `other org`. Never write a name, alias, mail address or handle, nor a role that one person holds, such as head of X: that counts as a name. This holds for every text written in the vault: the values of `owe`, `wait`, `seen` and `people`, `## Audience` lines, meetings, decisions, log lines and headings. Where no label fits, leave the person out.
   - While the `crm` pack is on, `people/` holds one note per label, such as `people/customer side.md`, with `## Working with` and `## Log` and no `org`, `role` or `relation`. A project links its labels in `people`, so the group note's backlinks show its projects.
   - The `crm` setup creates the notes of the labels instead of asking for people, and "forget <person>" does not apply.
 

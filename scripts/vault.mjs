@@ -176,9 +176,9 @@ export function loadConfig() {
   // Refused unless a boolean, so a typo never turns the web back on.
   if (config.offline !== undefined && typeof config.offline !== 'boolean') throw new Error(`${file}: offline must be true or false`);
   // Refused unless a known value, so a typo never turns names or the dashboard back on.
-  const people = config.people ?? 'names';
+  const people = config.people === undefined ? 'names' : config.people;
   if (!['names', 'roles'].includes(people)) throw new Error(`${file}: people must be "names" or "roles"`);
-  const dashboard = config.dashboard ?? 'on';
+  const dashboard = config.dashboard === undefined ? 'on' : config.dashboard;
   if (!['on', 'off'].includes(dashboard)) throw new Error(`${file}: dashboard must be "on" or "off"`);
   return { ...config, vault: checkVaultPath(config.vault), thresholds, templates, people, dashboard, sessions: checkSessions(config.sessions, file) };
 }

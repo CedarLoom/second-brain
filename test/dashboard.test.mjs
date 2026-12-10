@@ -278,12 +278,12 @@ test('in roles mode the page counts only the group labels and holds no person na
   // Notes from before the switch still name people.
   write('people/Sam Lee.md', '---\norg: Acme\nrelation: manager\n---\n\n## Log\n- 2026-12-01 Review [project:: billing] (source: chat)\n');
   write('people/customer side.md', '## Log\n- 2026-12-02 Asked for a discount [project:: billing] (source: chat)\n');
-  write('goals.md', '# Goals\n\n## Audience\n- Riya Patel\n- management\n');
+  write('goals.md', '# Goals\n\n## Audience\n- Riya Patel\n- management: cares about costs\n');
   write(
     'projects/billing.md',
     '# billing\n\n## Commitments\n- [ ] Send the review [owe:: [[Riya Patel]]] [due:: 2026-12-01] (source: chat 2026-11-20)\n- [ ] Price list [owe:: customer side] (source: chat 2026-11-21)\n- [ ] Budget [wait:: Management] (source: chat 2026-11-22)\n\n## Wins\n- 2026-12-03 Shipped [kind:: delivery] [seen:: Riya Patel, team] (source: chat)\n',
   );
-  write('daily/2026-12-04.md', '# 2026-12-04\n\n## Meetings\n\n### 09:00 1:1 with Sam Lee\n- Sam Lee and the team agreed [project:: billing] (source: chat)\n');
+  write('daily/2026-12-04.md', '# 2026-12-04\n\n## Meetings\n\n### 09:00 1:1 with Sam Lee\n- Team agreed with Sam Lee [project:: billing] (source: chat)\n');
   const r = run('dashboard.mjs', ['--json']);
   assert.equal(r.status, 0, r.stderr);
   for (const planted of ['Sam', 'Lee', 'Riya', 'Patel', 'Acme']) assert.ok(!r.stdout.includes(planted), planted);

@@ -368,7 +368,7 @@ test('the hook names roles mode only while people is roles', () => {
 });
 
 test('a people value other than names or roles, or a dashboard value other than on or off, stops the scripts', () => {
-  for (const [key, value, error] of [['people', 'Roles', /people must be "names" or "roles"/], ['dashboard', false, /dashboard must be "on" or "off"/]]) {
+  for (const [key, value, error] of [['people', 'Roles', /people must be "names" or "roles"/], ['people', null, /people must be/], ['dashboard', false, /dashboard must be "on" or "off"/], ['dashboard', null, /dashboard must be/]]) {
     const home = brainWith(undefined);
     const file = join(home, '.config/second-brain/config.json');
     writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), [key]: value }));

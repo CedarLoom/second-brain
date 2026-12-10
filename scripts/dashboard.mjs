@@ -4,7 +4,8 @@
 //                                       task counts to $SECOND_BRAIN_HOME/tasks.csv, print the page's path
 //   node scripts/dashboard.mjs --json   print the data the page embeds as JSON and write no file
 // While the config's dashboard is "off", both write and print nothing but that. While its people is "roles", the page
-// counts only the group labels of GROUPS, so no person name reaches it, and drops the per-person views.
+// counts only the group labels of GROUPS, so no person name reaches it outside a decision's text, and drops the
+// per-person views.
 // The page holds names, dates, counts, the fixed values of fields and the text of each decision: no log, task or win
 // text, and no aliases or mail addresses outside a decision's text. It inlines the libraries of vendor/ and
 // scripts/dashboard-page.js, allows only them by hash and loads nothing.
@@ -115,7 +116,8 @@ function collect(vault, today, roles) {
   const person = (raw) => {
     const whole = clean(raw);
     if (byKey.has(key(whole))) return byKey.get(key(whole));
-    if (roles) return -1;
+    // In roles mode only a label or a group note's alias, so no person is added.
+    if (roles) return byKey.get(key(nameOf(raw))) ?? -1;
     const n = nameOf(raw);
     if (!n) return -1;
     return byKey.get(key(n)) ?? (n.includes('@') ? -1 : addPerson(n));
@@ -244,8 +246,9 @@ function collect(vault, today, roles) {
   }
 
   // A meeting names a person by name or alias as a whole word, as written, so an alias such as "May" misses "we may".
+  // A label is a common word, so in roles mode it matches in any case, as "Management" starting a sentence.
   // An alias stays out of the page.
-  const names = spelled.map(([k, p]) => [new RegExp(`(?<![\\p{L}\\p{N}_])${k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}_])`, 'u'), p]);
+  const names = spelled.map(([k, p]) => [new RegExp(`(?<![\\p{L}\\p{N}_])${k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}_])`, roles ? 'iu' : 'u'), p]);
   for (const m of meetings) {
     const text = m.text.join('\n').normalize('NFC');
     const j = project(fields(text).project);
