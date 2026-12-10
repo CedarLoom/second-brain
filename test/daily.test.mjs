@@ -710,6 +710,9 @@ test('a file whose content was filed before, or that another file of the run hol
   writeFileSync(at(`inbox/${posing}`), 'New');
   writeFileSync(at('inbox/blank.md'), '  \n');
   writeFileSync(at('inbox/empty.md'), '');
+  // The same word in both Unicode normalizations, as macOS and Linux may save it.
+  writeFileSync(at('inbox/n1.txt'), 'Caf\u00e9');
+  writeFileSync(at('inbox/n2.txt'), 'Cafe\u0301');
   // Bytes that are not UTF-8 and differ only where a lenient decoder writes U+FFFD.
   writeFileSync(at('inbox/m1.msg'), Buffer.from([0xff, 0x41]));
   writeFileSync(at('inbox/m2.msg'), Buffer.from([0xfe, 0x41]));
@@ -718,7 +721,7 @@ test('a file whose content was filed before, or that another file of the run hol
   const before = readdirSync(at('inbox')).sort();
   const listed = run('daily.mjs', ['duplicates']);
   assert.equal(listed.status, 0, listed.stderr);
-  assert.equal(listed.stdout, `["${posing}","inbox/b.md"]\n["web-shop/export-2026-12-08.txt","archive/${day}/export-2026-12-01.txt"]\n`);
+  assert.equal(listed.stdout, `["${posing}","inbox/b.md"]\n["n2.txt","inbox/n1.txt"]\n["web-shop/export-2026-12-08.txt","archive/${day}/export-2026-12-01.txt"]\n`);
   assert.deepEqual(readdirSync(at('inbox')).sort(), before);
 
   const r = apply({ files: [
@@ -726,10 +729,12 @@ test('a file whose content was filed before, or that another file of the run hol
     { file: 'web-shop/export-2026-12-08.txt', duplicate: true },
     { file: 'b.md', source: 'file b.md 2026-12-09', add: [{ note: 'projects/new.md', heading: 'Log', lines: ['- 2026-12-09 New'] }] },
     { file: 'empty.md', source: 'file empty.md 2026-12-09' },
+    { file: 'blank.md', source: 'file blank.md 2026-12-09' },
   ] });
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.stdout.split('\n').filter((l) => l.startsWith('archived')).join('\n'), [
     `archived b.md to archive/${day}/b.md`, `archived empty.md to archive/${day}/empty.md`,
+    `archived blank.md to archive/${day}/blank.md`,
     `archived ${posing} to archive/${day}/${posing} (duplicate)`,
     `archived web-shop/export-2026-12-08.txt to archive/${day}/web-shop/export-2026-12-08.txt (duplicate)`,
   ].join('\n'));
@@ -743,9 +748,23 @@ test('a file whose content was filed before, or that another file of the run hol
     '### Health',
   ].join('\n')));
   assert.equal(apply({ files: [] }).status, 0);
-  assert.deepEqual(readdirSync(at('inbox')).sort(), ['blank.md', 'contract.pdf', 'm1.msg', 'm2.msg', 'web-shop']);
+  assert.deepEqual(readdirSync(at('inbox')).sort(), ['contract.pdf', 'm1.msg', 'm2.msg', 'n1.txt', 'n2.txt', 'web-shop']);
   assert.equal(readdirSync(join(home, '.config/second-brain')).includes('filed-hashes.txt'), true);
   assert.equal(existsSync(at('filed-hashes.txt')), false);
+});
+
+test('the duplicates list goes on past an unreadable file, leaves out sync conflict copies and their originals, and names the first stored row', () => {
+  const { home, at, run } = scratch();
+  const same = '2a98b1deb68c7223d1367ad0671045f6835d960785aa24ebf18a69d64900cd42';
+  writeFileSync(join(home, '.config/second-brain/filed-hashes.txt'), `${same}\tarchive/2026-12-01/first.txt\n${same}\tarchive/2026-12-02/second.txt\n`);
+  for (const f of ['a.txt', 'notes.txt', "notes (Sam's conflicted copy 2026-12-09).txt", 'z.txt']) writeFileSync(at(`inbox/${f}`), 'Same');
+  writeFileSync(at('inbox/locked.txt'), 'Same');
+  chmodSync(at('inbox/locked.txt'), 0o000);
+  const r = run('daily.mjs', ['duplicates']);
+  chmodSync(at('inbox/locked.txt'), 0o600);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /^second-brain: locked\.txt not checked: EACCES/);
+  assert.equal(r.stdout, '["a.txt","archive/2026-12-01/first.txt"]\n["z.txt","archive/2026-12-01/first.txt"]\n');
 });
 
 test('a plan that files known content, files one content twice or names a duplicate it cannot back changes nothing', () => {
