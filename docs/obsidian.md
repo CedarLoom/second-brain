@@ -130,7 +130,7 @@ SORT key[1] DESC, key[0] ASC
 
 ## Hide the inbox and the archive
 
-`inbox/` holds raw files waiting for the daily run, and `archive/` the raw files it has read. Hide both, so search and the graph show your notes only:
+`inbox/` holds raw files waiting for the daily run, and `archive/` the raw files it has filed, and those whose content it had filed before. Hide both, so search and the graph show your notes only:
 
 1. Open **Settings > Files and links > Excluded files** and select **Manage**.
 2. Add `inbox/` and `archive/`.

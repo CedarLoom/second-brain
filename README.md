@@ -274,7 +274,10 @@ A due date is written in the Dataview format of Obsidian Tasks; the review also 
 - One block per pack that is on, named by its title, from the pack's `## Review`.
 - `### Visibility chances`: new wins that a person under `## Audience` in `goals.md` should see.
 - `### Possible rule conflicts`: each note that may break a rule in `rules.md`, with the rule.
+- `### Duplicates`: how many inbox files held content filed before and went to the archive unread, each with the file it matches.
 - `### Health`: what the hygiene check found, done and asks.
+
+The run files each content once. It keeps a hash of each filed file's content, with its archived path, in `filed-hashes.txt` in the config folder. In UTF-8 text, line endings, a BOM, trailing blanks and Unicode normalization do not change the hash. An inbox file with a known hash, such as the same export saved twice or saved again under a new date, moves to its archive folder unread, whatever its name or folder. To file one again, delete the line of `filed-hashes.txt` that names the file it matches, the path after `same as` in the review, and move it back into `inbox/`. A line counts only while its archived file is in the vault, so a vault restored to before a run files that content again. An empty file has no hash.
 
 The daily run fetches nothing: the inbox holds what you and your tools drop there. Files of other types stay in the inbox, and so do a file the run could not read, a sync conflict copy and the file it copies; the run reports how many are left.
 
@@ -434,7 +437,7 @@ Sync the vault with one sync service only, and schedule the daily run on one mac
 
 These files stay on each machine and never go into the vault, its sync or its repository:
 
-- The config folder (`$SECOND_BRAIN_HOME`), with `config.json`, `dashboard.html`, the task counts `tasks.csv` and the daily plan `daily-plan.json`. Each machine has its own config folder; keep it outside the vault.
+- The config folder (`$SECOND_BRAIN_HOME`), with `config.json`, `dashboard.html`, the task counts `tasks.csv`, the hashes of filed inbox files `filed-hashes.txt` and the daily plan `daily-plan.json`. Each machine has its own config folder; keep it outside the vault.
 - The session transcripts that the [session pointers](#session-pointers) name. They stay where the agent saved them, such as `~/.claude/projects/`. A pointer holds only the path, so on another machine it names a file that is not there.
 
 ## Your responsibility
