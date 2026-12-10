@@ -223,12 +223,13 @@ test('each sync conflict copy is named with its note on every run, gets no fix o
   write("people/Sam (Sam's conflicted copy 2026-12-09) (1).md", '# Sam\n');
   // The longer note of a duplicate pair is the one kept: a merge into the copy would be a question, were it not a copy.
   write('people/Lee.md', '---\naliases: [Sam Lee]\n---\n# Lee\n');
-  write('people/Lee.sync-conflict-20261209-101500-ABCDEFG.md', '---\naliases: [Sam Lee]\n---\n# Lee\n\nMore.\n');
+  write('people/Lee.sync-conflict-20261209-101500-ABCDEFG.md', '---\naliases: [Lee, Sam Lee]\n---\n# Lee\n\nMore.\n');
   write('research/r (conflicted copy 2026-12-09 101500).md', '# r\n');
   write('research/scan.sync-conflict-20261209-101500-ABCDEFG.pdf', 'pdf');
   write('daily/2026-12-09 (Conflicted copy My iPhone (2) 202612091015).md', '# 2026-12-09\n');
-  // An old inbox file would be a question to archive it, were it not a copy.
+  // An old inbox file would be a question to archive it, were it not a copy or the file a copy copies.
   write('inbox/general/call.sync-conflict-20261209-101500-ABCDEFG.txt', 'call');
+  write('inbox/general/call.txt', 'call');
   write('inbox/.call.sync-conflict-20261209-101500-ABCDEFG.txt', 'call');
   write('inbox/skipped/x.sync-conflict-20261209-101500-ABCDEFG.txt', 'x');
   write('archive/2026-12-01/y (conflicted copy 2026-12-01).md', 'y');

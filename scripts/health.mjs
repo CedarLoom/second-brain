@@ -232,7 +232,8 @@ function history(notes, date) {
 // that name and date. Mails and session pointers have other sources and are left to the question. The file must have
 // come into the inbox (its ctime: the link, copy and utimes of a save set it) before a note with the source last changed,
 // so a later file under a reused name, such as a pasted <date>.md, is not taken for the one filed. notes holds each note's
-// text outside the Health block, which names inbox files as they are and so could pose as a source.
+// text outside a Health block, which names inbox files as they are and so could pose as a source. Every note counts, as a
+// conflict copy of a daily note holds the block under another name.
 // shortcut: a note edited after such a later file came in lets it pass, and a run stopped between two notes leaves a file
 // half filed that the next plan files again before this check. Match per planned line if either happens.
 function processed(notes, name, st, vault, unique) {
@@ -302,13 +303,15 @@ export function check(vault, config, { date = localDate(), all = false, filed = 
   const key = (name, st) => `${basename(name)}\0${localDate(st.mtimeMs)}`;
   const shared = new Map();
   const sourced = notes.map((n) => {
-    const health = dailyNote(n) ? inHealth(n.rows) : [];
+    const health = inHealth(n.rows);
     return { mtime: n.mtime, text: health.includes(true) ? n.rows.filter((_, k) => !health[k]).join('\n') : n.text };
   });
   const taken = new Set(filed.map((f) => basename(f)));
   for (const [name, st] of inbox) shared.set(key(name, st), (shared.get(key(name, st)) ?? 0) + 1);
-  // A conflict copy is the user's to merge: the conflict check below names it, and no fix or question archives it.
-  for (const [name, st] of [...inbox].filter(([n]) => !CONFLICT.test(basename(n))).sort(([a], [b]) => a.localeCompare(b))) {
+  // A conflict copy and the file it copies are the user's to merge: the conflict check below names the copy, and no fix or
+  // question archives either.
+  const held = new Set([...inbox.keys()].filter((n) => CONFLICT.test(basename(n))).map((n) => n.replace(CONFLICT, '')));
+  for (const [name, st] of [...inbox].filter(([n]) => !CONFLICT.test(basename(n)) && !held.has(n)).sort(([a], [b]) => a.localeCompare(b))) {
     const change = [{ op: 'move', from: `inbox/${name}` }];
     const source = processed(sourced, name, st, vault, shared.get(key(name, st)) === 1 && !taken.has(basename(name)));
     if (source) find('inbox-processed', `inbox/${name}`, source, { fix: 'auto', change });
@@ -507,7 +510,7 @@ export function check(vault, config, { date = localDate(), all = false, filed = 
 
   // An answer no stops the fix and the question for good. A name with a control character gets neither: it would break
   // the line of the Health block that names it. Nor does a change to a conflict copy, which the user merges.
-  const copy = (f) => [f.path, f.check === 'duplicate' && f.detail, ...(f.change ?? []).flatMap((c) => [c.path, c.from])].some((p) => p && CONFLICT.test(basename(p)));
+  const copy = (f) => [f.path, f.check === 'duplicate' && f.detail, ...(f.change ?? []).flatMap((c) => [c.path, c.op === 'move' && c.from])].some((p) => p && CONFLICT.test(basename(p)));
   for (const f of findings.filter((x) => answers[x.id] === 'no' || /[\0-\x1f\x7f]/.test(`${x.path}${x.detail}${x.ask ?? ''}`) || copy(x))) {
     delete f.fix;
     delete f.ask;

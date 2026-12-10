@@ -677,5 +677,9 @@ test('a sync conflict copy stays in the inbox, unfiled and counted, and every He
   assert.equal(later.some((l) => l.startsWith('- Ok')), false);
   assert.equal(later.filter((l) => l.startsWith('<!-- health')).length, 1);
   assert.equal(readFileSync(at('inbox/contract.pdf'), 'utf8'), 'pdf');
+  // A conflict copy of the daily note holds the same Health block under a name that is no daily note's.
+  writeFileSync(at('daily/2026-12-09 (Conflicted copy My iPhone 202612091015).md'), readFileSync(at(`daily/${today()}.md`), 'utf8'));
+  assert.equal(apply({ files: [] }).status, 0);
+  assert.equal(readFileSync(at('inbox/contract.pdf'), 'utf8'), 'pdf');
   assert.equal(readFileSync(at('inbox/general/call.txt'), 'utf8'), 'text');
 });
