@@ -2,8 +2,8 @@
   "name": "second-brain",
   "build": { "dockerfile": "Dockerfile" },
   // The project is read-only: nothing the container runs can change a file that host tools (git, hooks, an agent's
-  // settings) later read. Shared SELinux label: containers of other worktrees may mount the same files.
-  "workspaceMount": "type=bind,source=${localWorkspaceFolder},target=/workspace,readonly,relabel=shared",
+  // settings) later read.
+  "workspaceMount": "type=bind,source=${localWorkspaceFolder},target=/workspace,readonly",
   "workspaceFolder": "/workspace",
   // node_modules lives in a volume of this workspace: the Linux packages there leave the host's install alone.
   "mounts": [{ "type": "volume", "source": "second-brain-node-modules-${devcontainerId}", "target": "/workspace/node_modules" }],
@@ -13,6 +13,5 @@
   "init": true,
   "containerUser": "node",
   "remoteUser": "node",
-  "updateRemoteUserUID": false,
-  "containerEnv": { "DO_NOT_TRACK": "1" }
+  "updateRemoteUserUID": false
 }
