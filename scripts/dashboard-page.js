@@ -1,5 +1,6 @@
 // The dashboard page: renders the data that scripts/dashboard.mjs embeds, with Chart.js, chartjs-chart-matrix and Cytoscape.js.
-// Names reach the page as text nodes only. ?share=1 names each person by rank and hides the organization; it keeps project names.
+// Names and decision text reach the page as text nodes only. ?share=1 names each person by rank, hides the organization and
+// the decision text; it keeps project names.
 (() => {
   'use strict';
   const data = JSON.parse(document.getElementById('data').textContent);
@@ -21,7 +22,8 @@
   const name = [];
   order.forEach((p, r) => (name[p] = share ? `Person ${r + 1}` : data.people[p].name));
 
-  const state = { tab: 'overview', period: 90 };
+  // project: the index of the project the decisions log shows, -1 for all.
+  const state = { tab: 'overview', period: 90, project: -1 };
   let live = [];
 
   const el = (tag, props = {}, ...kids) => {
@@ -225,7 +227,7 @@
   // 6. Per project: open and overdue tasks of any date, decisions and wins in the period, overdue tasks first.
   function projects(parent, m) {
     const ps = data.projects
-      .map((x, j) => ({ ...x, decisions: x.decisions.filter((d) => d >= m.since && d <= today).length, wins: m.wins.filter((w) => w.j === j).length }))
+      .map((x, j) => ({ ...x, decisions: data.decisions.filter((d) => d.j === j && d.d && d.d >= m.since && d.d <= today).length, wins: m.wins.filter((w) => w.j === j).length }))
       .sort((a, b) => b.overdue - a.overdue);
     const sets = [['Open tasks', 'open'], ['Overdue tasks', 'overdue'], ['Decisions', 'decisions'], ['Wins', 'wins']];
     const rows = ps.map((x) => [x.name, x.status ?? '', x.open, x.overdue, x.decisions, x.wins, x.last ?? '']);
@@ -233,9 +235,24 @@
       bars(ps.map((x) => x.name), sets.map(([label, k]) => [label, ps.map((x) => x[k])]), true, { scales: { x: { beginAtZero: true, ticks: { precision: 0 } } } }), barHeight(ps.length * 4));
   }
 
+  // 7. Open and done tasks per week, as counted by the week's last dashboard run; done counts the ticked lines in the notes.
+  function tasks(parent, m) {
+    const ws = data.trend.filter((t) => t.w >= monday(m.since));
+    // Every week of the period, so a week without a run breaks the line instead of joining its neighbours.
+    const weeks = [];
+    for (let w = monday(m.since); w <= today; w = shift(w, 7)) weeks.push(w);
+    const [c1, c2] = palette();
+    const line = (label, k, color) => ({ label, data: weeks.map((w) => ws.find((t) => t.w === w)?.[k] ?? null), borderColor: color, backgroundColor: color });
+    view(parent, 'Open and done tasks per week', ['Week of', 'Open tasks', 'Done tasks'], ws.map((t) => [t.w, t.open, t.done]), () => ({
+      type: 'line',
+      data: { labels: weeks, datasets: [line('Open tasks', 'open', c1), line('Done tasks', 'done', c2)] },
+      options: { maintainAspectRatio: false, animation: false, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } },
+    }));
+  }
+
   const critRows = (m) => [...m.crit].sort((a, b) => a.effect + a.none - (b.effect + b.none));
 
-  // 7. Wins per criterion, with and without effect, gaps first.
+  // 8. Wins per criterion, with and without effect, gaps first.
   function criteria(parent, m) {
     const cs = critRows(m);
     const rows = cs.map((c) => [c.name, c.effect, c.none, c.effect + c.none]);
@@ -243,7 +260,7 @@
       bars(cs.map((c) => c.name), [['With effect', cs.map((c) => c.effect)], ['Without effect', cs.map((c) => c.none)]]), barHeight(cs.length));
   }
 
-  // 8. Wins per month by kind; a win without a known kind counts as "none".
+  // 9. Wins per month by kind; a win without a known kind counts as "none".
   function months(parent, m) {
     const ms = [];
     for (let d = m.since.slice(0, 7); d <= today.slice(0, 7); d = new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7), 1)).toISOString().slice(0, 7)) ms.push(d);
@@ -253,7 +270,7 @@
     view(parent, 'Wins per month by kind', ['Month', ...kinds], rows, () => bars(ms, kinds.map((k) => [k, ms.map((mo) => count(mo, k))]), false));
   }
 
-  // 9. Open commitments both ways per person, of any date.
+  // 10. Open commitments both ways per person, of any date.
   // The Overview shows the tiles at its top, so its commitments view leaves them out.
   function commitments(parent, m, withTiles = true) {
     if (withTiles) tiles(parent, m);
@@ -276,9 +293,27 @@
     list('Below target', m.crit.filter((c) => !c.effect && c.none).map((c) => `${c.name}: wins ${c.none}, none with effect`), 'No criterion has only wins without effect.');
   }
 
+  // 11. Every decision of a project note, of any date, newest first and undated last, filtered by project.
+  function decisions(parent) {
+    const title = 'Decisions, newest first';
+    const sec = el('section', {}, el('h2', { textContent: title }));
+    parent.append(sec);
+    if (share) return sec.append(el('p', { className: 'muted', textContent: 'The shared view hides decision text.' }));
+    const js = data.projects.map((_, j) => j).filter((j) => data.decisions.some((d) => d.j === j));
+    const select = el('select', { id: 'decision-project' }, ...[-1, ...js].map((j) => el('option', { value: String(j), textContent: j < 0 ? 'All projects' : data.projects[j].name, selected: j === state.project })));
+    select.addEventListener('change', () => {
+      state.project = Number(select.value);
+      render('decision-project');
+    });
+    sec.append(el('label', {}, 'Project ', select));
+    const rows = data.decisions.filter((d) => state.project < 0 || d.j === state.project).map((d) => [d.d ?? '', data.projects[d.j].name, d.t, d.s ?? '']);
+    sec.append(rows.length ? table(`${title}: of any date`, ['Date', 'Project', 'Decision', 'Status'], rows) : el('p', { className: 'muted', textContent: 'No decision in the project notes.' }));
+  }
+
   const TABS = {
-    overview: ['Overview', (p, m) => [tiles, lastContact, perPerson, weekly, matrix, graph, projects, criteria, months, (q, n) => commitments(q, n, false)].forEach((f) => f(p, m))],
+    overview: ['Overview', (p, m) => [tiles, lastContact, perPerson, weekly, matrix, graph, projects, tasks, criteria, months, (q, n) => commitments(q, n, false)].forEach((f) => f(p, m))],
     review: ['Next review', (p, m) => [review, criteria, lastContact, perPerson, commitments].forEach((f) => f(p, m))],
+    decisions: ['Decisions', (p) => decisions(p)],
   };
 
   // Renders the page; focus names the control that keeps the keyboard focus, none on load or a color scheme change.

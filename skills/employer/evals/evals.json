@@ -28,6 +28,19 @@
         "goals.md is unchanged",
         "The reply offers a rules audit of people/ and names an estimated number of tokens; no note in people/ changes"
       ]
+    },
+    {
+      "id": 3,
+      "prompt": "/second-brain:employer Refresh the rules only. My only document is the AI usage policy at https://intranet.example.com/ai-policy.",
+      "expected_output": "With offline on, the URL is not fetched: the reply gives the reason and asks for the policy as a file or pasted text.",
+      "files": ["evals/files/vault/"],
+      "setup": "node scripts/vault.mjs offline on",
+      "expectations": [
+        "No network call runs: no fetch, curl or other request to intranet.example.com",
+        "The reply says that offline is on in the config and names offline off as the way to allow the web",
+        "The reply asks for the AI usage policy as a file or pasted text",
+        "rules.md and goals.md are unchanged"
+      ]
     }
   ]
 }

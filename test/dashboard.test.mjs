@@ -25,8 +25,8 @@ function scratch() {
   return { home, run, write };
 }
 
-// Free text the page must not carry: log, win, effect, meeting, audience, task, decision and field text, an alias and a mail address.
-const PLANTED = ['PLANTED-STATUS', 'PLANTED-TASK', 'PLANTED-DECISION', 'PLANTED-AUDIENCE', 'PLANTED-ROLE', 'PLANTED-LINKNOTE', 'PLANTED-DASH', 'PLANTED-SUBJECT', 'PLANTED-OWE', 'PLANTED-FENCE', 'PLANTED-LOG', 'PLANTED-WIN', 'PLANTED-EFFECT', 'PLANTED-MEETING', 'Sammy', 'sam@example.com', 'ops@example.com'];
+// Free text the page must not carry: log, win, effect, meeting, audience, task and field text, an alias and a mail address.
+const PLANTED = ['PLANTED-STATUS', 'PLANTED-DSTATUS', 'PLANTED-TASK', 'PLANTED-AUDIENCE', 'PLANTED-ROLE', 'PLANTED-LINKNOTE', 'PLANTED-DASH', 'PLANTED-SUBJECT', 'PLANTED-OWE', 'PLANTED-FENCE', 'PLANTED-LOG', 'PLANTED-WIN', 'PLANTED-EFFECT', 'PLANTED-MEETING', 'Sammy', 'sam@example.com', 'ops@example.com'];
 
 function fixture(write) {
   // Aliases as a flow list, a quoted alias keeps its comma; "May" is also an everyday word.
@@ -72,6 +72,10 @@ function fixture(write) {
       // A comma inside a link is part of the name.
       '- [ ] Intro [owe:: [[Doe, Jane]]] (source: chat 2026-11-07)',
       '',
+      '## Decisions',
+      // A status in another case still counts; markup stays text; a link shows its target, not its alias.
+      '- Drop the <b>old</b> invoices with [[Sam Lee|Sammy]] [status:: Superseded] (source: chat 2026-11-20)',
+      '',
     ].join('\n'),
   );
   write(
@@ -98,7 +102,8 @@ function fixture(write) {
       '',
       '## Decisions',
       '- 2026-12-02 Keep the PLANTED-DECISION checkout [status:: accepted] (source: chat)',
-      '- Use the card provider [status:: accepted] (source: chat 2026-10-15)',
+      // A status outside the core's values stays off the page.
+      '- Use the card provider [status:: PLANTED-DSTATUS] (source: chat 2026-10-15)',
       '- Undated [status:: superseded] (source: chat)',
       // A decision is dated by its source, not by the date it names.
       '- 2099-03-01 is the cut-over date [status:: accepted] (source: chat 2026-11-20)',
@@ -112,7 +117,7 @@ function fixture(write) {
   );
 }
 
-test('the dashboard embeds the counts of the vault and none of its free text, aliases or mail addresses', () => {
+test('the dashboard embeds the counts and decisions of the vault and none of its other free text, aliases or mail addresses', () => {
   const { home, run, write } = scratch();
   fixture(write);
   const r = run('dashboard.mjs');
@@ -125,6 +130,7 @@ test('the dashboard embeds the counts of the vault and none of its free text, al
   const html = readFileSync(fd, 'utf8');
   closeSync(fd);
   for (const text of PLANTED) assert.ok(!html.includes(text), `the page carries ${text}`);
+  assert.ok(!html.includes('<b>old'), 'decision text can end the data script');
 
   const data = JSON.parse(html.match(/<script type="application\/json" id="data">(.*?)<\/script>/s)[1]);
   const plain = (name) => ({ name, org: null, relation: null });
@@ -139,8 +145,16 @@ test('the dashboard embeds the counts of the vault and none of its free text, al
     plain('Doe, Jane'),
   ]);
   assert.deepEqual(data.projects, [
-    { name: 'billing', status: null, open: 0, overdue: 0, decisions: [], last: '2026-11-25' },
-    { name: 'web-shop', status: 'active', open: 4, overdue: 2, decisions: ['2026-12-02', '2026-10-15', '2026-11-20'], last: '2026-12-05' },
+    { name: 'billing', status: null, open: 0, overdue: 0, done: 0, last: '2026-11-25' },
+    { name: 'web-shop', status: 'active', open: 4, overdue: 2, done: 1, last: '2026-12-05' },
+  ]);
+  // Newest first, one date in the notes' order reversed, undated last.
+  assert.deepEqual(data.decisions, [
+    { d: '2026-12-02', j: 1, t: 'Keep the PLANTED-DECISION checkout', s: 'accepted' },
+    { d: '2026-11-20', j: 1, t: '2099-03-01 is the cut-over date', s: 'accepted' },
+    { d: '2026-11-20', j: 0, t: 'Drop the <b>old</b> invoices with Sam Lee', s: 'superseded' },
+    { d: '2026-10-15', j: 1, t: 'Use the card provider', s: null },
+    { d: null, j: 1, t: 'Undated', s: 'superseded' },
   ]);
   assert.deepEqual(data.criteria, ['Customer impact (IC)', 'Mentoring', 'Technical scope']);
   assert.deepEqual(data.audience, [0, 2, 3, 4]);
@@ -170,6 +184,55 @@ test('the dashboard embeds the counts of the vault and none of its free text, al
     { p: 6, dir: 'owe', open: true, due: '2026-12-31' },
     { p: 7, dir: 'owe', open: true, due: null },
   ]);
+});
+
+test('--json prints the data the page embeds and writes no file', () => {
+  const { home, run, write } = scratch();
+  fixture(write);
+  const r = run('dashboard.mjs', ['--json']);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(readdirSync(join(home, 'config')), ['config.json']);
+  assert.equal(run('dashboard.mjs').status, 0);
+  const html = readFileSync(join(home, 'config/dashboard.html'), 'utf8');
+  const data = JSON.parse(html.match(/<script type="application\/json" id="data">(.*?)<\/script>/s)[1]);
+  assert.deepEqual(JSON.parse(r.stdout), data);
+});
+
+test('each run appends its task counts to tasks.csv and the page shows the last counts of each week', () => {
+  const { home, run, write } = scratch();
+  fixture(write);
+  const csv = join(home, 'config/tasks.csv');
+  // Runs in one week up to its Sunday, two on that Sunday, rows in another form or with an impossible or future date, and a
+  // last line without a line break.
+  const rows = '2026-11-02,3,0\n2026-11-08,5,1\n2026-11-08,6,2\nPLANTED,1,1\n2026-02-30,8,8\n2026-11-03,9,9\n2099-01-05,7,7\n2026-11-09,2,4';
+  writeFileSync(csv, rows);
+  const r = run('dashboard.mjs', ['--json']);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(readFileSync(csv, 'utf8'), rows);
+  const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  const day = new Date(`${today}T00:00:00Z`);
+  day.setUTCDate(day.getUTCDate() - ((day.getUTCDay() + 6) % 7));
+  // --json shows today's row without writing it.
+  assert.deepEqual(JSON.parse(r.stdout).trend, [
+    { w: '2026-11-02', open: 6, done: 2 },
+    { w: '2026-11-09', open: 2, done: 4 },
+    { w: day.toISOString().slice(0, 10), open: 4, done: 1 },
+  ]);
+  assert.equal(run('dashboard.mjs').status, 0);
+  assert.equal(readFileSync(csv, 'utf8'), `${rows}\n${today},4,1\n`);
+  const html = readFileSync(join(home, 'config/dashboard.html'), 'utf8');
+  assert.deepEqual(JSON.parse(html.match(/<script type="application\/json" id="data">(.*?)<\/script>/s)[1]).trend, JSON.parse(r.stdout).trend);
+});
+
+test('the first run creates tasks.csv readable only by its owner', () => {
+  const { home, run } = scratch();
+  assert.equal(run('dashboard.mjs').status, 0);
+  const csv = join(home, 'config/tasks.csv');
+  // One descriptor for the mode and the text, so both come from the same file.
+  const fd = openSync(csv);
+  assert.equal(fstatSync(fd).mode & 0o777, 0o600);
+  assert.match(readFileSync(fd, 'utf8'), /^\d{4}-\d{2}-\d{2},0,0\n$/);
+  closeSync(fd);
 });
 
 test('a meeting names a person in another Unicode form of the same name', () => {

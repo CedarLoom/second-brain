@@ -2,8 +2,10 @@
 
 ## Commands
 
+Commands run on the host. The dev container in `.devcontainer/` holds the toolchain for a contributor who wants it isolated: `devcontainer up --docker-path podman --workspace-folder .`, then `devcontainer exec --docker-path podman --workspace-folder . <command>`, starting with `pnpm install`. The container mounts the project read-only and keeps `node_modules` in its own volume: edits, dependency changes and git stay on the host. Start it with the `devcontainer` CLI, not from an editor: an editor that attaches forwards host credentials such as its SSH agent. An agent starts the container only when `git diff --quiet origin/main -- .devcontainer` passes, since that config decides what the container mounts and what runs on the host.
+
 - `pnpm install`: installs the dev dependencies of the tests.
-- `pnpm test`: the changed-files check, the manifest lint and the scripts' tests, under Vitest. CI runs it in `.github/workflows/checks.yml` on Linux and macOS, Node.js 22 and 26.
+- `pnpm test`: the changed-files check, the manifest lint and the scripts' tests, under Vitest. CI runs it in `.github/workflows/checks.yml` on Node.js 22 and 26: on Linux for every pull request and push to main, and on Linux and macOS once a week on main.
 - Before every push, after your last edit: run the changed-files check that Commands names. Never use `--no-verify`.
 - Don't poll CI: wait with `gh pr checks --watch --interval 30`.
 
@@ -29,7 +31,7 @@
 - Targets: the plugin installs alone in Claude Code, Codex and Antigravity. `.claude-plugin/` holds the Claude Code manifest and the marketplace, `.codex-plugin/` the Codex manifest, `.antigravity-plugin/` the Antigravity manifest. `hooks/hooks.json` loads in Claude Code, `hooks/codex.json` in Codex, and `hooks.json` at the root in Antigravity, which reads hooks from no other path.
 - Targets: Node.js 22 to 26 on Linux and macOS. Windows is untested.
 - The plugin uses CedarLoom when present and never requires it.
-- Scripts and hooks run on Node.js alone and install nothing: no build step. Dependencies are allowed as copies in `vendor/`, each with its license file, at the version that `.github/vendor/package.json` pins; `node .github/scripts/vendor-libs.mjs` refreshes them. Tests may use the dev dependencies in `package.json`.
+- Scripts and hooks run on Node.js alone and need no install or build step. Only `scripts/tools.mjs install` and `scripts/obsidian.mjs plugins` install software, each after the user's yes in brain-setup. Dependencies are allowed as copies in `vendor/`, each with its license file, at the version that `.github/vendor/package.json` pins; `node .github/scripts/vendor-libs.mjs` refreshes them. Tests may use the dev dependencies in `package.json`.
 - One config folder (`$SECOND_BRAIN_HOME`) names one vault. No command reads two vaults. `scripts/vault.mjs` reads the config and creates the vault.
 - The vault holds the user's notes: a script creates what is missing and never overwrites or deletes a file there.
 - A change to a manifest's name, version or paths changes all three manifests and the marketplace in the same pull request.

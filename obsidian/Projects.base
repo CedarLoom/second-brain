@@ -1,0 +1,25 @@
+filters:
+  and:
+    - file.inFolder("projects")
+    - file.ext == "md"
+views:
+  - type: cards
+    name: Status cards
+    groupBy:
+      property: note.status
+      direction: ASC
+    order:
+      - file.name
+      - status
+      - people
+      - repos
+  - type: table
+    name: Projects by status
+    groupBy:
+      property: note.status
+      direction: ASC
+    order:
+      - file.name
+      - status
+      - people
+      - repos
