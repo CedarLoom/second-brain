@@ -47,7 +47,7 @@ A person or note link in front matter is a quoted `"[[<name>]]"`, in a flow list
 | `relation` | front matter, person note | `manager`, `report`, `peer`, `stakeholder`, `external` |
 | `repos` | front matter, project note | repository names |
 | `keywords` | front matter, project note | words that mark the project |
-| `merged_into` | front matter, person or project note | the kept note as a `[[link]]`, set by a merge |
+| `merged_into` | front matter, person or project note | the kept note as a quoted `[[link]]`, set by a merge |
 | `owe` | inline, commitment line | the person the user owes |
 | `wait` | inline, commitment line | the person the user waits for |
 | `due` | inline, task or commitment line | `YYYY-MM-DD` |

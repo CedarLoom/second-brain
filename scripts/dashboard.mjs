@@ -65,7 +65,7 @@ function frontMatter(text) {
     if (kv) {
       last = kv[1];
       const v = kv[2];
-      out[last] = v.startsWith('[') && v.endsWith(']') ?(v.slice(1, -1).match(/\s*(?:"[^"]*"|'[^']*'|[^,]+)/g) ?? []).map(clean).filter(Boolean) : v ? clean(v) : [];
+      out[last] = v.startsWith('[') && v.endsWith(']') ? (v.slice(1, -1).match(/\s*(?:"[^"]*"|'[^']*'|[^,]+)/g) ?? []).map(clean).filter(Boolean) : v ? clean(v) : [];
     } else if (last && Array.isArray(out[last]) && /^\s*-\s+\S/.test(row)) out[last].push(clean(row.replace(/^\s*-\s+/, '')));
   }
   return out;
