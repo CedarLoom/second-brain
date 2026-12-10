@@ -40,7 +40,8 @@ const ANY = /\(source: \S.*\)$/;
 
 // The hash of a file's content with line endings, a BOM, trailing blanks and Unicode normalization evened out, so a
 // re-export or a copy saved on another system matches. Bytes that are not UTF-8, such as a .msg, hash as they are.
-// Content that is empty once evened out has no hash: a title-only note or an empty file is read like any other.
+// Content that is empty once evened out has no hash: a blank or empty file is read like any other. Each blank run is
+// matched from its start only, so a long run in untrusted content takes linear time.
 function contentHash(bytes) {
   let text;
   try {
@@ -48,12 +49,13 @@ function contentHash(bytes) {
   } catch {
     return createHash('sha256').update(bytes).digest('hex');
   }
-  text = text.normalize('NFC').replace(/\r\n?/g, '\n').replace(/[ \t]+$/gm, '').replace(/\n+$/, '');
+  text = text.normalize('NFC').replace(/\r\n?/g, '\n').replace(/(?<![ \t])[ \t]+$/gm, '').replace(/(?<!\n)\n+$/, '');
   return text ? createHash('sha256').update(text).digest('hex') : null;
 }
 
 // The hashes of the files the daily run filed, each with its archived path, in the config folder: outside the vault, so
 // they are neither synced nor indexed with the notes. A row that is no hash matches nothing. The user may edit it.
+// A row counts only while its archived file is in the vault, so a vault restored to before a run files that content again.
 const hashFile = () => join(homeDir(), 'filed-hashes.txt');
 
 // Appends a row; a store whose last row lacks its newline, as an editor may save it, gets one first.
@@ -67,7 +69,7 @@ function storeHash(hash, path) {
   appendFileSync(hashFile(), `${text && !text.endsWith('\n') ? '\n' : ''}${hash}\t${path.replace(/[\t\r\n]/g, ' ')}\n`, { mode: 0o600 });
 }
 
-function filedHashes() {
+function filedHashes(vault) {
   let text;
   try {
     text = readFileSync(hashFile(), 'utf8');
@@ -77,7 +79,7 @@ function filedHashes() {
   }
   const known = new Map();
   for (const [hash, path = ''] of text.replace(/^\uFEFF/, '').split(/\r?\n/).map((r) => r.split('\t'))) {
-    if (/^[0-9a-f]{64}$/.test(hash) && !known.has(hash)) known.set(hash, path);
+    if (/^[0-9a-f]{64}$/.test(hash) && !known.has(hash) && path && lstatSync(join(vault, path), { throwIfNoEntry: false })?.isFile()) known.set(hash, path);
   }
   return known;
 }
@@ -90,7 +92,7 @@ const hasCopy = (inbox, file) => inbox.some((f) => f !== file && CONFLICT.test(b
 // reported and the list goes on.
 function duplicates(vault) {
   const inbox = inboxFiles(vault).filter((f) => INGEST.test(f));
-  const seen = filedHashes();
+  const seen = filedHashes(vault);
   const found = [];
   for (const file of inbox.filter((f) => !CONFLICT.test(basename(f)) && !hasCopy(inbox, f)).sort()) {
     let hash;
@@ -218,7 +220,7 @@ function checkPlan(vault, plan, active) {
     return { at, file, path, folder, hash, writes: [...adds, ...meetings, ...fixes] };
   });
   // The same content is filed once: a file whose content was filed before, or that another entry files, is a duplicate.
-  const known = filedHashes();
+  const known = filedHashes(vault);
   const filing = new Map();
   for (const f of files.filter((x) => !x.duplicate && x.hash)) {
     if (known.has(f.hash)) throw new Error(`${f.at}.file holds the content of ${known.get(f.hash)}, filed before: plan it as a duplicate: ${f.file}`);
@@ -447,7 +449,7 @@ function review(vault, date, active, plan, healthLines) {
   const found = audit(vault).map((l) => l.split('\t'));
   // A parenthesis in a name could pose as a (source: ...) that the Health step takes for a filed file, a bracket or angle
   // bracket as a link or a comment, and a control character would split the line.
-  const known = filedHashes();
+  const known = filedHashes(vault);
   const name = (s) => s.replace(/[\0-\x1f\x7f()[\]<>]/g, '?');
   const dups = plan.files.filter((f) => f.duplicate).map((f) => `${name(f.file)}, same as ${name(known.get(f.hash) ?? '?')}`);
   const duplicateLines = dups.length ? [`- ${dups.length} inbox file${dups.length > 1 ? 's' : ''} held content filed before, archived unread: ${dups.join('; ')}.`] : [];

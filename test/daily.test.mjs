@@ -757,6 +757,9 @@ test('the duplicates list goes on past an unreadable file, leaves out sync confl
   const { home, at, run } = scratch();
   const same = '2a98b1deb68c7223d1367ad0671045f6835d960785aa24ebf18a69d64900cd42';
   writeFileSync(join(home, '.config/second-brain/filed-hashes.txt'), `${same}\tarchive/2026-12-01/first.txt\n${same}\tarchive/2026-12-02/second.txt\n`);
+  for (const d of ['2026-12-01', '2026-12-02']) mkdirSync(at(`archive/${d}`), { recursive: true });
+  writeFileSync(at('archive/2026-12-01/first.txt'), 'Same');
+  writeFileSync(at('archive/2026-12-02/second.txt'), 'Same');
   for (const f of ['a.txt', 'notes.txt', "notes (Sam's conflicted copy 2026-12-09).txt", 'z.txt']) writeFileSync(at(`inbox/${f}`), 'Same');
   writeFileSync(at('inbox/locked.txt'), 'Same');
   chmodSync(at('inbox/locked.txt'), 0o000);
@@ -765,6 +768,33 @@ test('the duplicates list goes on past an unreadable file, leaves out sync confl
   assert.equal(r.status, 1);
   assert.match(r.stderr, /^second-brain: locked\.txt not checked: EACCES/);
   assert.equal(r.stdout, '["a.txt","archive/2026-12-01/first.txt"]\n["z.txt","archive/2026-12-01/first.txt"]\n');
+});
+
+test('a row whose archived file left the vault, as after a restore, counts no more and the content is filed again', () => {
+  const { home, at, apply, run } = scratch();
+  const day = today();
+  writeFileSync(at('inbox/old.txt'), 'Same');
+  assert.equal(apply({ files: [{ file: 'old.txt', source: 'file old.txt 2026-12-01' }] }).status, 0);
+  writeFileSync(at('inbox/again.txt'), 'Same');
+  assert.equal(run('daily.mjs', ['duplicates']).stdout, `["again.txt","archive/${day}/old.txt"]\n`);
+  rmSync(at(`archive/${day}/old.txt`));
+  const listed = run('daily.mjs', ['duplicates']);
+  assert.equal(listed.status, 0, listed.stderr);
+  assert.equal(listed.stdout, '');
+  const r = apply({ files: [{ file: 'again.txt', source: 'file again.txt 2026-12-09' }] });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(readFileSync(join(home, '.config/second-brain/filed-hashes.txt'), 'utf8').split('\n')[1], `2a98b1deb68c7223d1367ad0671045f6835d960785aa24ebf18a69d64900cd42\tarchive/${day}/again.txt`);
+});
+
+test('a long run of blanks or line breaks in an inbox file is hashed in linear time', () => {
+  const { at, run } = scratch();
+  writeFileSync(at('inbox/blanks.txt'), `${' '.repeat(300000)}x`);
+  writeFileSync(at('inbox/breaks.txt'), `${'\n'.repeat(300000)}x`);
+  const start = Date.now();
+  const r = run('daily.mjs', ['duplicates']);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, '');
+  assert.ok(Date.now() - start < 10000, `took ${Date.now() - start} ms`);
 });
 
 test('a plan that files known content, files one content twice or names a duplicate it cannot back changes nothing', () => {
@@ -805,6 +835,8 @@ test('a duplicate stays in the inbox when the file it matches fails to move', ()
   const r = apply({ files: [{ file: 'd.txt', duplicate: true }, { file: 'w/a.txt', source: 'file a.txt 2026-12-09' }] });
   chmodSync(at(`archive/${day}/w`), 0o700);
   assert.equal(r.status, 1);
+  assert.match(r.stderr, /EACCES/);
+  assert.doesNotMatch(r.stdout, /archived/);
   assert.deepEqual(readdirSync(at('inbox')).sort(), ['d.txt', 'w']);
   assert.equal(existsSync(join(home, '.config/second-brain/filed-hashes.txt')), false);
 });
