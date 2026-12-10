@@ -104,7 +104,10 @@ const secrets = {
   openai: 'sk-' + 'proj-' + tail(30),
   url: 'postgres://app:' + tail(14) + '@db.internal/app',
   redis: 'redis://:' + tail(12) + '@cache.internal:6379',
-  goals: 'ghp_' + tail(36).toLowerCase(),
+  restricted: 'rk_' + 'live_' + tail(26),
+  xapp: 'xapp-' + '1-' + tail(30),
+  svcacct: 'sk-' + 'svcacct-' + tail(30),
+  goals: 'github_pat_' + tail(40).toLowerCase(),
   rules: 'ASIA' + tail(16).toUpperCase().split('').reverse().join(''),
   daily: 'glpat-' + tail(20).toLowerCase(),
   inbox: 'sk-' + 'ant-' + tail(28).toLowerCase(),
@@ -123,14 +126,17 @@ test('audit names the note, line and kind of each likely secret, never the secre
     const at = (p) => join(home, 'brain', p);
     const s = secrets;
     writeFileSync(at('rules.md'), `# Rules\n\n## No Anthropic keys\nSkip: sk-ant-\nOld key ${s.rules}\n`);
-    writeFileSync(at('goals.md'), `# Goals\n\nDeploy key ${s.goals}\n`);
+    // CRLF line ends, and a rule term that the rule check skips in goals.md.
+    writeFileSync(at('goals.md'), `# Goals\r\n\r\nDeploy key ${s.goals}\r\nNo sk-ant- keys here.\r\n`);
     writeFileSync(at('projects/keys.md'), [
       '# Keys', s.key, `aws ${s.aws}`, `google ${s.google}`, `gh ${s.github}`, `gitlab ${s.gitlab}`, `slack ${s.slack}`, `hook ${s.hook}`,
-      `stripe ${s.stripe}`, `ant ${s.anthropic}`, `openai ${s.openai}`, '```', s.url, '```', s.redis, '',
+      `stripe ${s.stripe}`, `ant ${s.anthropic}`, `openai ${s.openai}`, '```', s.url, '```', s.redis,
+      `restricted ${s.restricted}`, `app ${s.xapp}`, `openai ${s.svcacct}`, '',
     ].join('\n'));
     writeFileSync(at('projects/misses.md'), [
       'https://user@host.example/a', 'AKIA1234', '-----BEGIN PUBLIC KEY-----', 'Bot tokens start with xoxb- and are long.',
-      'ASIAPACIFICHEADQUARTERS', 'ssh://git@github.com:org/r.git', 'https://example.com:8080/a@b', '',
+      'ASIAPACIFICHEADQUARTERS', 'ssh://git@github.com:org/r.git', 'https://example.com:8080/a@b',
+      'mongodb+srv://admin:<db_password>@cluster0.example.net', 'postgres://app:${DB_PASS}@db/app', '',
     ].join('\n'));
     writeFileSync(at('daily/2026-12-01.md'), [
       '# 2026-12-01', '', '## Review', '', '### Possible rule conflicts', '',
@@ -149,6 +155,9 @@ test('audit names the note, line and kind of each likely secret, never the secre
       'projects/keys.md\tline 11\tOpenAI API key',
       'projects/keys.md\tline 13\tURL with password',
       'projects/keys.md\tline 15\tURL with password',
+      'projects/keys.md\tline 16\tStripe secret key',
+      'projects/keys.md\tline 17\tSlack token',
+      'projects/keys.md\tline 18\tOpenAI API key',
       'projects/keys.md\tline 2\tprivate key',
       'projects/keys.md\tline 3\tAWS access key',
       'projects/keys.md\tline 4\tGoogle API key',

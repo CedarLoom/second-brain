@@ -40,12 +40,13 @@ const SECRETS = [
   ['Google API key', /AIza[0-9A-Za-z_-]{35}/],
   ['GitHub token', /gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{20,}/],
   ['GitLab token', /glpat-[A-Za-z0-9_-]{20}/],
-  ['Slack token', /xox[abposr]-\d+-[A-Za-z0-9-]{8,}/],
+  ['Slack token', /(?:xox[abposr]|xapp)-\d+-[A-Za-z0-9-]{8,}/],
   ['Slack webhook', /hooks\.slack\.com\/services\/T[A-Z0-9]+\/B[A-Z0-9]+\/[A-Za-z0-9]+/],
   ['Stripe secret key', /[sr]k_live_[A-Za-z0-9]{20,}/],
   ['Anthropic API key', /sk-ant-[A-Za-z0-9_-]{20,}/],
-  ['OpenAI API key', /sk-proj-[A-Za-z0-9_-]{20,}/],
-  ['URL with password', /\/\/[^\s\/?#@:]*:[^\s\/?#@]+@/],
+  ['OpenAI API key', /sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}/],
+  // A password that starts like a placeholder, such as <db_password> or ${DB_PASS}, is none.
+  ['URL with password', /\/\/[^\s\/?#@:]*:(?![<$*{])[^\s\/?#@]+@/],
 ];
 
 // The conflicts block of a daily review, up to the next heading or the end. Its lines name each rule, so it would flag itself.
