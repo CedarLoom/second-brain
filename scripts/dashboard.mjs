@@ -204,9 +204,9 @@ function collect(vault, today) {
           if (date && date <= today && (!s.last || date > s.last)) s.last = date;
           // A decision is dated by its source, as the weekly status dates it; a leading date may name a later event.
           const decided = [row.match(SOURCE_DATE)?.[1], lead].find(isDate);
-          // Its text drops the fields, and the leading date when that date is the decision's.
+          // Its text drops the fields, a [[link]]'s display text, and the leading date when that date is the decision's.
           if (h2 === 'Decisions') {
-            const text = own.slice(2).replace(FIELD, '');
+            const text = own.slice(2).replace(FIELD, '').replace(/\[\[([^\]|]*)(?:\|[^\]]*)?\]\]/g, '$1');
             const t = (lead && lead === decided ? text.slice(lead.length) : text).replace(/\s+/g, ' ').trim();
             decisions.push({ d: decided ?? null, j: noteProject, t, s: DECISION_STATUSES.includes(f.status?.toLowerCase()) ? f.status.toLowerCase() : null });
           }
@@ -253,8 +253,8 @@ function collect(vault, today) {
       const { status, tasks, last } = state[j];
       return { name, status, open: tasks.length, overdue: tasks.filter((t) => t.due && t.due < today).length, last };
     }),
-    // Newest first and undated last; the sort is stable, so one date keeps the notes' order.
-    decisions: decisions.sort((a, b) => (b.d ?? '').localeCompare(a.d ?? '')),
+    // Newest first and undated last. A note appends new lines, so one date and the undated keep the notes' order reversed.
+    decisions: decisions.reverse().sort((a, b) => (b.d ?? '').localeCompare(a.d ?? '')),
     criteria,
     kinds: KINDS,
     audience,

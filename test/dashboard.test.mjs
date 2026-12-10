@@ -73,8 +73,8 @@ function fixture(write) {
       '- [ ] Intro [owe:: [[Doe, Jane]]] (source: chat 2026-11-07)',
       '',
       '## Decisions',
-      // A status in another case still counts; markup stays text.
-      '- Drop the <b>old</b> invoices [status:: Superseded] (source: chat 2026-11-20)',
+      // A status in another case still counts; markup stays text; a link shows its target, not its alias.
+      '- Drop the <b>old</b> invoices with [[Sam Lee|Sammy]] [status:: Superseded] (source: chat 2026-11-20)',
       '',
     ].join('\n'),
   );
@@ -130,6 +130,7 @@ test('the dashboard embeds the counts and decisions of the vault and none of its
   const html = readFileSync(fd, 'utf8');
   closeSync(fd);
   for (const text of PLANTED) assert.ok(!html.includes(text), `the page carries ${text}`);
+  assert.ok(!html.includes('<b>old'), 'decision text can end the data script');
 
   const data = JSON.parse(html.match(/<script type="application\/json" id="data">(.*?)<\/script>/s)[1]);
   const plain = (name) => ({ name, org: null, relation: null });
@@ -147,11 +148,11 @@ test('the dashboard embeds the counts and decisions of the vault and none of its
     { name: 'billing', status: null, open: 0, overdue: 0, last: '2026-11-25' },
     { name: 'web-shop', status: 'active', open: 4, overdue: 2, last: '2026-12-05' },
   ]);
-  // Newest first, one date in the notes' order, undated last.
+  // Newest first, one date in the notes' order reversed, undated last.
   assert.deepEqual(data.decisions, [
     { d: '2026-12-02', j: 1, t: 'Keep the PLANTED-DECISION checkout', s: 'accepted' },
-    { d: '2026-11-20', j: 0, t: 'Drop the <b>old</b> invoices', s: 'superseded' },
     { d: '2026-11-20', j: 1, t: '2099-03-01 is the cut-over date', s: 'accepted' },
+    { d: '2026-11-20', j: 0, t: 'Drop the <b>old</b> invoices with Sam Lee', s: 'superseded' },
     { d: '2026-10-15', j: 1, t: 'Use the card provider', s: null },
     { d: null, j: 1, t: 'Undated', s: 'superseded' },
   ]);
