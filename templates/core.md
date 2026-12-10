@@ -72,7 +72,12 @@ A person or note link in front matter is a quoted `"[[<name>]]"`, in a flow list
 - One home per fact; link to it from elsewhere.
 - The subject picks the folder, not the template.
 - Writes are additive: dated lines under a named heading, and missing front matter keys added.
-- Existing values and the user's lines never change. The exceptions: a session ticks an open commitment line the agent wrote, adding `[completion:: <date>]`, adds a new alias to a person note's `aliases`, "forget <person>" of the `crm` pack deletes the lines it listed, or this person from a line naming others, after the user's yes, and a Health change the user said yes to, which carries an undo id.
+- Existing values and the user's lines never change. The exceptions:
+  - A session ticks an open commitment line the agent wrote, adding `[completion:: <date>]`.
+  - A session sets `[status:: superseded]` on an older decision line the agent wrote, one that ends with a source, when a newer decision replaces it, after the user's yes. It changes only that value and keeps the line. The daily run changes no decision line: it lists the case in its review instead.
+  - A session adds a new alias to a person note's `aliases`.
+  - "forget <person>" of the `crm` pack deletes the lines it listed, or this person from a line naming others, after the user's yes.
+  - A Health change the user said yes to, which carries an undo id.
 - Every line the agent writes ends with a source, such as `(source: mail 2026-12-01 "Q3 plan")`, `(source: session web-shop 2026-12-01)` or `(source: chat)`.
 - A possible rule conflict is filed, said to the user and listed in the daily review. Nothing is blocked.
 

@@ -8,7 +8,7 @@ It is one plugin for Claude Code, Codex and Antigravity. It installs alone and n
 
 ## Use cases
 
-Each case names the template it needs. The core is always on. Switch a pack on with the templates skill (`/second-brain:templates`); brain-setup switches on the default packs, and its full setup offers the others. A planned case names the issue that delivers it.
+Each case names the template it needs. The core is always on. Switch a pack on with the templates skill (`/second-brain:templates`); brain-setup switches on the default packs, and its full setup offers the others.
 
 `rules.md` is where you forbid content in every case: `## Employer rules` holds what the employer skill noted from your company documents, `## Your rules` your own rules in your words. See [Rules](#rules).
 
@@ -18,10 +18,10 @@ Each case names the template it needs. The core is always on. Switch a pack on w
 | People notes | `crm`, off until you agree | Available |
 | Commitments | `commitments` | Available |
 | Meeting prep and follow-up | core, plus `crm` for 1:1 prep | Available |
-| Decision log | core | Planned |
+| Decision log | core | Available |
 | Where was I | `where` | Available |
 | Weekly status draft | core | Available |
-| Fix journal | core | Planned |
+| Fix journal | core | Available |
 
 ### Work log and wins
 
@@ -94,7 +94,7 @@ Forbid in `rules.md` (`## Employer rules` or `## Your rules`): for example, note
 
 ### Decision log
 
-Core. Planned: [#63](https://github.com/CedarLoom/second-brain/issues/63).
+Core.
 
 You say: "We decided to keep the old checkout until March. Log it."
 
@@ -104,7 +104,7 @@ The agent adds one line under `## Decisions` in `projects/billing-page.md`:
 - Keep the old checkout until March [status:: accepted] (source: chat)
 ```
 
-Later, "/second-brain:ask why do we keep the old checkout?" answers with that line and its source. A newer decision marks the old one `superseded` and keeps it.
+Later, "/second-brain:ask why do we keep the old checkout?" answers with that line and its source. When you log a newer decision that replaces it, the agent asks, and after your yes marks the old line `superseded` and keeps it. A line you wrote yourself stays as it is.
 
 Forbid in `rules.md` (`## Employer rules` or `## Your rules`): for example, board decisions before they are announced.
 
@@ -138,7 +138,7 @@ Forbid in `rules.md` (`## Employer rules` or `## Your rules`): for example, name
 
 ### Fix journal
 
-Core. Planned: [#63](https://github.com/CedarLoom/second-brain/issues/63), with the dig skill.
+Core, with the dig skill.
 
 You fix `npm ERR! code EINTEGRITY` in a coding session, or ask `/second-brain:dig why does npm ci fail with EINTEGRITY?`. The daily run reads the session pointer, or dig its research, and writes `research/fix-npm-eintegrity.md`, titled with the exact error text: the cause, the fix and the source.
 
@@ -220,7 +220,7 @@ The vault is a plain folder of Markdown files:
 | `projects/` | One note per project; its tasks as [Obsidian Tasks](https://publish.obsidian.md/tasks/) lines, such as `- [ ] Send the draft` |
 | `people/` | One note per person you work with |
 | `daily/` | One note per day, with the daily review |
-| `research/` | Research notes |
+| `research/` | Research notes and fixes |
 | `poc/` | Proofs of concept |
 | `goals.md` | Your goals, who should see your work, and your review criteria |
 | `rules.md` | Your employer's rules and your own for what may go into the vault |
@@ -244,7 +244,7 @@ On macOS the vault may not be under `~/Desktop` or `~/Documents`. macOS privacy 
 |---|---|---|---|
 | `/second-brain:brain-setup [full]` | `$brain-setup [full]` | `/brain-setup [full]` | Sets up or changes your second brain. The basic setup asks only for the vault folder and switches on the default packs; `full` runs every round: the vault folder, the packs and their setup, your employer's rules and review criteria, and your rules |
 | `/second-brain:employer` | `$employer` | `/employer` | Reads the company documents you name (file, URL or pasted text) and notes, with sources, the employer rules in `rules.md` and your review criteria in `goals.md`. A rerun shows what changed and writes after your yes |
-| `/second-brain:dig <question>` | `$dig <question>` | `/dig <question>` | Researches the question and writes `research/<date>-<slug>.md` with its sources, linked from the project note |
+| `/second-brain:dig <question>` | `$dig <question>` | `/dig <question>` | Researches the question and writes `research/<date>-<slug>.md` with its sources, linked from the project note. A question about an error gets `research/fix-<slug>.md`, titled with the error text: the cause, the fix and the sources |
 | `/second-brain:ask <question>` | `$ask <question>` | `/ask <question>` | Answers the question from the vault alone, citing the note and line behind each claim, or says that the vault holds no answer |
 | `/second-brain:poc <idea>` | `$poc <idea>` | `/poc <idea>` | Builds a small proof of concept in `poc/<slug>/`. When [CedarLoom](https://github.com/CedarLoom/cedarloom) is installed and you name a repository, it files one issue there instead |
 | `/second-brain:ingest`, or "ingest this" | `$ingest`, or "ingest this" | `/ingest`, or "ingest this" | Copies the item you hand over, a file or pasted text, into `inbox/<project>/` or `inbox/general/` and says which; the daily run files it |
