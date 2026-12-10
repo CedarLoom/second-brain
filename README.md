@@ -418,7 +418,7 @@ In a `claude-private` session, the agent sets up and uses the second vault. Sess
 
 ## Backups and sync
 
-The vault is the only copy of your notes, and the daily run changes it every day while nobody watches. Back it up with version history, so you can restore a note as it was before a run: for example a git repository of the vault folder that you commit to every day, or your system backup, such as Time Machine on macOS. A sync service alone is no backup: it copies a deleted or broken note to every device.
+The vault is the only copy of your notes, and the daily run changes it every day while nobody watches. Back it up with version history, so you can restore a note as it was before a run: for example a git repository of the vault folder that you commit to every day, or your system backup, such as Time Machine on macOS. A git repository in the vault folder shares the notes' disk: push it to a private remote, or keep another copy off the device. A sync service alone is no backup: it copies a deleted or broken note to every device.
 
 The vault holds notes on people and content from your employer. Keep its backup in a private repository or encrypt it, and follow your employer's rules on where their content may go.
 
