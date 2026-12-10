@@ -116,7 +116,7 @@ test('inbox copies a handed-over item into its project folder or general/, never
   assert.equal(run(script, ['inbox', 'general', '--text'], home, {}, 'second paste').stdout, `${join(vault, `inbox/general/${day}-1.md`)}\n`);
   assert.equal(readFileSync(join(vault, `inbox/general/${day}.md`), 'utf8'), 'first paste');
 
-  // No note, the skipped folder in any case, a path, a dot-name, a file already in the vault, a folder, a symlinked inbox folder.
+  // No note, the skipped folder in any case, a path, a dot-name, a file already in the vault, a symlinked inbox folder.
   const outside = join(home, 'outside');
   mkdirSync(outside);
   symlinkSync(outside, join(vault, 'inbox/linked'));
