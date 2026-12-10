@@ -2,8 +2,9 @@
 // The dashboard: one static page of people, projects, wins and criteria, written outside the vault.
 //   node scripts/dashboard.mjs          read the vault, write $SECOND_BRAIN_HOME/dashboard.html with mode 0600, print its path
 //   node scripts/dashboard.mjs --json   print the data the page embeds as JSON and write no file
-// The page holds names, dates, counts and the fixed values of fields: no log, task, decision or win text, no aliases and
-// no mail addresses. It inlines the libraries of vendor/ and scripts/dashboard-page.js, allows only them by hash and loads nothing.
+// The page holds names, dates, counts, the fixed values of fields and the text of each dated decision: no log, task or win
+// text, and no aliases or mail addresses outside a decision's text. It inlines the libraries of vendor/ and
+// scripts/dashboard-page.js, allows only them by hash and loads nothing.
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, relative, sep } from 'node:path';
@@ -15,6 +16,7 @@ const SCRIPTS = ['vendor/chart.js/chart.umd.min.js', 'vendor/chartjs-chart-matri
 const KINDS = ['delivery', 'collaboration', 'docs', 'company', 'learned'];
 const RELATIONS = ['manager', 'report', 'peer', 'stakeholder', 'external'];
 const STATUSES = ['active', 'paused', 'done'];
+const DECISION_STATUSES = ['accepted', 'superseded'];
 const FIELD = /\[(\w+)::\s*((?:\[\[[^\]]*\]\]|[^\]])*)\]/g;
 const SOURCE_DATE = /\(source:[^)]*?(\d{4}-\d{2}-\d{2})/;
 // The source at a line's end: its text is no field, no due date and no name.
@@ -122,11 +124,12 @@ function collect(vault, today) {
   const projectKeys = new Map(projects.map((p, i) => [key(p), i]));
   // Only a project with a note counts, so a field's free text never reaches the page.
   const project = (raw) => (typeof raw === 'string' ? projectKeys.get(key(clean(raw))) ?? -1 : -1);
-  // Per project note: its status, the due dates of its open tasks, its decisions' dates and its last dated line's date.
+  // Per project note: its status, the due dates of its open tasks and its last dated line's date.
   const state = projectNotes.map((n) => {
     const status = frontMatter(n.text).status;
-    return { status: STATUSES.includes(status) ? status : null, tasks: [], decisions: [], last: null };
+    return { status: STATUSES.includes(status) ? status : null, tasks: [], last: null };
   });
+  const decisions = [];
 
   const interactions = [];
   const contact = (p, d, s, j) => p >= 0 && isDate(d) && interactions.push({ p, d, s, j });
@@ -201,7 +204,12 @@ function collect(vault, today) {
           if (date && date <= today && (!s.last || date > s.last)) s.last = date;
           // A decision is dated by its source, as the weekly status dates it; a leading date may name a later event.
           const decided = [row.match(SOURCE_DATE)?.[1], lead].find(isDate);
-          if (h2 === 'Decisions' && decided) s.decisions.push(decided);
+          // Its text drops the fields, and the leading date when that date is the decision's.
+          if (h2 === 'Decisions' && decided) {
+            const text = own.slice(2).replace(FIELD, '');
+            const t = (lead === decided ? text.slice(lead.length) : text).replace(/\s+/g, ' ').trim();
+            decisions.push({ d: decided, j: noteProject, t, s: DECISION_STATUSES.includes(f.status?.toLowerCase()) ? f.status.toLowerCase() : null });
+          }
           if (h2 === 'Tasks' && item[1] === ' ') {
             const m = own.match(DUE);
             const t = { due: [m?.[1], m?.[2]].find(isDate) ?? null };
@@ -242,9 +250,11 @@ function collect(vault, today) {
     today,
     people: people.map(({ name, org = null, relation = null }) => ({ name, org, relation })),
     projects: projects.map((name, j) => {
-      const { status, tasks, decisions, last } = state[j];
-      return { name, status, open: tasks.length, overdue: tasks.filter((t) => t.due && t.due < today).length, decisions, last };
+      const { status, tasks, last } = state[j];
+      return { name, status, open: tasks.length, overdue: tasks.filter((t) => t.due && t.due < today).length, last };
     }),
+    // Newest first; the sort is stable, so one date keeps the notes' order.
+    decisions: decisions.sort((a, b) => (a.d < b.d) - (a.d > b.d)),
     criteria,
     kinds: KINDS,
     audience,

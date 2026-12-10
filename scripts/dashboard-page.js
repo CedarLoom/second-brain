@@ -1,5 +1,6 @@
 // The dashboard page: renders the data that scripts/dashboard.mjs embeds, with Chart.js, chartjs-chart-matrix and Cytoscape.js.
-// Names reach the page as text nodes only. ?share=1 names each person by rank and hides the organization; it keeps project names.
+// Names and decision text reach the page as text nodes only. ?share=1 names each person by rank, hides the organization and
+// the decision text; it keeps project names.
 (() => {
   'use strict';
   const data = JSON.parse(document.getElementById('data').textContent);
@@ -21,7 +22,8 @@
   const name = [];
   order.forEach((p, r) => (name[p] = share ? `Person ${r + 1}` : data.people[p].name));
 
-  const state = { tab: 'overview', period: 90 };
+  // project: the index of the project the decisions log shows, -1 for all.
+  const state = { tab: 'overview', period: 90, project: -1 };
   let live = [];
 
   const el = (tag, props = {}, ...kids) => {
@@ -225,7 +227,7 @@
   // 6. Per project: open and overdue tasks of any date, decisions and wins in the period, overdue tasks first.
   function projects(parent, m) {
     const ps = data.projects
-      .map((x, j) => ({ ...x, decisions: x.decisions.filter((d) => d >= m.since && d <= today).length, wins: m.wins.filter((w) => w.j === j).length }))
+      .map((x, j) => ({ ...x, decisions: data.decisions.filter((d) => d.j === j && d.d >= m.since && d.d <= today).length, wins: m.wins.filter((w) => w.j === j).length }))
       .sort((a, b) => b.overdue - a.overdue);
     const sets = [['Open tasks', 'open'], ['Overdue tasks', 'overdue'], ['Decisions', 'decisions'], ['Wins', 'wins']];
     const rows = ps.map((x) => [x.name, x.status ?? '', x.open, x.overdue, x.decisions, x.wins, x.last ?? '']);
@@ -276,9 +278,27 @@
     list('Below target', m.crit.filter((c) => !c.effect && c.none).map((c) => `${c.name}: wins ${c.none}, none with effect`), 'No criterion has only wins without effect.');
   }
 
+  // 10. Every dated decision of a project note, of any date, newest first, filtered by project.
+  function decisions(parent) {
+    const title = 'Decisions, newest first';
+    const sec = el('section', {}, el('h2', { textContent: title }));
+    parent.append(sec);
+    if (share) return sec.append(el('p', { className: 'muted', textContent: 'The shared view hides decision text.' }));
+    const js = data.projects.map((_, j) => j).filter((j) => data.decisions.some((d) => d.j === j));
+    const select = el('select', { id: 'decision-project' }, ...[-1, ...js].map((j) => el('option', { value: String(j), textContent: j < 0 ? 'All projects' : data.projects[j].name, selected: j === state.project })));
+    select.addEventListener('change', () => {
+      state.project = Number(select.value);
+      render('decision-project');
+    });
+    sec.append(el('label', {}, 'Project ', select));
+    const rows = data.decisions.filter((d) => state.project < 0 || d.j === state.project).map((d) => [d.d, data.projects[d.j].name, d.t, d.s ?? '']);
+    sec.append(rows.length ? table(`${title}: of any date`, ['Date', 'Project', 'Decision', 'Status'], rows) : el('p', { className: 'muted', textContent: 'No dated decision in the project notes.' }));
+  }
+
   const TABS = {
     overview: ['Overview', (p, m) => [tiles, lastContact, perPerson, weekly, matrix, graph, projects, criteria, months, (q, n) => commitments(q, n, false)].forEach((f) => f(p, m))],
     review: ['Next review', (p, m) => [review, criteria, lastContact, perPerson, commitments].forEach((f) => f(p, m))],
+    decisions: ['Decisions', (p) => decisions(p)],
   };
 
   // Renders the page; focus names the control that keeps the keyboard focus, none on load or a color scheme change.
