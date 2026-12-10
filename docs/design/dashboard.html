@@ -424,7 +424,7 @@ footer { color: var(--cl-ink-2); font-size: var(--cl-type-caption-font-size); te
   .seg .sm { display: inline; }
   .seg span { padding: 4px 10px; }
   .icon-btn { width: 44px; height: 44px; }
-  .seg span, .fchip, .more, .select, details.values summary { min-height: 44px; display: inline-flex; align-items: center; }
+  .seg span, .fchip, .more, .select, details.values summary, .plist button { min-height: 44px; display: inline-flex; align-items: center; }
   .to-tasks { min-height: 44px; padding: 0 10px; margin-right: -10px; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -944,7 +944,12 @@ function render(focusTab, enter) {
   if (focusTab) tabsEl.querySelector(`[data-tab="${state.tab}"]`).focus(); else scrollTo(0, y);
 }
 function setTab(id, focus) { state.tab = id; try { history.replaceState(null, "", "#" + id); } catch (e) {} render(focus, true); if (!focus) scrollTo(0, 0); }
-tabsEl.addEventListener("click", e => { const b = e.target.closest(".tab"); if (b) setTab(b.dataset.tab); });
+tabsEl.addEventListener("click", e => {
+  const b = e.target.closest(".tab"); if (!b) return;
+  const refocus = b === document.activeElement; // renderTabs() replaces the focused button
+  setTab(b.dataset.tab);
+  if (refocus) tabsEl.querySelector(`[data-tab="${state.tab}"]`).focus({ preventScroll: true });
+});
 tabsEl.addEventListener("keydown", e => {
   const ids = TABS.map(t => t[0]), i = ids.indexOf(state.tab);
   const k = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: ids.length - 1 }[e.key];
@@ -992,9 +997,9 @@ new MutationObserver(() => render()).observe(document.documentElement, { attribu
 try { const t = localStorage.getItem("sb-theme"); if (!document.documentElement.dataset.theme && (t === "light" || t === "dark")) document.documentElement.dataset.theme = t; } catch (e) {}
 const fromHash = location.hash.slice(1);
 state.period = +(document.querySelector("#period input:checked") || { value: 90 }).value; // browsers restore the radio on reload
-if (VIEWS[fromHash]) state.tab = fromHash;
+if (Object.hasOwn(VIEWS, fromHash)) state.tab = fromHash;
 render();
-addEventListener("hashchange", () => { const id = location.hash.slice(1); if (VIEWS[id] && id !== state.tab) setTab(id); });
+addEventListener("hashchange", () => { const id = location.hash.slice(1); if (Object.hasOwn(VIEWS, id) && id !== state.tab) setTab(id); });
 </script>
 </body>
 </html>

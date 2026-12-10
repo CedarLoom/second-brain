@@ -17,7 +17,7 @@
 - Status never depends on color alone: late items carry an icon and a chip, the Done trend line is dashed, and wins without a measured effect are outlined bars.
 - Every chart has a "Show values" table.
 - On phone, every control is at least 44 px tall, and the tab strip fades on a side where more tabs hide.
-- A task due in the future reads "due", one due in the past "was due".
+- On the Tasks board, a done task due in the future reads "due", and one due in the past "was due".
 
 ## Behavior the build adds
 
