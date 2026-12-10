@@ -57,27 +57,38 @@ function log(vault, dest, ...fields) {
   return line;
 }
 
-// Moves the file out of the inbox's way without overwriting anything, and logs it.
-export function skip(vault, file, heading) {
+// Moves an inbox file to inbox/skipped/ without overwriting anything and returns its new path; any other file is refused.
+function moveSkipped(vault, file) {
   const inbox = realpathSync(join(vault, 'inbox'));
   const src = resolve(file);
   // The real folder, so a file reached through a symlinked folder counts as outside the inbox. macOS ignores Unicode
   // normalization in names, so the path matches a listed one in any normalization; a symlink beside it on Linux stays refused.
   const rel = existsSync(src) && lstatSync(src).isFile() ? relative(inbox, join(realpathSync(dirname(src)), basename(src))).split(sep).join('/').normalize('NFC') : null;
   if (!rel || !inboxFiles(vault).some((f) => f.normalize('NFC') === rel)) throw new Error(`not a file in ${inbox} or one of its folders: ${file}`);
+  return moveInto(src, join(inbox, 'skipped'));
+}
+
+// Moves the file out of the inbox's way and logs it.
+export function skip(vault, file, heading) {
   if (!readRules(vault).some((r) => r.heading === heading)) throw new Error(`no rule with the heading "${heading}" in ${join(vault, 'rules.md')}`);
-  return log(vault, moveInto(src, join(inbox, 'skipped')), heading);
+  return log(vault, moveSkipped(vault, file), heading);
 }
 
 // Moves the file to inbox/skipped/ and files in its place a copy, with its mode and times, without the lines that hold a
 // Skip line term; logs their count, never their text. The log comes first, so a failed copy leaves the original logged.
-function dropLines(vault, src, content, rules, heading) {
+// A file that changed since it was read stays skipped whole: a copy of the read bytes would miss its new lines.
+function dropLines(vault, src, buf, rules, heading) {
+  const dest = moveSkipped(vault, src);
+  if (!readFileSync(dest).equals(buf)) return log(vault, dest, heading);
   const terms = rules.flatMap((r) => r.lineTerms);
-  const lines = content.split(/(?<=\n)/);
+  const lines = buf.toString('utf8').split(/(?<=\n)/);
   const kept = lines.filter((l) => !terms.some((t) => l.toLowerCase().includes(t)));
-  const like = statSync(src);
-  const line = log(vault, moveInto(src, join(vault, 'inbox', 'skipped')), heading, `dropped lines: ${lines.length - kept.length}`);
-  writeNew(src, kept.join(''), like);
+  const line = log(vault, dest, heading, `dropped lines: ${lines.length - kept.length}`);
+  try {
+    writeNew(src, kept.join(''), statSync(dest));
+  } catch (e) {
+    throw new Error(`the original is in inbox/skipped/ as ${basename(dest)} and logged, but its copy was not written: ${e.message}`);
+  }
   return line;
 }
 
@@ -97,7 +108,7 @@ export function screen(vault) {
         const rule = ruleFor(rules, name, content, ['terms']) ?? ruleFor(rules, name, plain ? '' : content, ['lineTerms']);
         if (rule) return [skip(vault, path, rule.heading)];
         const lineRule = ruleFor(rules, '', content, ['lineTerms']);
-        return lineRule ? [dropLines(vault, path, content, rules, lineRule.heading)] : [];
+        return lineRule ? [dropLines(vault, path, buf, rules, lineRule.heading)] : [];
       } catch (err) {
         console.error(`second-brain: ${name} not screened: ${err.message}`);
         process.exitCode = 1;

@@ -6,7 +6,7 @@
 //   node scripts/vault.mjs templates [add|remove <id>]   list the template packs, or switch one on or off
 //   node scripts/vault.mjs inbox <project|general> <file>   copy the file into inbox/<project>/ or inbox/general/, print its path
 //   node scripts/vault.mjs inbox <project|general> --text   save standard input there as <date>.md, print its path
-import { closeSync, constants, copyFileSync, existsSync, futimesSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, copyFileSync, existsSync, fchmodSync, futimesSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -312,7 +312,11 @@ export function writeNew(dest, data, like) {
   const fd = openSync(dest, 'wx', like ? like.mode & 0o777 : 0o666);
   try {
     writeFileSync(fd, data);
-    if (like) futimesSync(fd, like.atime, like.mtime);
+    // The open's mode passes the umask, so the copy never opens wider; fchmod then sets the original's mode exactly.
+    if (like) {
+      fchmodSync(fd, like.mode & 0o777);
+      futimesSync(fd, like.atime, like.mtime);
+    }
   } catch (e) {
     unlinkSync(dest);
     throw e;

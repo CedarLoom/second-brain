@@ -116,7 +116,7 @@ You say: "/second-brain:ask where was I on the billing page?"
 
 The agent reads the pointers of the project in `inbox/` and `archive/`, newest first, and `projects/billing-page.md`. It answers with your last three sessions and their dates, the lines the daily run filed from each, the open tasks and the next step you noted, each with its note. It opens no transcript.
 
-A `Skip:` or `Skip line:` rule in `rules.md` matches a pointer by its file name and its text, skipping it whole, (the agent, the folder name, the session id and the transcript path), and only after the pointer is written. To keep a session from leaving a pointer at all, limit the pointers with `sessions` in the [config](#config), for example to leave out sessions in a client's repository. While `sessions` is `"off"`, the pack refuses to switch on.
+A `Skip:` or `Skip line:` rule in `rules.md` matches a pointer by its file name and its text (the agent, the folder name, the session id and the transcript path) and skips it whole, and only after the pointer is written. To keep a session from leaving a pointer at all, limit the pointers with `sessions` in the [config](#config), for example to leave out sessions in a client's repository. While `sessions` is `"off"`, the pack refuses to switch on.
 
 ### Weekly status draft
 

@@ -99,7 +99,7 @@ test('a Skip line rule files a .txt or .md copy without the matching lines and s
     writeFileSync(at('rules.md'), '# Rules\n\n## No salaries\nSkip line: salary\n\n## No acme\nSkip line: ACME-merger\nSkip line: #board\n\n## No payroll\nSkip: #payroll\n');
     const exported = '﻿Header\r\nThe Salary list\r\nlunch plan\r\nacme-merger call\nfrom #board\nlast line';
     writeFileSync(at('inbox/export.txt'), exported);
-    chmodSync(at('inbox/export.txt'), 0o600);
+    chmodSync(at('inbox/export.txt'), 0o660);
     utimesSync(at('inbox/export.txt'), 1700000000, 1700000000);
     mkdirSync(at('inbox/skipped'));
     writeFileSync(at('inbox/skipped/export.txt'), 'older\n');
@@ -130,7 +130,7 @@ test('a Skip line rule files a .txt or .md copy without the matching lines and s
 
     assert.equal(readFileSync(at('inbox/export.txt'), 'utf8'), '﻿Header\r\nlunch plan\r\nlast line');
     const copy = statSync(at('inbox/export.txt'));
-    assert.equal(copy.mode & 0o777, 0o600);
+    assert.equal(copy.mode & 0o777, 0o660);
     assert.equal(copy.mtimeMs, 1700000000000);
     assert.equal(readFileSync(at('inbox/skipped/export-1.txt'), 'utf8'), exported);
     assert.deepEqual(readdirSync(at('inbox/skipped')).sort(), ['blob.txt', 'both.md', 'export-1.txt', 'export.txt', 'mail.eml', 'salary-notes.txt', 'session.json']);
