@@ -25,7 +25,7 @@ Nothing.
 2. Find the session pointers: the `.json` files with `session_id` and `transcript_path` in `inbox/` and in `archive/`, also in their folders, but not in `inbox/skipped/`. A pointer's project is its project folder, `inbox/<project>/` or `archive/<date>/<project>/`, else its `project` field; null matches nothing. Take the pointers whose project is one of the names. Leave out a pointer whose path or text holds a `Skip:` term of `rules.md`.
 3. Sort them by `ended_at`, newest first, and take the first three.
 4. For each, search the vault for lines whose source names `session <name> <date>`, with each of the names and the date of its `ended_at`. Two of the three on the same date share their lines: list them once, and say the notes do not tell the sessions apart.
-5. Read the project note's open `## Tasks` lines and its last five `## Log` lines.
+5. Read the project note's open `## Tasks` lines, its last five `## Log` lines and its newest line that names a next step, wherever it stands.
 
 Answer in this order, each item cited by its path and line:
 
