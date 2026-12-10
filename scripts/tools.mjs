@@ -6,7 +6,7 @@
 // Per platform (process.platform), a tool names: detect, entries of which one must exist (a path that starts with ~ or /, else a
 // command on PATH); install and verify, shell commands without sudo; and for Obsidian, vaults: the files where it lists its vaults.
 import { spawnSync } from 'node:child_process';
-import { accessSync, constants, existsSync, readFileSync, realpathSync } from 'node:fs';
+import { accessSync, constants, existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,7 +18,7 @@ const expand = (p) => p.replace(/^~(?=\/)/, homedir());
 const onPath = (cmd) => (process.env.PATH ?? '').split(delimiter).filter(Boolean).some((d) => {
   try {
     accessSync(join(d, cmd), constants.X_OK);
-    return true;
+    return statSync(join(d, cmd)).isFile();
   } catch {
     return false;
   }
@@ -50,16 +50,17 @@ function install(id, yes) {
   if (!onPath(bin)) throw new Error(`${bin} is not on PATH: download ${id} from ${t.download}`);
   // No standard input: a command that asks for a password fails instead of waiting.
   const run = (command) => spawnSync('sh', ['-c', command], { stdio: ['ignore', 'inherit', 'inherit'] }).status;
-  if (run(t.install) !== 0) throw new Error(`the install command failed: ${t.install}`);
-  if (run(t.verify) !== 0) throw new Error(`the install command ran, but the verify command failed: ${t.verify}`);
+  if (run(t.install) !== 0) throw new Error(`the install command failed: ${t.install}; download ${id} from ${t.download}`);
+  if (run(t.verify) !== 0) throw new Error(`the install command ran, but the verify command failed: ${t.verify}; download ${id} from ${t.download}`);
   return `installed ${id}`;
 }
 
-// Obsidian opens obsidian://open?path= only for a vault in its own list, so a vault it does not list gets the vault list.
+// Obsidian opens obsidian://open only for a vault in its own list, by its id there, so a vault it does not list gets the vault list.
 // Its list is read, never written.
 function obsidian() {
   const config = loadConfig();
   if (!config) throw new Error(`no config at ${configPath()}`);
+  if (!existsSync(config.vault)) throw new Error(`the vault folder ${config.vault} is missing`);
   const t = find('obsidian');
   if (!t.present) throw new Error(`Obsidian is ${state(t)}: ${t.install ? 'run node tools.mjs install obsidian' : `download it from ${t.download}`}`);
   const real = (p) => {
@@ -71,14 +72,14 @@ function obsidian() {
   };
   const listed = TOOLS.obsidian[process.platform].vaults.flatMap((file) => {
     try {
-      return Object.values(JSON.parse(readFileSync(expand(file), 'utf8')).vaults ?? {}).map((v) => v?.path).filter((p) => typeof p === 'string');
+      return Object.entries(JSON.parse(readFileSync(expand(file), 'utf8')).vaults ?? {}).filter(([, v]) => typeof v?.path === 'string');
     } catch {
       // A missing or unreadable list names no vault: the vault list opens, where the user picks the folder.
       return [];
     }
   });
-  const known = listed.find((p) => real(p) === real(config.vault));
-  const uri = known ? `obsidian://open?path=${encodeURIComponent(known)}` : 'obsidian://choose-vault';
+  const known = listed.find(([, v]) => real(v.path) === real(config.vault));
+  const uri = known ? `obsidian://open?vault=${encodeURIComponent(known[0])}` : 'obsidian://choose-vault';
   const r = spawnSync(process.platform === 'darwin' ? 'open' : 'xdg-open', [uri], { stdio: ['ignore', 'ignore', 'inherit'] });
   if (r.status !== 0) throw new Error(`could not open ${uri}${r.error ? `: ${r.error.message}` : ''}`);
   return known ? `opened the vault ${config.vault} in Obsidian (${uri})` : `opened Obsidian's vault list (${uri}): choose "Open folder as vault" and pick ${config.vault}`;

@@ -83,7 +83,7 @@ Obsidian is the recommended editor for the vault, and optional: the vault stays 
 3. When it says `unknown`, as on Windows, give the download link and end the round.
 4. When Obsidian is present or installed, run `node tools.mjs obsidian` and tell the user what it printed. It opens the vault in Obsidian when Obsidian already lists it. Otherwise it opens Obsidian's vault list: there the user chooses **Open folder as vault** and picks the vault folder. On an error, show it and name that same step.
 
-Done when Obsidian opened, or the user declined the install.
+Done when Obsidian opened, the user declined the install, or a step above ended the round.
 
 ## Report
 

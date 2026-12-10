@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, test } from 'vitest';
 import { fileURLToPath } from 'node:url';
 
-const scripts = fileURLToPath(new URL('../scripts/', import.meta.url));
+const root = fileURLToPath(new URL('..', import.meta.url));
 const dirs = [];
 afterEach(() => dirs.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true })));
 
@@ -21,26 +21,32 @@ const INSTALL = {
 // Where the tests put Obsidian and its vault list in the scratch HOME.
 const APP = mac ? 'Applications/Obsidian.app' : '.local/share/flatpak/app/md.obsidian.Obsidian';
 const VAULTS = mac ? 'Library/Application Support/obsidian/obsidian.json' : '.config/obsidian/obsidian.json';
-// An Obsidian the host itself has installed, which a scratch HOME cannot hide.
-const hostObsidian = (mac ? ['/Applications/Obsidian.app'] : ['/var/lib/flatpak/app/md.obsidian.Obsidian', '/usr/bin/obsidian', '/bin/obsidian']).some((p) => existsSync(p));
 
-// A scratch HOME with a vault at ~/brain, and a bin folder first on PATH whose fake commands log their arguments to calls.log.
+// A scratch HOME with a vault at ~/brain, a copy of the plugin whose tools.json moves each absolute detect path under ~/host, so
+// an Obsidian on the test machine stays out, and a bin folder as the whole PATH: sh and fake commands that log their arguments.
 function scratch() {
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'second-brain-')));
   dirs.push(home);
+  const scripts = join(home, 'plugin/scripts');
+  cpSync(join(root, 'scripts'), scripts, { recursive: true });
+  cpSync(join(root, 'templates/core.md'), join(home, 'plugin/templates/core.md'));
+  const tools = JSON.parse(readFileSync(join(scripts, 'tools.json'), 'utf8'));
+  for (const t of Object.values(tools)) for (const p of [t.darwin, t.linux]) p.detect = p.detect.map((d) => (d.startsWith('/') ? join(home, 'host', d) : d));
+  writeFileSync(join(scripts, 'tools.json'), JSON.stringify(tools));
   const bin = join(home, 'bin');
   const log = join(home, 'calls.log');
   const fake = (name) => writeFileSync(join(bin, name), `#!/bin/sh\necho "${name} $*" >> "${log}"\n`, { mode: 0o755 });
   mkdirSync(bin);
+  symlinkSync('/bin/sh', join(bin, 'sh'));
   for (const name of ['brew', 'flatpak', 'open', 'xdg-open']) fake(name);
-  const run = (script, ...args) => spawnSync(process.execPath, [join(scripts, script), ...args], { env: { PATH: `${bin}:/usr/bin:/bin`, HOME: home }, encoding: 'utf8' });
+  const run = (script, ...args) => spawnSync(process.execPath, [join(scripts, script), ...args], { env: { PATH: bin, HOME: home }, encoding: 'utf8' });
   assert.equal(run('vault.mjs', 'init', '--vault', '~/brain').status, 0);
   const calls = () => (existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : []);
   return { home, bin, run, calls, fake, app: () => mkdirSync(join(home, APP), { recursive: true }) };
 }
 
 test('the manifest lists Obsidian with its purpose, detection, install and verify commands, none with sudo', () => {
-  const tools = JSON.parse(readFileSync(join(scripts, 'tools.json'), 'utf8'));
+  const tools = JSON.parse(readFileSync(join(root, 'scripts/tools.json'), 'utf8'));
   assert.deepEqual(Object.keys(tools), ['obsidian']);
   const o = tools.obsidian;
   assert.match(o.purpose, /vault/);
@@ -54,7 +60,7 @@ test('the manifest lists Obsidian with its purpose, detection, install and verif
   }
 });
 
-test.skipIf(hostObsidian)('a missing Obsidian is reported with its install command, and install without --yes runs nothing', () => {
+test('a missing Obsidian is reported with its install command, and install without --yes runs nothing', () => {
   const s = scratch();
   const list = s.run('tools.mjs');
   assert.equal(list.status, 0, list.stderr);
@@ -70,7 +76,7 @@ test.skipIf(hostObsidian)('a missing Obsidian is reported with its install comma
   assert.deepEqual(s.calls(), []);
 });
 
-test.skipIf(hostObsidian)('install --yes runs the install command, then the verify command', () => {
+test('install --yes runs the install command, then the verify command', () => {
   const s = scratch();
   const r = s.run('tools.mjs', 'install', 'obsidian', '--yes');
   assert.equal(r.status, 0, r.stderr);
@@ -110,7 +116,7 @@ test('obsidian opens the vault list for a vault Obsidian does not list, and the 
   writeFileSync(list, known);
   const second = s.run('tools.mjs', 'obsidian');
   assert.equal(second.status, 0, second.stderr);
-  const uri = `obsidian://open?path=${encodeURIComponent(vault)}`;
+  const uri = 'obsidian://open?vault=b2';
   assert.equal(second.stdout, `opened the vault ${vault} in Obsidian (${uri})\n`);
   const opener = mac ? 'open' : 'xdg-open';
   assert.deepEqual(s.calls(), [`${opener} obsidian://choose-vault`, `${opener} ${uri}`]);
