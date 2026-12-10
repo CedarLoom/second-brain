@@ -18,7 +18,7 @@ import { closeSync, constants, copyFileSync, fstatSync, fsyncSync, lstatSync, mk
 import { constants as osConstants } from 'node:os';
 import { basename, dirname, extname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { check, frontMatter, healthRows } from './health.mjs';
+import { check, CONFLICT, frontMatter, healthRows } from './health.mjs';
 import { audit, inboxFiles } from './rules.mjs';
 import { configuredVault, DUE, isDate, isGeneral, isSkipped, levels, loadConfig, localDate, moveInto, packs, projectNote } from './vault.mjs';
 
@@ -92,6 +92,7 @@ function checkPlan(vault, plan, active) {
       throw new Error(`${at}.file is not a .eml, .msg, .txt, .md or .json file in inbox/ or one of its folders, or named twice: ${named}`);
     }
     seen.add(file);
+    if (CONFLICT.test(basename(file))) throw new Error(`${at}.file is a sync conflict copy: it stays in inbox/ until you merge it: ${named}`);
     // A file in a project folder belongs to that project: its project lines go to that note alone, as the note is stored, or
     // else as the folder is, so Linux, which keeps both Unicode normalizations apart, gets no second note.
     const folder = file.includes('/') ? file.slice(0, file.indexOf('/')) : null;
@@ -510,10 +511,11 @@ function health(vault, config, date, filed) {
   const was = (c) => r.previous[c] ?? 0;
   const moved = Object.entries(counts).filter(([c, n]) => n !== was(c)).map(([c, n]) => `${c} ${n} (was ${was(c)})`);
   const asks = r.findings.filter((f) => f.ask);
+  const copies = r.findings.filter((f) => f.check === 'conflict-copy');
   const shown = r.cadence === 'daily' ? asks.slice(0, 3) : asks;
   const left = r.inbox - moves;
   const end = `<!-- health ${JSON.stringify({ counts })} -->`;
-  if (!done.length && !failed.length && !moved.length && !asks.length && !r.streaks.length && !r.unreadable.length) {
+  if (!done.length && !failed.length && !moved.length && !asks.length && !copies.length && !r.streaks.length && !r.unreadable.length) {
     return [`- Ok: ${r.notes.toLocaleString('en-US')} notes checked, ${left ? `inbox ${left} files` : 'inbox empty'}, nothing for you.`, end];
   }
   const pack = (h) => `## ${h.heading} (${h.packs.length ? `${h.packs.join(', ')} pack` : 'core'})`;
@@ -523,6 +525,8 @@ function health(vault, config, date, filed) {
     ...failed.map((f) => `- Not fixed: ${f}.`),
     ...shown.map((f) => `- Ask ${f.id}: ${f.ask} Answer "${f.id} yes" or "${f.id} no".`),
     ...(asks.length > shown.length ? [`- ${asks.length - shown.length} more questions wait for the first run of the week.`] : []),
+    // A control character in a name would split the line, and a split row could pose as an answer or a record.
+    ...copies.map((f) => `- Conflict copy: ${f.path}, a second version of ${f.detail}; merge them by hand.`.replace(/[\0-\x1f\x7f]/g, '?')),
     ...r.streaks.map((s) => `- ${s.check} found something on 4 runs in a row${s.headings.length ? `; its lines sit under ${s.headings.map(pack).join(', ')}` : ''}.`),
     ...(r.unreadable.length || r.notChecked.length ? [`- Not checked: ${[...r.unreadable, ...r.notChecked].join('; ')}.`] : []),
     end,

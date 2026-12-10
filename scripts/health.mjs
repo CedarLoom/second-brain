@@ -10,13 +10,17 @@ import { inboxFiles } from './rules.mjs';
 import { DUE, homeDir, isDate, levels, loadConfig, localDate, packs, templatesDir, uncomment } from './vault.mjs';
 
 const THRESHOLDS = { inboxDays: 7, staleProjectDays: 90, undatedTaskDays: 90, overdueTaskDays: 30, quietPersonDays: 180, noteLines: 1000 };
-const DAILY = ['inbox-processed', 'inbox-old', 'front-matter-broken', 'front-matter-missing', 'front-matter-value', 'duplicate', 'alias-twice', 'person-unknown', 'links'];
+const DAILY = ['inbox-processed', 'inbox-old', 'conflict-copy', 'front-matter-broken', 'front-matter-missing', 'front-matter-value', 'duplicate', 'alias-twice', 'person-unknown', 'links'];
 const WEEKLY = ['link-unresolved', 'orphan', 'project-stale', 'task-undated', 'task-overdue', 'task-twice', 'note-long'];
 const MONTHLY = ['person-quiet'];
 // The files the daily run reads in inbox/ and its folders; other dot files (.DS_Store) are not the user's.
 const INGEST = /\.(eml|msg|txt|md|json)$/i;
 const ANSWER = /^- (H-[0-9a-f]{8}): (yes|no)\s*$/;
 const RECORD = /^<!-- health (\{.*\}) -->\s*$/;
+// The marker a sync tool puts before the extension of a conflict copy: Syncthing's `.sync-conflict-<date>-<time>-<device>`, and
+// ` (<user>'s conflicted copy <date>)` of Dropbox and Nextcloud and ` (Conflicted copy <device> <time>)` of Obsidian Sync, whose
+// device name may hold one pair of parentheses. Without it, the name is the note the copy belongs to.
+export const CONFLICT = /(\.sync-conflict-[^./]*| \((?:[^()/]|\([^()/]*\))*conflicted copy(?:[^()/]|\([^()/]*\))*\))(?=\.[^./]*$|$)/i;
 
 const findingId = (check, path, detail) => `H-${createHash('sha256').update(`${check}\0${path}\0${detail}`).digest('hex').slice(0, 8)}`;
 // The days are capped at 100,000 (about 270 years), so a huge threshold means never instead of an invalid date.
@@ -297,13 +301,19 @@ export function check(vault, config, { date = localDate(), all = false, filed = 
   const shared = new Map();
   const taken = new Set(filed.map((f) => basename(f)));
   for (const [name, st] of inbox) shared.set(key(name, st), (shared.get(key(name, st)) ?? 0) + 1);
-  for (const [name, st] of [...inbox].sort(([a], [b]) => a.localeCompare(b))) {
+  // A conflict copy is the user's to merge: the conflict check below names it, and no fix or question archives it.
+  for (const [name, st] of [...inbox].filter(([n]) => !CONFLICT.test(basename(n))).sort(([a], [b]) => a.localeCompare(b))) {
     const change = [{ op: 'move', from: `inbox/${name}` }];
     const source = processed(notes, name, st, vault, shared.get(key(name, st)) === 1 && !taken.has(basename(name)));
     if (source) find('inbox-processed', `inbox/${name}`, source, { fix: 'auto', change });
     else if (localDate(st.mtimeMs) < minus(date, t.inboxDays)) {
       find('inbox-old', `inbox/${name}`, localDate(st.mtimeMs), { ask: `Archive inbox/${name}, unchanged since ${localDate(st.mtimeMs)}?`, change });
     }
+  }
+
+  // Sync conflict copies, with the note each belongs to; archive/ and the files a rule kept out are not the user's notes.
+  for (const path of files.filter((p) => !/^(archive|inbox\/skipped)\//i.test(p) && CONFLICT.test(basename(p))).sort()) {
+    find('conflict-copy', path, path.replace(CONFLICT, ''));
   }
 
   // Front matter.
@@ -488,8 +498,9 @@ export function check(vault, config, { date = localDate(), all = false, filed = 
   }
 
   // An answer no stops the fix and the question for good. A name with a control character gets neither: it would break
-  // the line of the Health block that names it.
-  for (const f of findings.filter((x) => answers[x.id] === 'no' || /[\0-\x1f\x7f]/.test(`${x.path}${x.detail}${x.ask ?? ''}`))) {
+  // the line of the Health block that names it. Nor does a change to a conflict copy, which the user merges.
+  const copy = (f) => [f.path, ...(f.change ?? []).map((c) => c.path)].some((p) => p && CONFLICT.test(basename(p)));
+  for (const f of findings.filter((x) => answers[x.id] === 'no' || /[\0-\x1f\x7f]/.test(`${x.path}${x.detail}${x.ask ?? ''}`) || copy(x))) {
     delete f.fix;
     delete f.ask;
     if (answers[f.id] === 'no') f.answer = 'no';

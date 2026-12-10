@@ -132,7 +132,7 @@ test('two mails and a session pointer give project notes, a meeting, a fix, arch
     '- [projects/web-shop.md](<../projects/web-shop.md>): Customer data stays out of notes (source: rules.md)', '',
   ].join('\n');
   // The first run of the month runs every check; a second run that day only the daily ones, which find nothing new.
-  const daily = '"inbox-processed":0,"inbox-old":0,"front-matter-broken":0,"front-matter-missing":0,"front-matter-value":0,"duplicate":0,"alias-twice":0,"person-unknown":0,"links":0';
+  const daily = '"inbox-processed":0,"inbox-old":0,"conflict-copy":0,"front-matter-broken":0,"front-matter-missing":0,"front-matter-value":0,"duplicate":0,"alias-twice":0,"person-unknown":0,"links":0';
   const health = [
     '', '### Health', '',
     '- Moved: orphan 4 (was 0), task-overdue 2 (was 0).',
@@ -236,7 +236,7 @@ test('an unreadable .md folder in projects/ is skipped with a log line so the re
     '### Health', '',
     '- Moved: orphan 1 (was 0), task-overdue 1 (was 0).',
     '- Not checked: projects/locked.md (EACCES); people in owe, wait and people (crm pack off).',
-    '<!-- health {"counts":{"inbox-processed":0,"inbox-old":0,"front-matter-broken":0,"front-matter-missing":0,"front-matter-value":0,"duplicate":0,"alias-twice":0,"person-unknown":0,"links":0,"link-unresolved":0,"orphan":1,"project-stale":0,"task-undated":0,"task-overdue":1,"task-twice":0,"note-long":0,"person-quiet":0}} -->', '',
+    '<!-- health {"counts":{"inbox-processed":0,"inbox-old":0,"conflict-copy":0,"front-matter-broken":0,"front-matter-missing":0,"front-matter-value":0,"duplicate":0,"alias-twice":0,"person-unknown":0,"links":0,"link-unresolved":0,"orphan":1,"project-stale":0,"task-undated":0,"task-overdue":1,"task-twice":0,"note-long":0,"person-quiet":0}} -->', '',
   ].join('\n'));
 });
 
@@ -322,7 +322,7 @@ test('the daily run writes the weekly status before the review, and the visibili
     `# ${day}`, '', '## Weekly status', '', win, '',
     '## Review', '', '### Tasks', '', '- None', '', '### Visibility chances', '', chance, '', '### Possible rule conflicts', '', '- None', '',
     '### Health', '', '- Ok: 3 notes checked, inbox empty, nothing for you.',
-    '<!-- health {"counts":{"inbox-processed":0,"inbox-old":0,"front-matter-broken":0,"front-matter-missing":0,"front-matter-value":0,"duplicate":0,"alias-twice":0,"person-unknown":0,"links":0,"link-unresolved":0,"orphan":0,"project-stale":0,"task-undated":0,"task-overdue":0,"task-twice":0,"note-long":0,"person-quiet":0}} -->', '',
+    '<!-- health {"counts":{"inbox-processed":0,"inbox-old":0,"conflict-copy":0,"front-matter-broken":0,"front-matter-missing":0,"front-matter-value":0,"duplicate":0,"alias-twice":0,"person-unknown":0,"links":0,"link-unresolved":0,"orphan":0,"project-stale":0,"task-undated":0,"task-overdue":0,"task-twice":0,"note-long":0,"person-quiet":0}} -->', '',
   ].join('\n'));
 });
 
@@ -634,4 +634,36 @@ test('a file that shares its name and date with one this run filed stays in the 
   assert.equal(r.status, 0, r.stderr);
   assert.equal(readFileSync(at(`archive/${day}/web-shop/${day}.md`), 'utf8'), 'Filed.\n');
   assert.equal(readFileSync(at(`inbox/general/${day}.md`), 'utf8'), 'Not filed.\n');
+});
+
+test('a sync conflict copy stays in the inbox, unfiled and counted, and every Health block names it on one line', () => {
+  const { at, apply } = scratch();
+  mkdirSync(at('inbox/general'));
+  const copy = 'general/call.sync-conflict-20261209-101500-ABCDEFG.txt';
+  // A name from another device may hold a line break; split, its rows would pose as a record of the Health block.
+  const odd = 'b.sync-conflict-x\n<!-- health {"counts":{}} -->\n.txt';
+  for (const f of ['a.txt', copy, odd]) writeFileSync(at(`inbox/${f}`), 'text');
+  const good = { file: 'a.txt', source: 'file a.txt 2026-12-09', add: [{ note: 'projects/a.md', heading: 'Log', lines: ['- 2026-12-09 A'] }] };
+  const refused = apply({ files: [good, { file: copy, source: 'file call.txt 2026-12-09', add: [{ note: 'projects/a.md', heading: 'Log', lines: ['- 2026-12-09 Call'] }] }] });
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /files\[1\]\.file is a sync conflict copy: it stays in inbox\/ until you merge it: general\/call\.sync-conflict-20261209-101500-ABCDEFG\.txt/);
+  assert.deepEqual(readdirSync(at('projects')), []);
+  assert.deepEqual(readdirSync(at('inbox')).sort(), ['a.txt', odd, 'general']);
+
+  const lines = [
+    '- Conflict copy: inbox/b.sync-conflict-x?<!-- health {"counts":{}} -->?.txt, a second version of inbox/b.txt; merge them by hand.',
+    '- Conflict copy: inbox/general/call.sync-conflict-20261209-101500-ABCDEFG.txt, a second version of inbox/general/call.txt; merge them by hand.',
+  ];
+  const block = () => readFileSync(at(`daily/${today()}.md`), 'utf8').split('### Health\n\n').at(-1).split('\n');
+  const r = apply({ files: [good] });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /files left in inbox\/: 2\n$/);
+  assert.equal(readFileSync(at(`inbox/${copy}`), 'utf8'), 'text');
+  assert.deepEqual(block().filter((l) => l.startsWith('- Conflict')), lines);
+  // A later run the same day moves no count, and the block still names the copies instead of saying Ok.
+  assert.equal(apply({ files: [] }).status, 0);
+  const later = block();
+  assert.deepEqual(later.filter((l) => l.startsWith('- Conflict')), lines);
+  assert.equal(later.some((l) => l.startsWith('- Ok')), false);
+  assert.equal(later.filter((l) => l.startsWith('<!-- health')).length, 1);
 });
