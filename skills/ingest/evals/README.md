@@ -1,6 +1,6 @@
 # Evals of ingest
 
-`evals.json` holds four cases: a file that names one project, pasted text that names none, a file that fits two projects, and a request for another target that the skill must leave alone. `files/vault/` is the fixture vault with the project notes `web-shop` and `billing`. `files/items/` holds the items to hand over.
+`evals.json` holds five cases: a file that names one project, pasted text that names none, a file that fits two projects, a request for another target that the skill must leave alone, and a file with a folder for one project in one call. `files/vault/` is the fixture vault with the project notes `web-shop` and `billing`. `files/items/` holds the items to hand over.
 
 Run each case against a copy, so the real config and vault stay untouched:
 
