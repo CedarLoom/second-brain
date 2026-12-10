@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // The dashboard: one static page of people, projects, wins and criteria, written outside the vault.
-//   node scripts/dashboard.mjs   read the vault, write $SECOND_BRAIN_HOME/dashboard.html with mode 0600, print its path
+//   node scripts/dashboard.mjs          read the vault, write $SECOND_BRAIN_HOME/dashboard.html with mode 0600, print its path
+//   node scripts/dashboard.mjs --json   print the data the page embeds as JSON and write no file
 // The page holds names, dates, counts and the fixed values of fields: no log, task, decision or win text, no aliases and
 // no mail addresses. It inlines the libraries of vendor/ and scripts/dashboard-page.js, allows only them by hash and loads nothing.
 import { createHash } from 'node:crypto';
@@ -295,14 +296,17 @@ ${scripts.map((s) => `<script>${s}</script>`).join('\n')}
 }
 
 function main(args) {
-  if (args.length) throw new Error('usage: dashboard.mjs');
+  const json = args[0] === '--json';
+  if (args.length > Number(json)) throw new Error('usage: dashboard.mjs [--json]');
   const config = loadConfig();
   if (!config) throw new Error(`no config at ${configPath()}; set up the vault first`);
   // The native real paths, in the case stored on disk, so ~/Brain on a case-insensitive volume is still the vault ~/brain.
   const home = realpathSync.native(homeDir());
   const up = relative(realpathSync.native(config.vault), home);
   if (up.split(sep)[0] !== '..' && !isAbsolute(up)) throw new Error(`the config folder ${home} lies in the vault; the dashboard is written outside the vault only`);
-  const html = page(collect(config.vault, localDate()));
+  const data = collect(config.vault, localDate());
+  if (json) return JSON.stringify(data);
+  const html = page(data);
   const out = join(home, 'dashboard.html');
   // A new file of mode 0600 and a rename, so the page is never readable by others, nor half-written.
   const tmp = `${out}.${process.pid}.tmp`;
