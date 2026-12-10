@@ -482,7 +482,7 @@ function dueTasks(vault, date) {
         if (level[k] <= 2) section = row.replace(/^#+\s+/, '').trim();
         continue;
       }
-      const task = section === 'Tasks' && row.match(/^\s*[-*+] \[ \] (.*)/);
+      const task = section === 'Tasks' && row.match(/^\s*[-*+] \[[ /]\] (.*)/);
       // The due date of the line itself, not one that its source names.
       const own = task && task[1].replace(/\s*\(source: [^()]*\)\s*$/, '');
       const when = own && own.match(DUE);

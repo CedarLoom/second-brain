@@ -69,7 +69,7 @@ function fixture(config) {
   ].join('\n'));
   write('projects/web-shop.md', [
     '---', 'status: active', 'aliases: [Sammy]', 'project: web-shop', 'date: 2020-01-01', 'people: []', 'source: chat', '---', '',
-    '## Log', '', '- 2020-01-01 Started', '', '## Tasks', '', '- [ ] Call Sam', '',
+    '## Log', '', '- 2020-01-01 Started', '', '## Tasks', '', '- [/] Call Sam', '',
   ].join('\n'));
   write('people/Sam Lee.md', ['---', 'aliases: [Sammy]', 'date: 2020-01-01', 'people: []', 'project: web-shop', 'source: chat', '---', '# Sam Lee', '', 'sam@example.com', '', '## Log', '', '- 2020-01-01 Met', ''].join('\n'));
   write('people/sam-lee.md', '# sam lee\n\nSee [[Sam Lee]] and [[web-shop]].\n');

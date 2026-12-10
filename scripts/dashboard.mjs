@@ -4,11 +4,11 @@
 //                                       task counts to $SECOND_BRAIN_HOME/tasks.csv, print the page's path
 //   node scripts/dashboard.mjs --json   print the data the page embeds as JSON and write no file
 // While the config's dashboard is "off", both write and print nothing but that. While its people is "roles", the page
-// counts only the group labels of GROUPS, so no person name reaches it outside a decision's text, and drops the
+// counts only the group labels of GROUPS, so no person name reaches it outside a decision's or task's text, and drops the
 // per-person views.
-// The page holds names, dates, counts, the fixed values of fields and the text of each decision: no log, task or win
-// text, and no aliases or mail addresses outside a decision's text. It inlines the libraries of vendor/ and
-// scripts/dashboard-page.js, allows only them by hash and loads nothing.
+// The page holds names, dates, counts, the fixed values of fields and the text of each decision and of each task line in
+// a project note: no log or win text, and no aliases or mail addresses outside a decision's or task's text. It inlines
+// the libraries of vendor/ and scripts/dashboard-page.js, allows only them by hash and loads nothing.
 import { createHash } from 'node:crypto';
 import { appendFileSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, relative, sep } from 'node:path';
@@ -21,11 +21,15 @@ const KINDS = ['delivery', 'collaboration', 'docs', 'company', 'learned'];
 const RELATIONS = ['manager', 'report', 'peer', 'stakeholder', 'external'];
 const STATUSES = ['active', 'paused', 'done'];
 const DECISION_STATUSES = ['accepted', 'superseded'];
+// A task line's state by its checkbox. Doing, "- [/]", counts as open in every count, on a commitment line too.
+const TASK_STATES = { ' ': 'open', '/': 'doing', x: 'done', X: 'done' };
 const FIELD = /\[(\w+)::\s*((?:\[\[[^\]]*\]\]|[^\]])*)\]/g;
 const SOURCE_DATE = /\(source:[^)]*?(\d{4}-\d{2}-\d{2})/;
 // The source at a line's end: its text is no field, no due date and no name.
 const SOURCE = /\s*\(source:.*$/;
 const FRONT = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/;
+// A line's text as the page shows it: no fields, and a [[link]] as its target, not its display text.
+const plain = (text) => text.replace(FIELD, '').replace(/\[\[([^\]|]*)(?:\|[^\]]*)?\]\]/g, '$1').replace(/\s+/g, ' ').trim();
 
 // The .md notes of a vault folder; a missing folder has none. The dashboard creates nothing in the vault.
 function notes(vault, dir) {
@@ -131,12 +135,14 @@ function collect(vault, today, roles) {
   const projectKeys = new Map(projects.map((p, i) => [key(p), i]));
   // Only a project with a note counts, so a field's free text never reaches the page.
   const project = (raw) => (typeof raw === 'string' ? projectKeys.get(key(clean(raw))) ?? -1 : -1);
-  // Per project note: its status, the due dates of its open tasks and its last dated line's date.
+  // Per project note: its status and its last dated line's date.
   const state = projectNotes.map((n) => {
     const status = frontMatter(n.text).status;
-    return { status: STATUSES.includes(status) ? status : null, tasks: [], done: 0, last: null };
+    return { status: STATUSES.includes(status) ? status : null, last: null };
   });
   const decisions = [];
+  // The task lines of project notes only, so no task of a people note reaches the page.
+  const tasks = [];
 
   const interactions = [];
   const contact = (p, d, s, j) => p >= 0 && isDate(d) && interactions.push({ p, d, s, j });
@@ -213,17 +219,16 @@ function collect(vault, today, roles) {
           const decided = [row.match(SOURCE_DATE)?.[1], lead].find(isDate);
           // Its text drops the fields, a [[link]]'s display text, and the leading date when that date is the decision's.
           if (h2 === 'Decisions') {
-            const text = own.slice(2).replace(FIELD, '').replace(/\[\[([^\]|]*)(?:\|[^\]]*)?\]\]/g, '$1');
-            const t = (lead && lead === decided ? text.slice(lead.length) : text).replace(/\s+/g, ' ').trim();
+            const text = own.slice(2);
+            const t = plain(lead && lead === decided ? text.slice(lead.length) : text);
             decisions.push({ d: decided ?? null, j: noteProject, t, s: DECISION_STATUSES.includes(f.status?.toLowerCase()) ? f.status.toLowerCase() : null });
           }
-          if (h2 === 'Tasks' && item[1] === ' ') {
+          if (h2 === 'Tasks' && TASK_STATES[item[1]]) {
             const m = own.match(DUE);
-            const t = { due: [m?.[1], m?.[2]].find(isDate) ?? null };
-            s.tasks.push(t);
+            const t = { j: noteProject, text: plain(own.replace(/^- \[.\] /, '').replace(DUE, ' ')), state: TASK_STATES[item[1]], due: [m?.[1], m?.[2]].find(isDate) ?? null, note: `projects/${n.name}.md` };
+            tasks.push(t);
             open.push(t);
           }
-          if (h2 === 'Tasks' && (item[1] === 'x' || item[1] === 'X')) s.done++;
         }
         for (const dir of ['owe', 'wait']) {
           if (!f[dir]) continue;
@@ -231,7 +236,7 @@ function collect(vault, today, roles) {
             contact(p, date, dir, j);
             if (item[1] === undefined) continue;
             const m = own.match(DUE);
-            const c = { p, dir, open: item[1] === ' ', due: [m?.[1], m?.[2]].find(isDate) ?? null };
+            const c = { p, dir, open: item[1] === ' ' || item[1] === '/', due: [m?.[1], m?.[2]].find(isDate) ?? null };
             commitments.push(c);
             if (c.open) open.push(c);
           }
@@ -260,8 +265,10 @@ function collect(vault, today, roles) {
     roles,
     people: people.map(({ name, org = null, relation = null }) => ({ name, org, relation })),
     projects: projects.map((name, j) => {
-      const { status, tasks, done, last } = state[j];
-      return { name, status, open: tasks.length, overdue: tasks.filter((t) => t.due && t.due < today).length, done, last };
+      const { status, last } = state[j];
+      const own = tasks.filter((t) => t.j === j);
+      const open = own.filter((t) => t.state !== 'done');
+      return { name, status, open: open.length, overdue: open.filter((t) => t.due && t.due < today).length, done: own.length - open.length, last };
     }),
     // Newest first and undated last. A note appends new lines, so one date and the undated keep the notes' order reversed.
     decisions: decisions.reverse().sort((a, b) => (b.d ?? '').localeCompare(a.d ?? '')),
@@ -271,6 +278,7 @@ function collect(vault, today, roles) {
     interactions,
     wins,
     commitments,
+    tasks: tasks.map((t) => ({ ...t, overdue: t.state !== 'done' && Boolean(t.due) && t.due < today })),
   };
 }
 

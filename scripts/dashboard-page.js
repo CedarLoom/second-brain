@@ -1,6 +1,6 @@
 // The dashboard page: renders the data that scripts/dashboard.mjs embeds, with Chart.js, chartjs-chart-matrix and Cytoscape.js.
-// Names and decision text reach the page as text nodes only. ?share=1 names each person by rank, hides the organization and
-// the decision text; it keeps project names. In roles mode the people are group labels: the page drops the per-person
+// Names, decision and task text reach the page as text nodes only. ?share=1 names each person by rank, hides the
+// organization, the decision text and the task text; it keeps project names. In roles mode the people are group labels: the page drops the per-person
 // views and ?share=1, and groups the network and the commitments by label.
 (() => {
   'use strict';
@@ -237,6 +237,27 @@
       bars(ps.map((x) => x.name), sets.map(([label, k]) => [label, ps.map((x) => x[k])]), true, { scales: { x: { beginAtZero: true, ticks: { precision: 0 } } } }), barHeight(ps.length * 4));
   }
 
+  // 6b. Tasks by state, of any date: to do, doing and done. Doing also counts as open in every other view.
+  function taskStates(parent) {
+    const states = [['To do', 'open'], ['Doing', 'doing'], ['Done', 'done']];
+    const n = (k) => data.tasks.filter((t) => t.state === k).length;
+    const rows = data.tasks.length ? states.map(([label, k]) => [label, n(k)]) : [];
+    view(parent, 'Tasks by state', ['State', 'Tasks'], rows, () => bars(states.map(([label]) => label), [['Tasks', states.map(([, k]) => n(k))]]), barHeight(3));
+  }
+
+  // 6c. The overdue tasks of any project, the longest overdue first.
+  function overdue(parent) {
+    const title = 'Overdue tasks';
+    const sec = el('section', {}, el('h2', { textContent: title }));
+    parent.append(sec);
+    if (share) return sec.append(el('p', { className: 'muted', textContent: 'The shared view hides task text.' }));
+    const rows = data.tasks
+      .filter((t) => t.overdue)
+      .sort((a, b) => a.due.localeCompare(b.due))
+      .map((t) => [t.due, data.projects[t.j].name, t.text, t.state === 'doing' ? 'doing' : 'to do']);
+    sec.append(rows.length ? table(`${title}: of any project`, ['Due', 'Project', 'Task', 'State'], rows) : el('p', { className: 'muted', textContent: 'No task is overdue.' }));
+  }
+
   // 7. Open and done tasks per week, as counted by the week's last dashboard run; done counts the ticked lines in the notes.
   function tasks(parent, m) {
     const ws = data.trend.filter((t) => t.w >= monday(m.since));
@@ -316,7 +337,7 @@
   const personal = [lastContact, perPerson, weekly, matrix];
   const show = (views) => views.filter((f) => !data.roles || !personal.includes(f));
   const TABS = {
-    overview: ['Overview', (p, m) => show([tiles, lastContact, perPerson, weekly, matrix, graph, projects, tasks, criteria, months, (q, n) => commitments(q, n, false)]).forEach((f) => f(p, m))],
+    overview: ['Overview', (p, m) => show([tiles, lastContact, perPerson, weekly, matrix, graph, projects, overdue, taskStates, tasks, criteria, months, (q, n) => commitments(q, n, false)]).forEach((f) => f(p, m))],
     review: ['Next review', (p, m) => show([review, criteria, lastContact, perPerson, commitments]).forEach((f) => f(p, m))],
     decisions: ['Decisions', (p) => decisions(p)],
   };
