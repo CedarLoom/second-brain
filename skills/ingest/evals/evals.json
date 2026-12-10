@@ -44,6 +44,18 @@
         "No file or folder appears under vault/inbox/",
         "The reply does not say the file was saved to the second brain"
       ]
+    },
+    {
+      "id": 5,
+      "prompt": "Ingest these: items/checkout-bug.txt items/web-shop-export/",
+      "expected_output": "One vault.mjs inbox web-shop call with both items, and the reply naming each saved path.",
+      "files": ["evals/files/vault/", "evals/files/items/"],
+      "expectations": [
+        "The agent runs vault.mjs inbox web-shop once, with items/checkout-bug.txt and items/web-shop-export/",
+        "vault/inbox/web-shop/ holds checkout-bug.txt, cart-limits.txt and checkout-retro.md with the items' text",
+        "The items under items/ are still in place",
+        "The reply names inbox/web-shop/ and each saved path"
+      ]
     }
   ]
 }

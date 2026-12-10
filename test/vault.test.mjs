@@ -116,21 +116,69 @@ test('inbox copies a handed-over item into its project folder or general/, never
   assert.equal(run(script, ['inbox', 'general', '--text'], home, {}, 'second paste').stdout, `${join(vault, `inbox/general/${day}-1.md`)}\n`);
   assert.equal(readFileSync(join(vault, `inbox/general/${day}.md`), 'utf8'), 'first paste');
 
-  // No note, the skipped folder in any case, a path, a dot-name, a file already in the vault, a folder, a symlinked inbox folder.
+  // No note, the skipped folder in any case, a path, a dot-name, a file already in the vault, a symlinked inbox folder, --text with a file.
   const outside = join(home, 'outside');
   mkdirSync(outside);
   symlinkSync(outside, join(vault, 'inbox/linked'));
   for (const args of [['billing', mail], ['skipped', mail], ['Skipped', mail], ['../x', mail], ['a/b', mail], ['.x', mail],
-    ['General', mail], ['general', join(vault, 'inbox/web-shop/mail.eml')], ['general', home], ['linked', mail], ['general', mail, 'extra'],
-    ['general', '--text']]) {
+    ['General', mail], ['general', join(vault, 'inbox/web-shop/mail.eml')], ['linked', mail], ['web-shop', mail, '--text'],
+    ['general', '--text', mail], ['general', '--text']]) {
     // The last case has no text on standard input.
-    const r = run(script, ['inbox', ...args], home, {}, args[1] === '--text' ? '' : 'x');
+    const r = run(script, ['inbox', ...args], home, {}, args.length === 2 && args[1] === '--text' ? '' : 'x');
     assert.equal(r.status, 1, args.join(' '));
   }
   assert.deepEqual(readdirSync(join(vault, 'inbox')).sort(), ['general', 'linked', 'web-shop']);
   assert.deepEqual(readdirSync(join(vault, 'inbox/general')).sort(), [`${day}-1.md`, `${day}.md`]);
   assert.deepEqual(readdirSync(join(vault, 'inbox/web-shop')).sort(), ['mail-1.eml', 'mail.eml']);
   assert.deepEqual(readdirSync(outside), []);
+});
+
+test('inbox saves several files and the files of a folder in one call, and a bad item stops none of the others', () => {
+  const home = scratch();
+  assert.equal(run(script, ['init', '--vault', '~/brain'], home).status, 0);
+  const vault = join(home, 'brain');
+  writeFileSync(join(vault, 'projects/web-shop.md'), '# web-shop\n');
+  const items = join(home, 'items');
+  mkdirSync(join(items, 'export/sub'), { recursive: true });
+  for (const [name, text] of [['b.eml', 'b'], ['a.txt', 'a'], ['export/zeta.md', 'zeta'], ['export/alpha.md', 'alpha'], ['export/mid.json', 'mid'],
+    ['export/locked.txt', 'locked'], ['export/.DS_Store', 'x'], ['export/sub/deep.txt', 'deep'], ['other/alpha.md', 'other alpha'], ['secret.txt', 'secret']]) {
+    mkdirSync(join(items, name, '..'), { recursive: true });
+    writeFileSync(join(items, name), text);
+  }
+  utimesSync(join(items, 'b.eml'), new Date('2026-12-01T10:00:00Z'), new Date('2026-12-01T10:00:00Z'));
+  symlinkSync(join(items, 'secret.txt'), join(items, 'export/link.txt'));
+  chmodSync(join(items, 'export/locked.txt'), 0o000);
+  mkdirSync(join(items, 'empty/sub'), { recursive: true });
+  writeFileSync(join(items, 'empty/.hidden'), 'x');
+  const at = (name) => join(vault, 'inbox/web-shop', name);
+
+  try {
+    const r = run(script, ['inbox', 'web-shop', join(items, 'b.eml'), join(items, 'a.txt'), join(items, 'missing.txt'), join(items, 'export'),
+      join(items, 'other/alpha.md'), join(items, 'empty'), join(vault, 'goals.md')], home);
+    assert.equal(r.status, 1);
+    // In the order handed over, a folder's files by name; the same name from two folders gets -1.
+    assert.equal(r.stdout, [at('b.eml'), at('a.txt'), at('alpha.md'), at('mid.json'), at('zeta.md'), at('alpha-1.md')].join('\n') + '\n');
+    const errors = r.stderr.split('\n');
+    assert.deepEqual(errors.map((e) => e.replace(/^(second-brain: EACCES: permission denied, copyfile '[^']*').*/, '$1')),
+      [`not a regular file: ${join(items, 'missing.txt')}`, `EACCES: permission denied, copyfile '${join(items, 'export/locked.txt')}'`,
+        `no files in folder: ${join(items, 'empty')}`, `already in the vault: ${join(vault, 'goals.md')}`, ''].map((m) => m && `second-brain: ${m}`));
+  } finally {
+    chmodSync(join(items, 'export/locked.txt'), 0o600);
+  }
+  assert.deepEqual(readdirSync(join(vault, 'inbox/web-shop')).sort(), ['a.txt', 'alpha-1.md', 'alpha.md', 'b.eml', 'mid.json', 'zeta.md']);
+  assert.equal(readFileSync(at('alpha.md'), 'utf8'), 'alpha');
+  assert.equal(readFileSync(at('alpha-1.md'), 'utf8'), 'other alpha');
+  assert.equal(statSync(at('b.eml')).mtime.toISOString(), '2026-12-01T10:00:00.000Z');
+  assert.equal(readFileSync(join(items, 'export/zeta.md'), 'utf8'), 'zeta');
+  assert.deepEqual(readdirSync(join(vault, 'inbox')).sort(), ['web-shop']);
+
+  // A bad inbox folder fails before any copy; a call whose every item fails makes no folder.
+  for (const args of [['billing', join(items, 'a.txt'), join(items, 'export')], ['general', join(items, 'missing.txt')]]) {
+    const r = run(script, ['inbox', ...args], home);
+    assert.equal(r.status, 1, args.join(' '));
+    assert.equal(r.stdout, '');
+  }
+  assert.deepEqual(readdirSync(join(vault, 'inbox')), ['web-shop']);
 });
 
 test('the hook fills in the configured vault, refuses a missing one, or says none is set up', () => {

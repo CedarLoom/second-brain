@@ -3,7 +3,7 @@
 //   node scripts/vault.mjs init --vault <path>   write the config once, then create the vault
 //   node scripts/vault.mjs ensure                create what is missing of the configured vault, print its path
 //   node scripts/vault.mjs templates [add|remove <id>]   list the template packs, or switch one on or off
-//   node scripts/vault.mjs inbox <project|general> <file>   copy the file into inbox/<project>/ or inbox/general/, print its path
+//   node scripts/vault.mjs inbox <project|general> <file|folder>...   copy the files into inbox/<project>/ or inbox/general/, print each path
 //   node scripts/vault.mjs inbox <project|general> --text   save standard input there as <date>.md, print its path
 import { closeSync, constants, copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -293,10 +293,12 @@ export function projectNote(vault, name) {
   return notes.find((n) => n === `${name}.md`) ?? notes.find((n) => n.normalize('NFC') === `${name}.md`.normalize('NFC'));
 }
 
-// Saves a handed-over item as a new file in inbox/<folder>/: a copy of the file with its name and modification time, or the
-// text as <date>.md. A taken name gets -1, -2 and so on; nothing is overwritten and the original stays where it is.
+// Saves handed-over items as new files in inbox/<folder>/: a copy of each file with its name and modification time, or the
+// text as <date>.md. A folder adds its regular files one level deep, by name; dot-files, symlinks and subfolders in it are
+// left out. A taken name gets -1, -2 and so on; nothing is overwritten and the originals stay where they are.
 // A project folder needs its note in projects/, so no folder is made for a project without one.
-export function inbox(folder, src) {
+// Yields each saved path, or the Error of an item that failed, so the rest go on; a bad inbox folder throws before any copy.
+export function* inbox(folder, srcs) {
   const vault = configuredVault();
   const bad = typeof folder !== 'string' || !folder || /[/\\]/.test(folder) || folder.startsWith('.') || isSkipped(folder) || (isGeneral(folder) && folder !== 'general');
   if (bad) throw new Error(`the inbox folder must be general or a project name: ${folder}`);
@@ -304,41 +306,80 @@ export function inbox(folder, src) {
   const note = folder === 'general' ? null : projectNote(vault, folder);
   if (note === undefined) throw new Error(`no project note projects/${folder}.md: save into general instead`);
   if (note) folder = note.slice(0, -3);
-  let data = null;
-  if (src === undefined) {
-    data = readFileSync(0);
-    if (!data.length) throw new Error('no text on standard input');
-  } else if (!existsSync(src) || !statSync(src).isFile()) throw new Error(`not a regular file: ${src}`);
-  else if (relative(realpathSync(vault), realpathSync(src)).split(sep)[0] !== '..') throw new Error(`already in the vault: ${src}`);
   const dir = join(vault, 'inbox', folder);
+  if (srcs === undefined) {
+    const data = readFileSync(0);
+    if (!data.length) throw new Error('no text on standard input');
+    yield save(vault, dir, `${localDate()}.md`, (tmp) => writeNew(tmp, data));
+    return;
+  }
+  for (const src of srcs) {
+    let files;
+    try {
+      if (!existsSync(src)) throw new Error(`not a regular file: ${src}`);
+      if (!statSync(src).isDirectory()) files = [src];
+      else {
+        files = readdirSync(src, { withFileTypes: true }).filter((e) => e.isFile() && !e.name.startsWith('.')).map((e) => join(src, e.name)).sort();
+        if (!files.length) throw new Error(`no files in folder: ${src}`);
+      }
+    } catch (e) {
+      yield e;
+      continue;
+    }
+    for (const file of files) {
+      try {
+        if (!statSync(file).isFile()) throw new Error(`not a regular file: ${file}`);
+        if (relative(realpathSync(vault), realpathSync(file)).split(sep)[0] !== '..') throw new Error(`already in the vault: ${file}`);
+      } catch (e) {
+        yield e;
+        continue;
+      }
+      yield save(vault, dir, basename(file), (tmp) => copyInto(file, tmp));
+    }
+  }
+}
+
+// Writes one item into the inbox folder under the name; a folder that is not a real folder throws, so no item goes on.
+function save(vault, dir, name, write) {
   mkdirSync(dir, { recursive: true });
   if (!lstatSync(dir).isDirectory()) throw new Error(`not a folder: ${dir}`);
   // Written in full in a dot-folder that the screen and the daily run do not read, then moved in, so they never read a part.
   const stage = mkdtempSync(join(vault, 'inbox', '.incoming-'));
   try {
-    const tmp = join(stage, data ? `${localDate()}.md` : basename(src));
-    if (data) writeNew(tmp, data);
-    else copyInto(src, tmp);
+    const tmp = join(stage, name);
+    write(tmp);
     return moveInto(tmp, dir);
+  } catch (e) {
+    return e;
   } finally {
     rmSync(stage, { recursive: true, force: true });
   }
 }
 
 function main([command, flag, value, ...rest]) {
+  if (command === 'inbox' && flag && value && !(value === '--text' ? rest.length : rest.includes('--text'))) {
+    // Each path as soon as it is saved, so a run cut short still shows what it saved.
+    for (const r of inbox(flag, value === '--text' ? undefined : [value, ...rest])) {
+      if (r instanceof Error) {
+        console.error(`second-brain: ${r.message}`);
+        process.exitCode = 1;
+      } else console.log(r);
+    }
+    return undefined;
+  }
   if (rest.length) throw new Error(`unexpected arguments: ${rest.join(' ')}`);
   if (command === 'init' && flag === '--vault' && value) return init(value);
   if (command === 'ensure') return configuredVault();
   if (command === 'templates' && (flag === undefined || (['add', 'remove'].includes(flag) && value))) return templates(flag, value);
-  if (command === 'inbox' && flag && value) return inbox(flag, value === '--text' ? undefined : value);
-  throw new Error('usage: vault.mjs init --vault <path> | vault.mjs ensure | vault.mjs templates [add <id> | remove <id>] | vault.mjs inbox <project|general> <file> | vault.mjs inbox <project|general> --text');
+  throw new Error('usage: vault.mjs init --vault <path> | vault.mjs ensure | vault.mjs templates [add <id> | remove <id>] | vault.mjs inbox <project|general> <file|folder>... | vault.mjs inbox <project|general> --text');
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    console.log(main(process.argv.slice(2)));
+    const out = main(process.argv.slice(2));
+    if (out !== undefined) console.log(out);
   } catch (e) {
     console.error(`second-brain: ${e.message}`);
-    process.exit(1);
+    process.exitCode = 1;
   }
 }
