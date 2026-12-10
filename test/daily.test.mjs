@@ -687,3 +687,57 @@ test('a sync conflict copy stays in the inbox, unfiled and counted, and every He
   assert.equal(readFileSync(at('inbox/contract.pdf'), 'utf8'), 'pdf');
   assert.equal(readFileSync(at('inbox/general/call.txt'), 'utf8'), 'text');
 });
+
+// A plan that files one new inbox file into each named project note's Log.
+function filing(at, names, tag) {
+  return {
+    files: names.map((name) => {
+      writeFileSync(at(`inbox/${name}-${tag}.txt`), name);
+      return { file: `${name}-${tag}.txt`, source: `file ${name}-${tag}.txt 2026-12-10`, add: [{ note: `projects/${name}.md`, heading: 'Log', lines: [`- 2026-12-10 ${name} ${tag}`] }] };
+    }),
+  };
+}
+
+test('each new project note gets its Tasks embed under Tasks by project in Home.md once, in name order, and no other Home.md changes', () => {
+  const { home: dir, at, apply } = scratch();
+  // A missing Home.md stays missing; one without the section, or with it only in a code block, stays as it is.
+  const none = apply(filing(at, ['p', 'q#'], 'a'));
+  assert.equal(none.status, 0);
+  assert.equal(none.stderr, '');
+  assert.equal(existsSync(at('Home.md')), false);
+  for (const [k, text] of ['# Home\n\n## Tasks\n', '# Home\n\n```\n## Tasks by project\n```\n'].entries()) {
+    writeFileSync(at('Home.md'), text);
+    const r = apply(filing(at, [`p${k}`], 'a'));
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(readFileSync(at('Home.md'), 'utf8'), text);
+  }
+  // The template's section at the end of the file gets the first entry; a name no link can carry gets none.
+  const home = readFileSync(join(root, 'obsidian/Home.md'), 'utf8');
+  writeFileSync(at('Home.md'), home);
+  let r = apply(filing(at, ['gamma', 'c#'], 'a'));
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stderr, /no Tasks embed of projects\/c#\.md in Home\.md: c# holds a character a link cannot carry, or ends in \.md/);
+  assert.equal(readFileSync(at('Home.md'), 'utf8'), `${home}\n### [[projects/gamma|gamma]]\n\n![[projects/gamma#Tasks]]\n`);
+  // A heading written by hand in another link form counts as the project's entry; later text in Home.md stays.
+  const kappa = '###  [[kappa.md]]\n\n![[projects/kappa#Tasks]]\n\n### [My lambda](projects/my%20lambda.md)\n\n![[projects/my lambda#Tasks]]\n\n';
+  writeFileSync(at('Home.md'), `${readFileSync(at('Home.md'), 'utf8')}\n${kappa}## Notes\n\nKeep this.\n`);
+  r = apply(filing(at, ['beta', 'gamma', 'alpha', 'kappa', 'my lambda', 'Zulu'], 'b'));
+  assert.equal(r.status, 0, r.stderr);
+  const entry = (n) => `### [[projects/${n}|${n}]]\n\n![[projects/${n}#Tasks]]\n\n`;
+  const want = `${home}\n${entry('alpha')}${entry('beta')}${entry('gamma')}${kappa}${entry('Zulu')}## Notes\n\nKeep this.\n`;
+  assert.equal(readFileSync(at('Home.md'), 'utf8'), want);
+  // Notes that exist add no entry, also one without an entry, such as p from before Home.md had the section.
+  assert.equal(apply(filing(at, ['alpha', 'Zulu', 'p'], 'c')).status, 0);
+  assert.equal(readFileSync(at('Home.md'), 'utf8'), want);
+  // A symlinked Home.md is not written through; the run files the new note and goes on.
+  const outside = join(dir, 'Home-outside.md');
+  writeFileSync(outside, want);
+  rmSync(at('Home.md'));
+  symlinkSync(outside, at('Home.md'));
+  r = apply(filing(at, ['omega'], 'a'));
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stderr, /no Tasks embed of projects\/omega\.md in Home\.md/);
+  assert.equal(readFileSync(outside, 'utf8'), want);
+  assert.equal(existsSync(at('projects/omega.md')), true);
+  assert.equal(existsSync(at('inbox/omega-a.txt')), false);
+});

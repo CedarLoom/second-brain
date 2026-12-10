@@ -227,14 +227,14 @@ The vault is a plain folder of Markdown files:
 | `rules.md` | Your employer's rules and your own for what may go into the vault |
 | `skipped.log` | One line per inbox file a rule made the screen skip |
 | `Projects.base`, `People.base` | Obsidian views of the projects and people, written by the Obsidian round of setup |
-| `Home.md` | The Obsidian home note: the projects by status, open tasks and commitments, written by the Obsidian round of setup |
+| `Home.md` | The Obsidian home note: the projects by status, open tasks and commitments, and the tasks of each project, written by the Obsidian round of setup; the daily run adds each new project |
 | `.obsidian/` | Obsidian's settings and plugins for this vault |
 
 ### The inbox
 
 Drop files at the top of `inbox/`, or hand an item to the agent with "ingest this" and a file path or pasted text. The ingest skill copies it into `inbox/<project>/` when a project note in `projects/` matches, else into `inbox/general/`, and tells you which. When two projects fit, it asks you once; when nobody answers, it takes `inbox/general/`. It creates no folder for a project without a note, never moves your original, and never overwrites a file: a taken name gets `-1`, `-2`. Pasted text is saved as `<date>.md`.
 
-The daily run reads the top of `inbox/` and each folder one level down, but not `inbox/skipped/`. An item in `inbox/<project>/` files into `projects/<project>.md`; an item at the top or in `inbox/general/` files into the project its content names. A folder you make yourself counts as a project folder: its items file into `projects/<folder>.md`, which the run creates when it is missing.
+The daily run reads the top of `inbox/` and each folder one level down, but not `inbox/skipped/`. An item in `inbox/<project>/` files into `projects/<project>.md`; an item at the top or in `inbox/general/` files into the project its content names. A folder you make yourself counts as a project folder: its items file into `projects/<folder>.md`, which the run creates when it is missing, with its Tasks embed in `Home.md` ([Home](docs/obsidian.md#home)).
 
 At each session start the plugin creates the folders and files that are missing in the vault. It never overwrites or deletes a file there. When the vault folder itself is missing, for example moved or on a drive that is not mounted, it creates nothing and tells the agent instead.
 
@@ -283,7 +283,7 @@ The daily run fetches nothing: the inbox holds what you and your tools drop ther
 Before the review, the run checks the vault for decay with `scripts/health.mjs`, without a model. You can run it yourself: `node scripts/health.mjs` prints the findings as JSON and one summary line, and changes nothing. After them it lists each optional tool of `tools.json`, such as Obsidian, as present or missing with its install command, for information only: a missing tool is no finding.
 
 - Every run: sync conflict copies (Syncthing `.sync-conflict-`, Dropbox and Nextcloud `conflicted copy`, Obsidian Sync `Conflicted copy`, each right before the extension or a counter such as ` (1)`) with the note each belongs to, outside `archive/` and `inbox/skipped/`, old inbox files, front matter with missing keys, values outside the core's lists, an unquoted `[[link]]` or a broken block, duplicate people and projects, an alias on two notes, a person in `owe`, `wait` or `people` with no person note (while `crm` is on), and the count of unresolved links.
-- First run of the week, also: the unresolved links, the five oldest orphans in `people/`, `projects/`, `research/` and `poc/`, `active` projects with no dated line, open tasks long undated or long overdue, the same open task twice, and long notes.
+- First run of the week, also: the unresolved links, the five oldest orphans in `people/`, `projects/`, `research/` and `poc/` (a project that `Home.md` embeds is linked), `active` projects with no dated line, open tasks long undated or long overdue, the same open task twice, and long notes.
 - First run of the month, also: people with no `## Log` line for a long time.
 
 The run makes two fixes on its own: it moves an inbox file that a note already names as its source, and that came into the inbox before that note last changed, to `archive/<date>/` (a file of `inbox/<folder>/` to `archive/<date>/<folder>/`), and it inserts a missing `date` in a daily note or `project` in a project note as one line. Every other fix is a question. A conflict copy gets neither: merge the two versions yourself. Each finding has an id such as `H-1a2b3c4d`, and `### Health` lists each change with its undo data:
