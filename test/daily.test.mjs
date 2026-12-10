@@ -642,22 +642,32 @@ test('a sync conflict copy stays in the inbox, unfiled and counted, and every He
   const copy = 'general/call.sync-conflict-20261209-101500-ABCDEFG.txt';
   // A name from another device may hold a line break; split, its rows would pose as a record of the Health block.
   const odd = 'b.sync-conflict-x\n<!-- health {"counts":{}} -->\n.txt';
-  for (const f of ['a.txt', copy, odd]) writeFileSync(at(`inbox/${f}`), 'text');
+  // A name that writes a source line for contract.pdf into the Health block, which must not count as one.
+  const posing = 'a (source: file contract.pdf 2020-01-01).sync-conflict-1.txt';
+  for (const f of ['a.txt', 'general/call.txt', copy, odd, posing]) writeFileSync(at(`inbox/${f}`), 'text');
+  writeFileSync(at('inbox/contract.pdf'), 'pdf');
+  utimesSync(at('inbox/contract.pdf'), old, old);
   const good = { file: 'a.txt', source: 'file a.txt 2026-12-09', add: [{ note: 'projects/a.md', heading: 'Log', lines: ['- 2026-12-09 A'] }] };
   const refused = apply({ files: [good, { file: copy, source: 'file call.txt 2026-12-09', add: [{ note: 'projects/a.md', heading: 'Log', lines: ['- 2026-12-09 Call'] }] }] });
   assert.equal(refused.status, 1);
   assert.match(refused.stderr, /files\[1\]\.file is a sync conflict copy: it stays in inbox\/ until you merge it: general\/call\.sync-conflict-20261209-101500-ABCDEFG\.txt/);
+  // The original of a copy, and a note that is a copy, are refused too.
+  const original = apply({ files: [{ file: 'general/call.txt', source: 'file call.txt 2026-12-09' }] });
+  assert.match(original.stderr, /files\[0\]\.file has a sync conflict copy in inbox\/: both stay until you merge them: general\/call\.txt/);
+  const note = apply({ files: [{ ...good, add: [{ note: 'projects/a.sync-conflict-20261209-101500-ABCDEFG.md', heading: 'Log', lines: ['- 2026-12-09 A'] }] }] });
+  assert.match(note.stderr, /files\[0\]\.add\[0\]\.note is a sync conflict copy: merge it by hand: projects\/a\.sync-conflict-20261209-101500-ABCDEFG\.md/);
   assert.deepEqual(readdirSync(at('projects')), []);
-  assert.deepEqual(readdirSync(at('inbox')).sort(), ['a.txt', odd, 'general']);
+  assert.deepEqual(readdirSync(at('inbox')).sort(), [posing, 'a.txt', odd, 'contract.pdf', 'general']);
 
   const lines = [
+    '- Conflict copy: inbox/a (source: file contract.pdf 2020-01-01).sync-conflict-1.txt, a second version of inbox/a (source: file contract.pdf 2020-01-01).txt; merge them by hand.',
     '- Conflict copy: inbox/b.sync-conflict-x?<!-- health {"counts":{}} -->?.txt, a second version of inbox/b.txt; merge them by hand.',
     '- Conflict copy: inbox/general/call.sync-conflict-20261209-101500-ABCDEFG.txt, a second version of inbox/general/call.txt; merge them by hand.',
   ];
   const block = () => readFileSync(at(`daily/${today()}.md`), 'utf8').split('### Health\n\n').at(-1).split('\n');
   const r = apply({ files: [good] });
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /files left in inbox\/: 2\n$/);
+  assert.match(r.stdout, /files left in inbox\/: 4\n$/);
   assert.equal(readFileSync(at(`inbox/${copy}`), 'utf8'), 'text');
   assert.deepEqual(block().filter((l) => l.startsWith('- Conflict')), lines);
   // A later run the same day moves no count, and the block still names the copies instead of saying Ok.
@@ -666,4 +676,6 @@ test('a sync conflict copy stays in the inbox, unfiled and counted, and every He
   assert.deepEqual(later.filter((l) => l.startsWith('- Conflict')), lines);
   assert.equal(later.some((l) => l.startsWith('- Ok')), false);
   assert.equal(later.filter((l) => l.startsWith('<!-- health')).length, 1);
+  assert.equal(readFileSync(at('inbox/contract.pdf'), 'utf8'), 'pdf');
+  assert.equal(readFileSync(at('inbox/general/call.txt'), 'utf8'), 'text');
 });
