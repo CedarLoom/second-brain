@@ -1,6 +1,6 @@
 ---
 name: brain-setup
-description: Set up or change your second brain. A basic setup asks only for the vault folder and switches on the default template packs; `full` runs every round: the vault folder, the template packs and their setup, your employer's rules and review criteria, your rules, and Obsidian as the vault's editor.
+description: Set up or change your second brain. A basic setup asks only for the vault folder and switches on the default template packs; `full` runs every round: the vault folder, the template packs and their setup, your employer's rules and review criteria, your rules, and Obsidian.
 disable-model-invocation: true
 ---
 
@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 Ask the user one round at a time: send the round's questions, wait for the answers, write the round's result, then start the next round. Keep the user's words. Where an answer is unclear, ask again.
 
-The plugin root is two folders above this skill's folder. The scripts are `<plugin root>/scripts/vault.mjs`, `<plugin root>/scripts/rules.mjs` and `<plugin root>/scripts/tools.mjs`.
+The plugin root is two folders above this skill's folder. The scripts are `vault.mjs`, `rules.mjs`, `tools.mjs` and `obsidian.mjs` in `<plugin root>/scripts/`.
 
 This skill writes no person note and no goal itself. A pack's `## Setup` writes those: the work log pack's fills `goals.md`, and person notes come only from the `crm` pack's, while that pack is on.
 
@@ -76,14 +76,16 @@ Done when the user confirms their rules. Then run `node rules.mjs audit` and sho
 
 ## 6. Obsidian
 
-Obsidian is the recommended editor for the vault, and optional: the vault stays plain Markdown.
+Obsidian is optional: the vault stays plain Markdown that any editor opens.
 
-1. Run `node tools.mjs`. It prints one optional tool per line: id, `present`, `missing` or `unknown`, the install command or download link, and the purpose, separated by tabs. On an error, show it and stop.
-2. When the `obsidian` line says `missing`, tell the user its purpose, show its install command as printed, and ask whether to run it. Only after a yes, run `node tools.mjs install obsidian --yes`. Without a yes, install nothing and end the round. Run the install only through this script: never change the command or add sudo. On an error, show it with the download link and end the round.
-3. When it says `unknown`, as on Windows, give the download link and end the round.
-4. When Obsidian is present or installed, run `node tools.mjs obsidian` and tell the user what it printed. It opens the vault in Obsidian when Obsidian already lists it. Otherwise it opens Obsidian's vault list: there the user chooses **Open folder as vault** and picks the vault folder. On an error, show it and name that same step.
+1. Run `node tools.mjs`. Its `obsidian` line says whether Obsidian is present and how to install it: a command, or a download link.
+2. When Obsidian is missing, tell the user what it is for and show the install command, then ask whether to run it. Only after an explicit yes, run `node tools.mjs install obsidian`, allowing it up to 10 minutes, and show its output; it installs for this user, without sudo, and fails rather than waits when the installer asks for input. With a download link instead of a command (Windows, or no Homebrew or Flatpak on the PATH), give the link and ask the user to say when Obsidian is installed. When the install fails, show its output and end the round. Without a yes, end the round: nothing is installed.
+3. Ask the user to quit Obsidian if it is running, so it reads the settings of steps 4 and 5 when it opens again.
+4. Run `node obsidian.mjs prepare` and show its lines. It adds the views `Projects.base` and `People.base` at the top of the vault, only where they are missing, and says when the user switched Bases off. It keeps every file that is there.
+5. Ask whether to install the community plugins under `plugins` in `<plugin root>/tools.json`, by name and pinned version: Tasks and Dataview show the tasks and commitments the agent writes. Tell the user that they are third-party code that runs inside Obsidian, downloaded from their GitHub releases and checked against pinned SHA-256 sums. Only after an explicit yes, run `node obsidian.mjs plugins` and show its lines. It keeps a plugin folder that is there, with its settings, sets the Tasks format to Dataview only in a Tasks it installs, and writes nothing of a plugin whose download fails its check. Each line it prints for a kept file names the setting the user would change by hand. On an error, show it and go on.
+6. Run `node obsidian.mjs open` and tell the user what it printed: it opens the vault in Obsidian, or, for a vault Obsidian does not know yet, Obsidian's vault list with the one step to open the folder. After step 5, tell the user that Obsidian asks once whether they trust the author of this vault: **Trust author and enable plugins** runs the plugins, and Restricted mode keeps them off. Where they chose Restricted mode before, **Turn on community plugins** under **Settings > Community plugins** runs them.
 
-Done when Obsidian opened, the user declined the install, or a step above ended the round.
+Done when Obsidian shows the vault, or the user declines.
 
 ## Report
 

@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 // The brain's hygiene check: finds decay in the vault without a model and changes nothing.
 //   node scripts/health.mjs   check the configured vault; print the result as one JSON line, one summary line, then one line
-//                             per optional tool of scripts/tools.json, as information
+//                             per optional tool of tools.json, present or missing, as information only
 // The daily run (scripts/daily.mjs) runs the same check, makes the two fixes that need no yes and writes `### Health`.
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inboxFiles } from './rules.mjs';
-import { state, tools } from './tools.mjs';
+import { tools } from './tools.mjs';
 import { DUE, homeDir, isDate, levels, loadConfig, localDate, packs, templatesDir, uncomment } from './vault.mjs';
 
 const THRESHOLDS = { inboxDays: 7, staleProjectDays: 90, undatedTaskDays: 90, overdueTaskDays: 30, quietPersonDays: 180, noteLines: 1000 };
@@ -547,7 +547,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     const r = check(config.vault, config);
     console.log(JSON.stringify(r));
     console.log(summary(r));
-    for (const t of tools()) console.log(`Optional tool ${t.id}: ${state(t)}${t.present ? '' : t.install ? `, install with: ${t.install}` : `, download: ${t.download}`}`);
+    for (const t of tools()) console.log(`Optional tool: ${t.name} ${t.present ? 'present' : `missing, install: ${t.install}`}`);
   } catch (e) {
     console.error(`second-brain: ${e.message}`);
     process.exit(1);

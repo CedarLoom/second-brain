@@ -1,0 +1,43 @@
+{
+  "obsidian": {
+    "name": "Obsidian",
+    "purpose": "Browse and edit the vault, with views of its tasks, commitments, people and projects",
+    "download": "https://obsidian.md/download",
+    "darwin": {
+      "detect": { "paths": ["/Applications/Obsidian.app", "~/Applications/Obsidian.app"], "commands": [] },
+      "install": ["brew", "install", "--cask", "obsidian"],
+      "verify": ["brew", "list", "--cask", "obsidian"]
+    },
+    "linux": {
+      "detect": {
+        "paths": ["~/.local/share/flatpak/app/md.obsidian.Obsidian", "/var/lib/flatpak/app/md.obsidian.Obsidian", "/snap/bin/obsidian"],
+        "commands": ["obsidian"]
+      },
+      "install": ["flatpak", "install", "--user", "-y", "https://dl.flathub.org/repo/appstream/md.obsidian.Obsidian.flatpakref"],
+      "verify": ["flatpak", "info", "md.obsidian.Obsidian"]
+    },
+    "plugins": [
+      {
+        "id": "obsidian-tasks-plugin",
+        "name": "Tasks",
+        "version": "8.7.0",
+        "assets": {
+          "main.js": { "url": "https://github.com/obsidian-tasks-group/obsidian-tasks/releases/download/8.7.0/main.js", "sha256": "05e9873a1e9f5e15fb72c267acace78a842e85513a95b0fd7b66d468c58ecb7f" },
+          "manifest.json": { "url": "https://github.com/obsidian-tasks-group/obsidian-tasks/releases/download/8.7.0/manifest.json", "sha256": "cd6775f25e2493ed29f3bae87cd6aef6285fbc191b7e45402d841446c5565e95" },
+          "styles.css": { "url": "https://github.com/obsidian-tasks-group/obsidian-tasks/releases/download/8.7.0/styles.css", "sha256": "86e297402737a64d1d2f1cd03dd2a5c411472268cb44d5fc5332fecd1b7deaf3" }
+        },
+        "data": { "taskFormat": "dataview" }
+      },
+      {
+        "id": "dataview",
+        "name": "Dataview",
+        "version": "0.5.68",
+        "assets": {
+          "main.js": { "url": "https://github.com/blacksmithgu/obsidian-dataview/releases/download/0.5.68/main.js", "sha256": "794e9eaede73920bb8d54b0eda4f5de2182d698cc638774500f24f14bcd4da0b" },
+          "manifest.json": { "url": "https://github.com/blacksmithgu/obsidian-dataview/releases/download/0.5.68/manifest.json", "sha256": "9235db47112da81b85591c79ecb9ae2574e5e72207056e976472f90616286185" },
+          "styles.css": { "url": "https://github.com/blacksmithgu/obsidian-dataview/releases/download/0.5.68/styles.css", "sha256": "3306dd9032e00f989ba7233a37fd255bc4d3f4340cee661762e952f3f6aa1de9" }
+        }
+      }
+    ]
+  }
+}

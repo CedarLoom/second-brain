@@ -65,7 +65,7 @@ Forbid in `rules.md` (`## Employer rules` or `## Your rules`): for example, heal
 
 ### Commitments
 
-Template `commitments`. In Obsidian, set the Tasks plugin's task format to Dataview: Tasks then reads and writes `[due::]` and `[completion::]` in the same format as the `[owe::]` and `[wait::]` fields.
+Template `commitments`. In Obsidian, set the Tasks plugin's task format to Dataview; the Obsidian round of setup does so in a Tasks it installs: Tasks then reads and writes `[due::]` and `[completion::]` in the same format as the `[owe::]` and `[wait::]` fields.
 
 You say: "I told Riya I'd send the pricing review by Friday. I'm waiting on Sam for the budget numbers."
 
@@ -150,7 +150,7 @@ Private or sensitive use, such as health, finances or hiring notes, belongs in a
 
 ## Requirements
 
-- [Node.js](https://nodejs.org/) 22 or later on the PATH. Check with `node --version`. The scripts use Node.js alone and install nothing.
+- [Node.js](https://nodejs.org/) 22 or later on the PATH. Check with `node --version`. The scripts use Node.js alone. Only the optional Obsidian round of setup installs anything, and only after your yes.
 - Claude Code, Codex or Antigravity (`agy` 1.5.25 or later, which sends `rootConversationId` to hooks).
 
 ## Install
@@ -192,9 +192,9 @@ On a first setup, add `full` to the command (`/second-brain:brain-setup full`, `
 3. The setup of each pack you chose, in the config's order. The `worklog` pack asks for your goals with their target dates and the people who should see your work, written to `goals.md`. Person notes come only from the setup of the `crm` pack.
 4. Your employer's documents, read by the employer skill: the rules that bear on the vault go into `rules.md` under `## Employer rules`, your review criteria into `goals.md` under `## Review criteria`. You may skip this round.
 5. Your personal rules, pasted or as a file path, kept in your words in `rules.md` under `## Your rules`.
-6. Obsidian, the recommended editor: see [the vault](#the-vault).
+6. Obsidian, which is optional. It checks whether [Obsidian](https://obsidian.md/) is installed and, when it is missing, shows the install command (`brew install --cask obsidian` on macOS, a Flatpak from Flathub on Linux, for your user and without sudo) and runs it only after your yes; on Windows it gives the download link. It then adds the `Projects.base` and `People.base` views and, after your yes, installs the Tasks and Dataview plugins at pinned versions, each file checked by its SHA-256, with the Tasks format set to Dataview. It creates only files that are missing and keeps every setting you changed. Last, it opens the vault in Obsidian ([Open the vault in Obsidian](docs/obsidian.md)).
 
-Run it again to change your packs, their setup, employer rules and criteria, or your rules, or to set up Obsidian: it skips the vault folder and asks which of rounds 2 to 6 to run. It changes only that part and leaves your other notes as they are. Every session loads `rules.md` and `goals.md`, so each skill works by your rules and toward your goals.
+Run it again to change your packs, their setup, employer rules and criteria, your rules or Obsidian: it skips the vault folder and asks which of rounds 2 to 6 to run. It changes only that part and leaves your other notes as they are. Every session loads `rules.md` and `goals.md`, so each skill works by your rules and toward your goals.
 
 ## Rules
 
@@ -226,6 +226,8 @@ The vault is a plain folder of Markdown files:
 | `goals.md` | Your goals, who should see your work, and your review criteria |
 | `rules.md` | Your employer's rules and your own for what may go into the vault |
 | `skipped.log` | One line per inbox file a rule made the screen skip |
+| `Projects.base`, `People.base` | Obsidian views of the projects and people, written by the Obsidian round of setup |
+| `.obsidian/` | Obsidian's settings and plugins for this vault |
 
 ### The inbox
 
@@ -236,8 +238,6 @@ The daily run reads the top of `inbox/` and each folder one level down, but not 
 At each session start the plugin creates the folders and files that are missing in the vault. It never overwrites or deletes a file there. When the vault folder itself is missing, for example moved or on a drive that is not mounted, it creates nothing and tells the agent instead.
 
 [Obsidian](https://obsidian.md/) is the recommended editor: open the vault folder as an Obsidian vault to browse and edit it. The vault stays plain Markdown that any editor opens, and the plugin ships no editor of its own; its one built-in view is the [dashboard](#dashboard). [Open the vault in Obsidian](docs/obsidian.md) shows the plugins and views for its tasks, commitments, people and projects.
-
-Round 6 of brain-setup checks for Obsidian. When it is missing, the round shows the install command and runs it only after your yes, without sudo: the Homebrew cask on macOS, Flatpak on Linux, and the download link on Windows. Then it opens the vault in Obsidian, or Obsidian's vault list when Obsidian does not know the vault yet; there you choose **Open folder as vault** and pick the vault folder. It reads Obsidian's own files and never writes them. `scripts/tools.json` lists the optional tools with their purpose and, per platform, how to detect, install and verify each; `node scripts/tools.mjs` shows whether each is present.
 
 On macOS the vault may not be under `~/Desktop` or `~/Documents`. macOS privacy protection blocks scheduled jobs in those folders, so they could not read or write the vault.
 
@@ -275,11 +275,11 @@ A due date is written in the Dataview format of Obsidian Tasks; the review also 
 - `### Possible rule conflicts`: each note that may break a rule in `rules.md`, with the rule.
 - `### Health`: what the hygiene check found, done and asks.
 
-The plugin fetches nothing: the inbox holds what you and your tools drop there. Files of other types stay in the inbox, and so do a file the run could not read, a sync conflict copy and the file it copies; the run reports how many are left.
+The daily run fetches nothing: the inbox holds what you and your tools drop there. Files of other types stay in the inbox, and so do a file the run could not read, a sync conflict copy and the file it copies; the run reports how many are left.
 
 ### Health
 
-Before the review, the run checks the vault for decay with `scripts/health.mjs`, without a model. You can run it yourself: `node scripts/health.mjs` prints the findings as JSON and one summary line, and changes nothing. It then prints one line per optional tool, such as `Optional tool obsidian: missing, install with: brew install --cask obsidian`: information, not a finding.
+Before the review, the run checks the vault for decay with `scripts/health.mjs`, without a model. You can run it yourself: `node scripts/health.mjs` prints the findings as JSON and one summary line, and changes nothing. After them it lists each optional tool of `tools.json`, such as Obsidian, as present or missing with its install command, for information only: a missing tool is no finding.
 
 - Every run: sync conflict copies (Syncthing `.sync-conflict-`, Dropbox and Nextcloud `conflicted copy`, Obsidian Sync `Conflicted copy`, each right before the extension or a counter such as ` (1)`) with the note each belongs to, outside `archive/` and `inbox/skipped/`, old inbox files, front matter with missing keys, values outside the core's lists, an unquoted `[[link]]` or a broken block, duplicate people and projects, an alias on two notes, a person in `owe`, `wait` or `people` with no person note (while `crm` is on), and the count of unresolved links.
 - First run of the week, also: the unresolved links, the five oldest orphans in `people/`, `projects/`, `research/` and `poc/`, `active` projects with no dated line, open tasks long undated or long overdue, the same open task twice, and long notes.
@@ -346,7 +346,7 @@ Load it with `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.seco
 
 ## Dashboard
 
-The daily run ends with `node scripts/dashboard.mjs`; you can also run it yourself. It reads the vault and writes one page, `dashboard.html` in the config folder (`$SECOND_BRAIN_HOME`), readable only by you (mode 0600), and prints its path. Open it in a browser.
+The daily run ends with `node scripts/dashboard.mjs`; you can also run it yourself. It reads the vault and writes one page, `dashboard.html` in the config folder (`$SECOND_BRAIN_HOME`), readable only by you (mode 0600), and prints its path. Open it in a browser. `node scripts/dashboard.mjs --json` prints the data the page embeds as JSON and writes no file, so another front end can show the same views; it holds what the page holds.
 
 The page shows who you work with, how often, where your wins cover your review criteria and what is promised both ways. An interaction is a dated line that names a person: a `## Log` line in `people/<name>.md`, a meeting under `## Meetings` that names the person or an alias, or an `owe`, `wait` or `seen` field.
 
