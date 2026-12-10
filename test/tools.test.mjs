@@ -181,14 +181,22 @@ function snapshot(dir, out = {}) {
   return out;
 }
 
-test('a fresh vault gets the two views and the pinned plugins, and a rerun changes nothing', () => {
+test('a fresh vault gets the two views, the home note and the pinned plugins, and a rerun changes nothing', () => {
   const { vault, run } = setup([tasks(), dataview]);
   assert.equal(run('vault.mjs', 'init', '--vault', '~/brain').status, 0);
   const prepared = run('obsidian.mjs', 'prepare');
   assert.equal(prepared.status, 0, prepared.stderr);
-  assert.equal(prepared.stdout, 'created Projects.base\ncreated People.base\n');
-  assert.match(readFileSync(join(vault, 'Projects.base'), 'utf8'), /file\.inFolder\("projects"\)[\s\S]*property: note\.status/);
+  assert.equal(prepared.stdout, 'created Projects.base\ncreated People.base\ncreated Home.md\n');
+  // The first view is the one an embed shows: the cards, grouped by status before the table starts.
+  assert.match(readFileSync(join(vault, 'Projects.base'), 'utf8'), /file\.inFolder\("projects"\)[\s\S]*?views:\n {2}- type: cards\n[^-]*?property: note\.status\n[\s\S]*?- type: table\n/);
   assert.match(readFileSync(join(vault, 'People.base'), 'utf8'), /file\.inFolder\("people"\)[\s\S]*property: note\.relation/);
+  const home = readFileSync(join(vault, 'Home.md'), 'utf8');
+  assert.ok(home.startsWith('# Home\n\n![[Projects.base]]\n'), home);
+  assert.deepEqual([...home.matchAll(/^```query\n(.*)\n```$/gm)].map((m) => m[1]), [
+    'path:/^(projects|daily)\\// task-todo:/./',
+    'path:/^(projects|daily)\\// task-todo:"owe::"',
+    'path:/^(projects|daily)\\// task-todo:"wait::"',
+  ]);
 
   const installed = run('obsidian.mjs', 'plugins');
   assert.equal(installed.status, 0, installed.stderr);
@@ -210,7 +218,7 @@ test('a fresh vault gets the two views and the pinned plugins, and a rerun chang
   const before = snapshot(vault);
   const again = [run('obsidian.mjs', 'prepare'), run('obsidian.mjs', 'plugins')];
   assert.deepEqual(again.map((r) => r.status), [0, 0]);
-  assert.equal(again[0].stdout, 'kept Projects.base\nkept People.base\n');
+  assert.equal(again[0].stdout, 'kept Projects.base\nkept People.base\nkept Home.md\n');
   assert.equal(again[1].stdout, 'kept .obsidian/plugins/obsidian-tasks-plugin: Tasks is already there\nkept .obsidian/plugins/dataview: Dataview is already there\n');
   assert.deepEqual(snapshot(vault), before);
 });
@@ -223,12 +231,14 @@ test('settings the user changed are kept and named, never overwritten', () => {
   writeFileSync(join(vault, '.obsidian/plugins/obsidian-tasks-plugin/main.js'), 'tasks of the user');
   writeFileSync(join(vault, '.obsidian/community-plugins.json'), '["calendar"]');
   writeFileSync(join(vault, 'Projects.base'), 'my own view\n');
+  writeFileSync(join(vault, 'Home.md'), '# My home\n');
   const before = snapshot(join(vault, '.obsidian'));
 
   const prepared = run('obsidian.mjs', 'prepare');
   assert.equal(prepared.status, 0, prepared.stderr);
-  assert.equal(prepared.stdout, 'kept Projects.base\ncreated People.base\nBases is off in .obsidian/core-plugins.json: switch it on under Settings > Core plugins\n');
+  assert.equal(prepared.stdout, 'kept Projects.base\ncreated People.base\nkept Home.md\nBases is off in .obsidian/core-plugins.json: switch it on under Settings > Core plugins\n');
   assert.equal(readFileSync(join(vault, 'Projects.base'), 'utf8'), 'my own view\n');
+  assert.equal(readFileSync(join(vault, 'Home.md'), 'utf8'), '# My home\n');
   const installed = run('obsidian.mjs', 'plugins');
   assert.equal(installed.status, 0, installed.stderr);
   assert.equal(installed.stdout, [

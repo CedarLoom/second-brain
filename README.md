@@ -192,7 +192,7 @@ On a first setup, add `full` to the command (`/second-brain:brain-setup full`, `
 3. The setup of each pack you chose, in the config's order. The `worklog` pack asks for your goals with their target dates and the people who should see your work, written to `goals.md`. Person notes come only from the setup of the `crm` pack.
 4. Your employer's documents, read by the employer skill: the rules that bear on the vault go into `rules.md` under `## Employer rules`, your review criteria into `goals.md` under `## Review criteria`. You may skip this round.
 5. Your personal rules, pasted or as a file path, kept in your words in `rules.md` under `## Your rules`.
-6. Obsidian, which is optional. It checks whether [Obsidian](https://obsidian.md/) is installed and, when it is missing, shows the install command (`brew install --cask obsidian` on macOS, a Flatpak from Flathub on Linux, for your user and without sudo) and runs it only after your yes; on Windows it gives the download link. It then adds the `Projects.base` and `People.base` views and, after your yes, installs the Tasks and Dataview plugins at pinned versions, each file checked by its SHA-256, with the Tasks format set to Dataview. It creates only files that are missing and keeps every setting you changed. Last, it opens the vault in Obsidian ([Open the vault in Obsidian](docs/obsidian.md)).
+6. Obsidian, which is optional. It checks whether [Obsidian](https://obsidian.md/) is installed and, when it is missing, shows the install command (`brew install --cask obsidian` on macOS, a Flatpak from Flathub on Linux, for your user and without sudo) and runs it only after your yes; on Windows it gives the download link. It then adds the `Projects.base` and `People.base` views and the `Home.md` note and, after your yes, installs the Tasks and Dataview plugins at pinned versions, each file checked by its SHA-256, with the Tasks format set to Dataview. It creates only files that are missing and keeps every setting you changed. Last, it opens the vault in Obsidian ([Open the vault in Obsidian](docs/obsidian.md)).
 
 Run it again to change your packs, their setup, employer rules and criteria, your rules or Obsidian: it skips the vault folder and asks which of rounds 2 to 6 to run. It changes only that part and leaves your other notes as they are. Every session loads `rules.md` and `goals.md`, so each skill works by your rules and toward your goals.
 
@@ -227,6 +227,7 @@ The vault is a plain folder of Markdown files:
 | `rules.md` | Your employer's rules and your own for what may go into the vault |
 | `skipped.log` | One line per inbox file a rule made the screen skip |
 | `Projects.base`, `People.base` | Obsidian views of the projects and people, written by the Obsidian round of setup |
+| `Home.md` | The Obsidian home note: the projects by status, open tasks and commitments, written by the Obsidian round of setup |
 | `.obsidian/` | Obsidian's settings and plugins for this vault |
 
 ### The inbox
