@@ -635,3 +635,23 @@ test('a file that shares its name and date with one this run filed stays in the 
   assert.equal(readFileSync(at(`archive/${day}/web-shop/${day}.md`), 'utf8'), 'Filed.\n');
   assert.equal(readFileSync(at(`inbox/general/${day}.md`), 'utf8'), 'Not filed.\n');
 });
+
+test('the review lists a likely secret by note, line and kind without the secret, and a rerun does not flag the review', () => {
+  const { at, apply } = scratch();
+  // Built at run time so no tracked file holds a string that looks like a live token.
+  const token = 'ghp_' + 'Zq7Xw3Kp9Rt2Vm5Ny8Lb4Hc6Jd1Fg0SaEq7Xw3'.slice(0, 36);
+  const note = `# ops\n\nDeploy with ${token} for now.\n`;
+  writeFileSync(at('projects/ops.md'), note);
+  const line = '- [projects/ops.md](<../projects/ops.md>): line 3 may hold a secret: GitHub token (source: rules.mjs audit)';
+  const day = today();
+  const conflicts = (text) => text.split('### Possible rule conflicts\n\n').slice(1).map((b) => b.split('\n\n')[0]);
+  for (const run of [1, 2]) {
+    const r = apply({ files: [] });
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(!(r.stdout + r.stderr).includes(token.slice(4, 12)));
+    const daily = readFileSync(at(`daily/${day}.md`), 'utf8');
+    assert.deepEqual(conflicts(daily), Array(run).fill(line));
+    assert.ok(!daily.includes(token.slice(4, 12)));
+  }
+  assert.equal(readFileSync(at('projects/ops.md'), 'utf8'), note);
+});

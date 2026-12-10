@@ -72,7 +72,7 @@ Skip: #payroll
 
 On a rerun, show every part of `rules.md` but `## Employer rules`, and change only what the user asks.
 
-Done when the user confirms their rules. Then run `node rules.mjs audit` and show its lines: the notes that may break a rule, each with its rule. Move or delete nothing.
+Done when the user confirms their rules. Then run `node rules.mjs audit` and show its lines: the notes that may break a rule, each with its rule, and the note lines that may hold a secret, each with its line number and kind. Move or delete nothing.
 
 ## Report
 

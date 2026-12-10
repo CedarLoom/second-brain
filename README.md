@@ -207,7 +207,7 @@ Nothing from the payroll channel goes into my notes.
 Skip: #payroll
 ```
 
-Before the daily run files the inbox, `node scripts/rules.mjs screen` moves each file at the top of `inbox/` or in one of its folders, such as `inbox/web-shop/`, that holds such text to `inbox/skipped/`. It matches the content of plain-text files (`.txt`, `.md`, `.json`, `.eml`) and the name of every file with its folder, such as `web-shop/notes.txt`; the agent judges other formats by your rules. It logs one line per file in `skipped.log`: the date, the file name and the rule's heading, never the content. A skipped file stays in the vault under `inbox/skipped/` until you delete it. `node scripts/rules.mjs audit` lists the notes that may break a rule, each with its rule. Neither deletes a file, and audit moves nothing.
+Before the daily run files the inbox, `node scripts/rules.mjs screen` moves each file at the top of `inbox/` or in one of its folders, such as `inbox/web-shop/`, that holds such text to `inbox/skipped/`. It matches the content of plain-text files (`.txt`, `.md`, `.json`, `.eml`) and the name of every file with its folder, such as `web-shop/notes.txt`; the agent judges other formats by your rules. It logs one line per file in `skipped.log`: the date, the file name and the rule's heading, never the content. A skipped file stays in the vault under `inbox/skipped/` until you delete it. `node scripts/rules.mjs audit` lists the notes that may break a rule, each with its rule. It also lists each note line that may hold a secret, such as a private key, a cloud or chat token or a URL with a password, with the line number and the secret's kind, never the secret itself. Neither deletes a file, and audit moves nothing; removing a secret is up to you.
 
 ## The vault
 
@@ -269,7 +269,7 @@ A due date is written in the Dataview format of Obsidian Tasks; the review also 
 - `### Tasks`: the open `## Tasks` lines of the project notes due today or earlier.
 - One block per pack that is on, named by its title, from the pack's `## Review`.
 - `### Visibility chances`: new wins that a person under `## Audience` in `goals.md` should see.
-- `### Possible rule conflicts`: each note that may break a rule in `rules.md`, with the rule.
+- `### Possible rule conflicts`: each note that may break a rule in `rules.md`, with the rule, and each note line that may hold a secret, with the secret's kind.
 - `### Health`: what the hygiene check found, done and asks.
 
 The plugin fetches nothing: the inbox holds what you and your tools drop there. Files of other types stay in the inbox, and so does a file the run could not read; the run reports how many are left.
@@ -418,7 +418,7 @@ In a `claude-private` session, the agent sets up and uses the second vault. Sess
 
 ## Your responsibility
 
-What goes into the vault is your responsibility, under your employer's rules. The tool does not check it beyond the rules you give it in `rules.md`.
+What goes into the vault is your responsibility, under your employer's rules. The tool does not check it beyond the rules you give it in `rules.md` and the likely secrets the audit lists.
 
 ## License
 

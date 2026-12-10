@@ -344,10 +344,12 @@ function dueTasks(vault, date) {
 }
 
 // The review: open tasks due by the date, one block per active pack in the config's order, the possible rule conflicts
-// that the audit finds or the plan names, and the Health block.
+// and likely secrets that the audit finds or the plan names, and the Health block.
 function review(vault, date, active, plan, healthLines) {
-  const found = audit(vault).map((l) => l.split('\t'));
-  const conflicts = [...new Map([...found, ...plan.conflicts].map(([note, rule]) => [`${note}\t${rule}`, `- [${note}](<../${note}>): ${rule} (source: rules.md)`])).values()];
+  const conflicts = [...new Map([...audit(vault), ...plan.conflicts].map((row) => {
+    const [note, rule, secret] = row;
+    return [row.join('\t'), `- [${note}](<../${note}>): ${secret ? `${rule} may hold a secret: ${secret} (source: rules.mjs audit)` : `${rule} (source: rules.md)`}`];
+  })).values()];
   const blocks = [
     ['Tasks', dueTasks(vault, date)], ...active.map((p) => [p.title, plan.review[p.id] ?? []]),
     ['Visibility chances', plan.visibility], ['Possible rule conflicts', conflicts], ['Health', healthLines],

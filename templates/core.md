@@ -96,7 +96,7 @@ The daily run takes what landed in `inbox/`, once a day, on request or from the 
    - `### Tasks`: the open `## Tasks` lines due on the date or earlier.
    - One `###` per pack that is on, named by its `title`, from its `## Review`.
    - `### Visibility chances`: by Visibility chances below.
-   - `### Possible rule conflicts`: each note with the rule it may break.
+   - `### Possible rule conflicts`: each note with the rule it may break, and each note line that may hold a secret, with the secret's kind, never the secret.
    - `### Health`: one `Ok` line when nothing moved and nothing waits. Else the counts that moved, each change as a `Done` line with its id and undo data, the questions (at most three; all on the first run of the week), the checks that fired on four runs in a row, and what was not checked.
 
 Answers and undo go through `<plugin root>/scripts/daily.mjs`, where the plugin root is the folder above this file's `templates/`. The script records them under `### Health` of the day's daily note:

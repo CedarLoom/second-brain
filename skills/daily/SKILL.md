@@ -32,7 +32,7 @@ The scripts are in `<plugin root>/scripts/`, where the plugin root is two folder
    - `review`: for each active pack, the lines its `## Review` asks for today, each `- <line> (source: <note link or source>)`. A pack with nothing to show gets no key.
    - `weekly`: only on Friday, when `node -e "process.stdout.write(String(new Date().getDay()))"` prints `5`, and today's `daily/<date>.md` has no `## Weekly status` yet. The lines of the draft by `## Weekly status` in the core, together with the lines this plan files. An empty week is `[]`. On another day, leave the key out.
    - `visibility`: the lines by `## Visibility chances` in the core, together with the wins this plan files, each `- ... (source: <win note link>; <goals.md or people note>)`.
-   - `conflicts`: each note this run wrote that may break a rule in `rules.md`, as `{ "note": "<path in the vault>", "rule": "<the rule in one line>" }`. The script adds what `rules.mjs audit` finds by the `Skip:` lines, so list the conflicts those cannot catch, such as with an employer rule.
+   - `conflicts`: each note this run wrote that may break a rule in `rules.md`, as `{ "note": "<path in the vault>", "rule": "<the rule in one line>" }`. The script adds what `rules.mjs audit` finds by the `Skip:` lines and its secret patterns, so list the conflicts those cannot catch, such as with an employer rule.
 6. Write the plan to `daily-plan.json` in the config folder. Replace an older plan there. One entry per file of step 2 that you read; its `file` is its path in `inbox/`, such as `billing.eml` or `web-shop/billing.eml`:
 
    ```json
