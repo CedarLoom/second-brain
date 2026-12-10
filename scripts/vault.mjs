@@ -170,7 +170,21 @@ export function loadConfig() {
   }
   const templates = config.templates === undefined ? [] : config.templates;
   if (!Array.isArray(templates) || !templates.every((t) => typeof t === 'string')) throw new Error(`${file}: templates must be a list of strings`);
-  return { ...config, vault: checkVaultPath(config.vault), thresholds, templates };
+  return { ...config, vault: checkVaultPath(config.vault), thresholds, templates, sessions: checkSessions(config.sessions, file) };
+}
+
+// Which sessions leave a pointer: undefined for all, 'off' for none, or { allow } with the absolute folders they must run in.
+// Anything else is refused, so a typo never turns pointers back on.
+function checkSessions(sessions, file) {
+  if (sessions === undefined || sessions === 'off') return sessions;
+  const bad = new Error(`${file}: sessions must be "off" or {"allow": [<folders>]}, each folder absolute or starting with ~/`);
+  if (!sessions || typeof sessions !== 'object' || Array.isArray(sessions) || Object.keys(sessions).join() !== 'allow' || !Array.isArray(sessions.allow)) throw bad;
+  return {
+    allow: sessions.allow.map((p) => {
+      if (typeof p !== 'string' || !isAbsolute(expand(p.trim()))) throw bad;
+      return resolve(expand(p.trim()));
+    }),
+  };
 }
 
 // Creates the missing folders and files; never overwrites one that exists.
@@ -235,6 +249,8 @@ export function templates(action, id) {
   if (action === 'add') {
     if (!packs().some((p) => p.id === id)) throw new Error(`template "${id}" has no pack file in ${templatesDir}`);
     if (on.includes(id)) throw new Error(`template "${id}" is already on`);
+    // The where pack answers from the session pointers alone.
+    if (id === 'where' && config.sessions === 'off') throw new Error(`template "where" needs session pointers, and sessions is "off" in ${configPath()}`);
   } else if (!on.includes(id)) {
     throw new Error(`template "${id}" is not on`);
   }
