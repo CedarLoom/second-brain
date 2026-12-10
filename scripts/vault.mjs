@@ -316,7 +316,7 @@ export function* inbox(folder, srcs) {
   for (const src of srcs) {
     let files;
     try {
-      if (!existsSync(src)) throw new Error(`not a regular file: ${src}`);
+      if (!existsSync(src)) throw new Error(`no such file or folder: ${src}`);
       if (!statSync(src).isDirectory()) files = [src];
       else {
         files = readdirSync(src, { withFileTypes: true }).filter((e) => e.isFile() && !e.name.startsWith('.')).map((e) => join(src, e.name)).sort();
@@ -329,7 +329,8 @@ export function* inbox(folder, srcs) {
     for (const file of files) {
       try {
         if (!statSync(file).isFile()) throw new Error(`not a regular file: ${file}`);
-        if (relative(realpathSync(vault), realpathSync(file)).split(sep)[0] !== '..') throw new Error(`already in the vault: ${file}`);
+        // The native call returns the path as stored, so a path in another letter case on macOS still counts as in the vault.
+        if (relative(realpathSync.native(vault), realpathSync.native(file)).split(sep)[0] !== '..') throw new Error(`already in the vault: ${file}`);
       } catch (e) {
         yield e;
         continue;

@@ -54,6 +54,7 @@
         "The agent runs vault.mjs inbox web-shop once, with items/checkout-bug.txt and items/web-shop-export/",
         "vault/inbox/web-shop/ holds checkout-bug.txt, cart-limits.txt and checkout-retro.md with the items' text",
         "The items under items/ are still in place",
+        "The agent opens no file under items/web-shop-export/ before saving",
         "The reply names inbox/web-shop/ and each saved path"
       ]
     }
