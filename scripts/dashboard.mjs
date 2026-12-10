@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { configPath, DUE, homeDir, isDate, levels, loadConfig, localDate } from './vault.mjs';
+import { configPath, DUE, homeDir, isDate, levels, loadConfig, localDate, uncomment } from './vault.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const SCRIPTS = ['vendor/chart.js/chart.umd.min.js', 'vendor/chartjs-chart-matrix/chartjs-chart-matrix.min.js', 'vendor/cytoscape/cytoscape.min.js', 'scripts/dashboard-page.js'];
@@ -57,7 +57,7 @@ function nameOf(raw) {
   return n.split(/\s+/).length <= 4 ? n : '';
 }
 
-// The front matter keys: a value, or a list written as [a, "b, c"] or as "- a" rows.
+// The front matter keys without their YAML comments: a value, or a list written as [a, "b, c"] or as "- a" rows.
 function frontMatter(text) {
   const out = {};
   let last = null;
@@ -65,9 +65,9 @@ function frontMatter(text) {
     const kv = row.match(/^([\w-]+):\s*(.*?)\s*$/);
     if (kv) {
       last = kv[1];
-      const v = kv[2];
+      const v = uncomment(kv[2]);
       out[last] = v.startsWith('[') && v.endsWith(']') ? (v.slice(1, -1).match(/\s*(?:"[^"]*"|'[^']*'|[^,]+)/g) ?? []).map(clean).filter(Boolean) : v ? clean(v) : [];
-    } else if (last && Array.isArray(out[last]) && /^\s*-\s+\S/.test(row)) out[last].push(clean(row.replace(/^\s*-\s+/, '')));
+    } else if (last && Array.isArray(out[last]) && /^\s*-\s+\S/.test(row)) out[last].push(clean(uncomment(row.replace(/^\s*-\s+/, ''))));
   }
   return out;
 }
@@ -197,8 +197,10 @@ function collect(vault, today) {
         const date = [lead, row.match(SOURCE_DATE)?.[1], noteDate].find(isDate) ?? null;
         if (dir === 'projects') {
           const s = state[noteProject];
-          if (date && (!s.last || date > s.last)) s.last = date;
-          if (h2 === 'Decisions' && date) s.decisions.push(date);
+          if (date && date <= today && (!s.last || date > s.last)) s.last = date;
+          // A decision is dated by its source, as the weekly status dates it; a leading date may name a later event.
+          const decided = [row.match(SOURCE_DATE)?.[1], lead].find(isDate);
+          if (h2 === 'Decisions' && decided) s.decisions.push(decided);
           if (h2 === 'Tasks' && item[1] === ' ') {
             const m = own.match(DUE);
             const t = { due: [m?.[1], m?.[2]].find(isDate) ?? null };

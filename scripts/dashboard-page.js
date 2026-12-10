@@ -230,7 +230,7 @@
     const sets = [['Open tasks', 'open'], ['Overdue tasks', 'overdue'], ['Decisions', 'decisions'], ['Wins', 'wins']];
     const rows = ps.map((x) => [x.name, x.status ?? '', x.open, x.overdue, x.decisions, x.wins, x.last ?? '']);
     view(parent, 'Projects by overdue tasks', ['Project', 'Status', 'Open tasks', 'Overdue tasks', 'Decisions', 'Wins', 'Last dated line'], rows, () =>
-      bars(ps.map((x) => x.name), sets.map(([label, k]) => [label, ps.map((x) => x[k])]), true, { scales: { x: { beginAtZero: true, ticks: { precision: 0 } } } }), barHeight(ps.length * 2));
+      bars(ps.map((x) => x.name), sets.map(([label, k]) => [label, ps.map((x) => x[k])]), true, { scales: { x: { beginAtZero: true, ticks: { precision: 0 } } } }), barHeight(ps.length * 4));
   }
 
   const critRows = (m) => [...m.crit].sort((a, b) => a.effect + a.none - (b.effect + b.none));

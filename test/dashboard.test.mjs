@@ -78,9 +78,14 @@ function fixture(write) {
     'projects/web-shop.md',
     [
       '---',
-      'status: active',
+      // A YAML comment is no part of the value.
+      'status: active # Q4 launch',
       '---',
       '# web-shop',
+      '',
+      '## Log',
+      // A future date is no last dated line.
+      '- 2099-01-01 Planned the launch (source: chat)',
       '',
       '## Tasks',
       '- [ ] Fix the PLANTED-TASK cart [due:: 2026-11-10] (source: chat 2026-11-02)',
@@ -95,6 +100,8 @@ function fixture(write) {
       '- 2026-12-02 Keep the PLANTED-DECISION checkout [status:: accepted] (source: chat)',
       '- Use the card provider [status:: accepted] (source: chat 2026-10-15)',
       '- Undated [status:: superseded] (source: chat)',
+      // A decision is dated by its source, not by the date it names.
+      '- 2099-03-01 is the cut-over date [status:: accepted] (source: chat 2026-11-20)',
       '',
     ].join('\n'),
   );
@@ -133,7 +140,7 @@ test('the dashboard embeds the counts of the vault and none of its free text, al
   ]);
   assert.deepEqual(data.projects, [
     { name: 'billing', status: null, open: 0, overdue: 0, decisions: [], last: '2026-11-25' },
-    { name: 'web-shop', status: 'active', open: 4, overdue: 2, decisions: ['2026-12-02', '2026-10-15'], last: '2026-12-05' },
+    { name: 'web-shop', status: 'active', open: 4, overdue: 2, decisions: ['2026-12-02', '2026-10-15', '2026-11-20'], last: '2026-12-05' },
   ]);
   assert.deepEqual(data.criteria, ['Customer impact (IC)', 'Mentoring', 'Technical scope']);
   assert.deepEqual(data.audience, [0, 2, 3, 4]);
