@@ -488,7 +488,8 @@ export function check(vault, config, { date = localDate(), all = false, filed = 
         const since = src?.[1].match(/\d{4}-\d{2}-\d{2}/)?.[0] ?? (n.folder === 'daily' && isDate(n.name) ? n.name : null);
         if (!due && since && since < minus(date, t.undatedTaskDays)) find('task-undated', n.path, text, more);
         const id = own.match(/\[ref::\s*([^\]]*?)\s*\]/)?.[1];
-        const ref = id?.toLowerCase();
+        // A bare id matches in any case; a URL keeps its path and query case, which name other pages.
+        const ref = id && (URL.canParse(id) && id.includes('://') ? new URL(id).href : id.toLowerCase());
         const key = text.toLowerCase();
         const first = ref ? byRef.get(ref) : byText.get(key);
         const twice = first ?? (ref ? unrefd.get(key) : undefined);

@@ -288,19 +288,21 @@ test('a run after a recorded one in the same week runs only the daily checks, an
   assert.deepEqual(strip(strict.health()), [['inbox-old', 'inbox/general/call.txt', new Date(two - two.getTimezoneOffset() * 60000).toISOString().slice(0, 10)]]);
 });
 
-test('two open tasks with one ref are the same task, a ref tells tasks of one text apart, and a line without one matches by text', () => {
+test('two open tasks with one ref are the same task, a ref tells tasks of one text apart, a URL ref keeps its path case, and a line without one matches by text', () => {
   const s = scratch();
   s.write('projects/billing.md', [
     '# billing', '', '## Tasks', '',
     '- [ ] Fix the invoice total [ref:: BILL-12] (source: chat 2020-01-01)',
     '- [ ] Review the PR [ref:: https://example.org/pr/1] (source: chat 2020-01-01)',
     '- [ ] Review the PR [ref:: https://example.org/pr/2] (source: chat 2020-01-01)',
+    '- [ ] Read the page [ref:: https://example.org/wiki/Foo] (source: chat 2020-01-01)',
     '- [ ] Call Sam (source: chat 2020-01-01)', '',
   ].join('\n'));
   s.write('projects/web-shop.md', [
     '# web-shop', '', '## Tasks', '',
     '- [ ] Correct the totals on invoices [ref::bill-12 ] (source: chat 2020-01-01)',
-    '- [ ] Call Sam [ref:: SHOP-3] (source: chat 2020-01-01)', '',
+    '- [ ] Call Sam [ref:: SHOP-3] (source: chat 2020-01-01)',
+    '- [ ] Read the wiki entry [ref:: HTTPS://Example.org/wiki/foo] (source: chat 2020-01-01)', '',
   ].join('\n'));
   assert.deepEqual(strip(s.health()).filter(([c]) => c === 'task-twice'), [
     ['task-twice', 'projects/billing.md', 'Call Sam projects/web-shop.md'],
