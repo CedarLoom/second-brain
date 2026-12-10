@@ -25,8 +25,8 @@ function scratch() {
   return { home, run, write };
 }
 
-// Free text the page must not carry: log, win, effect, meeting, audience and field text, an alias and a mail address.
-const PLANTED = ['PLANTED-AUDIENCE', 'PLANTED-ROLE', 'PLANTED-LINKNOTE', 'PLANTED-DASH', 'PLANTED-SUBJECT', 'PLANTED-OWE', 'PLANTED-FENCE', 'PLANTED-LOG', 'PLANTED-WIN', 'PLANTED-EFFECT', 'PLANTED-MEETING', 'Sammy', 'sam@example.com', 'ops@example.com'];
+// Free text the page must not carry: log, win, effect, meeting, audience, task, decision and field text, an alias and a mail address.
+const PLANTED = ['PLANTED-STATUS', 'PLANTED-TASK', 'PLANTED-DECISION', 'PLANTED-AUDIENCE', 'PLANTED-ROLE', 'PLANTED-LINKNOTE', 'PLANTED-DASH', 'PLANTED-SUBJECT', 'PLANTED-OWE', 'PLANTED-FENCE', 'PLANTED-LOG', 'PLANTED-WIN', 'PLANTED-EFFECT', 'PLANTED-MEETING', 'Sammy', 'sam@example.com', 'ops@example.com'];
 
 function fixture(write) {
   // Aliases as a flow list, a quoted alias keeps its comma; "May" is also an everyday word.
@@ -41,6 +41,10 @@ function fixture(write) {
   write(
     'projects/billing.md',
     [
+      // A status outside the core's values stays off the page.
+      '---',
+      'status: PLANTED-STATUS',
+      '---',
       '# billing',
       '',
       '## Log',
@@ -67,6 +71,30 @@ function fixture(write) {
       '- [ ] Talk [owe:: the finance team about the PLANTED-OWE plan] (source: chat 2026-11-05)',
       // A comma inside a link is part of the name.
       '- [ ] Intro [owe:: [[Doe, Jane]]] (source: chat 2026-11-07)',
+      '',
+    ].join('\n'),
+  );
+  write(
+    'projects/web-shop.md',
+    [
+      '---',
+      'status: active',
+      '---',
+      '# web-shop',
+      '',
+      '## Tasks',
+      '- [ ] Fix the PLANTED-TASK cart [due:: 2026-11-10] (source: chat 2026-11-02)',
+      '- [ ] Ship coupons \u{1F4C5} 2026-11-12 (source: chat)',
+      '- [ ] Move the CI [due:: 2026-11-11] (source: chat 2026-11-03)',
+      '  - moved to 2099-01-01 (source: chat 2026-11-04)',
+      // A due date in the source is not the task's.
+      '- [ ] Plan the launch (source: file plan.txt 2026-12-05 "[due:: 2026-01-01]")',
+      '- [x] Old task [due:: 2026-10-01] [completion:: 2026-10-02] (source: chat 2026-09-30)',
+      '',
+      '## Decisions',
+      '- 2026-12-02 Keep the PLANTED-DECISION checkout [status:: accepted] (source: chat)',
+      '- Use the card provider [status:: accepted] (source: chat 2026-10-15)',
+      '- Undated [status:: superseded] (source: chat)',
       '',
     ].join('\n'),
   );
@@ -103,7 +131,10 @@ test('the dashboard embeds the counts of the vault and none of its free text, al
     plain('Bo Chen'),
     plain('Doe, Jane'),
   ]);
-  assert.deepEqual(data.projects, ['billing']);
+  assert.deepEqual(data.projects, [
+    { name: 'billing', status: null, open: 0, overdue: 0, decisions: [], last: '2026-11-25' },
+    { name: 'web-shop', status: 'active', open: 4, overdue: 2, decisions: ['2026-12-02', '2026-10-15'], last: '2026-12-05' },
+  ]);
   assert.deepEqual(data.criteria, ['Customer impact (IC)', 'Mentoring', 'Technical scope']);
   assert.deepEqual(data.audience, [0, 2, 3, 4]);
   const key = (x) => `${x.d} ${x.s} ${x.p} ${x.j}`;
