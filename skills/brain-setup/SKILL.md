@@ -1,6 +1,6 @@
 ---
 name: brain-setup
-description: Set up or change your second brain. A basic setup asks only for the vault folder and switches on the default template packs; `full` runs every round: the vault folder, the template packs and their setup, your employer's rules and review criteria, and your rules.
+description: Set up or change your second brain. A basic setup asks only for the vault folder and switches on the default template packs; `full` runs every round: the vault folder, the template packs and their setup, your employer's rules and review criteria, your rules, and Obsidian.
 disable-model-invocation: true
 ---
 
@@ -8,21 +8,21 @@ disable-model-invocation: true
 
 Ask the user one round at a time: send the round's questions, wait for the answers, write the round's result, then start the next round. Keep the user's words. Where an answer is unclear, ask again.
 
-The plugin root is two folders above this skill's folder. The scripts are `<plugin root>/scripts/vault.mjs` and `<plugin root>/scripts/rules.mjs`.
+The plugin root is two folders above this skill's folder. The scripts are `vault.mjs`, `rules.mjs`, `tools.mjs` and `obsidian.mjs` in `<plugin root>/scripts/`.
 
 This skill writes no person note and no goal itself. A pack's `## Setup` writes those: the work log pack's fills `goals.md`, and person notes come only from the `crm` pack's, while that pack is on.
 
 ## Basic and full
 
-The user may add `full` to the command. On a first setup, `full` runs rounds 1 to 5. On a first setup without `full`, run the basic setup:
+The user may add `full` to the command. On a first setup, `full` runs rounds 1 to 6. On a first setup without `full`, run the basic setup:
 
 1. Run round 1.
 2. Run `node vault.mjs templates`. For each pack it lists as off whose `<plugin root>/templates/<id>.md` front matter has `setup: on`, run `node vault.mjs templates add <id>`. On an error, show it and stop.
-3. Run no further round. In the report, name the rounds `full` adds, which a rerun of brain-setup offers: round 2 to choose other packs, round 3 for the packs' setup, round 4 for the employer, round 5 for the user's rules.
+3. Run no further round. In the report, name the rounds `full` adds, which a rerun of brain-setup offers: round 2 to choose other packs, round 3 for the packs' setup, round 4 for the employer, round 5 for the user's rules, round 6 for Obsidian.
 
 ## Rerun
 
-A rerun is a setup where the session start context names the vault, or where round 1 already ran in this session. On a rerun, with or without `full`, skip round 1 and ask which of rounds 2 to 5 to run: templates, pack setup, employer, rules. Run only those. Change only what those rounds write; every other note and config key keeps its value. When the user picks round 2 but not round 3, the packs round 2 switches on get their setup right after it; the setup of a pack already on runs only in round 3.
+A rerun is a setup where the session start context names the vault, or where round 1 already ran in this session. On a rerun, with or without `full`, skip round 1 and ask which of rounds 2 to 6 to run: templates, pack setup, employer, rules, Obsidian. Run only those. Change only what those rounds write; every other note and config key keeps its value. When the user picks round 2 but not round 3, the packs round 2 switches on get their setup right after it; the setup of a pack already on runs only in round 3.
 
 ## 1. Vault folder
 
@@ -73,6 +73,19 @@ Skip: #payroll
 On a rerun, show every part of `rules.md` but `## Employer rules`, and change only what the user asks.
 
 Done when the user confirms their rules. Then run `node rules.mjs audit` and show its lines: the notes that may break a rule, each with its rule. Move or delete nothing.
+
+## 6. Obsidian
+
+Obsidian is optional: the vault stays plain Markdown that any editor opens.
+
+1. Run `node tools.mjs`. Its `obsidian` line says whether Obsidian is present and how to install it: a command, or a download link.
+2. When Obsidian is missing, tell the user what it is for and show the install command, then ask whether to run it. Only after an explicit yes, run `node tools.mjs install obsidian`, allowing it up to 10 minutes, and show its output; it installs for this user, without sudo, and fails rather than waits when the installer asks for input. With a download link instead of a command (Windows, or no Homebrew or Flatpak on the PATH), give the link and ask the user to say when Obsidian is installed. When the install fails, show its output and end the round. Without a yes, end the round: nothing is installed.
+3. Ask the user to quit Obsidian if it is running, so it reads the settings of steps 4 and 5 when it opens again.
+4. Run `node obsidian.mjs prepare` and show its lines. It adds the views `Projects.base` and `People.base` at the top of the vault, only where they are missing, and says when the user switched Bases off. It keeps every file that is there.
+5. Ask whether to install the community plugins under `plugins` in `<plugin root>/tools.json`, by name and pinned version: Tasks and Dataview show the tasks and commitments the agent writes. Tell the user that they are third-party code that runs inside Obsidian, downloaded from their GitHub releases and checked against pinned SHA-256 sums. Only after an explicit yes, run `node obsidian.mjs plugins` and show its lines. It keeps a plugin folder that is there, with its settings, sets the Tasks format to Dataview only in a Tasks it installs, and writes nothing of a plugin whose download fails its check. Each line it prints for a kept file names the setting the user would change by hand. On an error, show it and go on.
+6. Run `node obsidian.mjs open` and tell the user what it printed: it opens the vault in Obsidian, or, for a vault Obsidian does not know yet, Obsidian's vault list with the one step to open the folder. After step 5, tell the user that Obsidian asks once whether they trust the author of this vault: **Trust author and enable plugins** runs the plugins, and Restricted mode keeps them off. Where they chose Restricted mode before, **Turn on community plugins** under **Settings > Community plugins** runs them.
+
+Done when Obsidian shows the vault, or the user declines.
 
 ## Report
 

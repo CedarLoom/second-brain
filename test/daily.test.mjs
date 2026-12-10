@@ -19,6 +19,7 @@ function scratch(templates = [], thresholds = {}) {
   const plugin = join(home, 'plugin');
   cpSync(join(root, 'scripts'), join(plugin, 'scripts'), { recursive: true });
   cpSync(join(root, 'templates/core.md'), join(plugin, 'templates/core.md'));
+  cpSync(join(root, 'tools.json'), join(plugin, 'tools.json'));
   writeFileSync(join(plugin, 'templates/crm.md'), pack('crm', 'People'));
   writeFileSync(join(plugin, 'templates/focus.md'), pack('focus', 'Focus'));
   writeFileSync(join(plugin, 'templates/wins.md'), pack('wins', 'Wins'));
