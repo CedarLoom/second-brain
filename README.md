@@ -234,7 +234,7 @@ The daily run reads the top of `inbox/` and each folder one level down, but not 
 
 At each session start the plugin creates the folders and files that are missing in the vault. It never overwrites or deletes a file there. When the vault folder itself is missing, for example moved or on a drive that is not mounted, it creates nothing and tells the agent instead.
 
-[Obsidian](https://obsidian.md/) is optional: open the vault folder as an Obsidian vault to browse it. [Open the vault in Obsidian](docs/obsidian.md) shows the plugins and views for its tasks, commitments, people and projects.
+[Obsidian](https://obsidian.md/) is the recommended editor: open the vault folder as an Obsidian vault to browse and edit it. The vault stays plain Markdown that any editor opens, and the plugin ships no editor of its own; its one built-in view is the [dashboard](#dashboard). [Open the vault in Obsidian](docs/obsidian.md) shows the plugins and views for its tasks, commitments, people and projects.
 
 On macOS the vault may not be under `~/Desktop` or `~/Documents`. macOS privacy protection blocks scheduled jobs in those folders, so they could not read or write the vault.
 
