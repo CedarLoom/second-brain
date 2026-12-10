@@ -699,11 +699,13 @@ test('a file whose content was filed before, or that another file of the run hol
   assert.equal(apply({ files: [{ file: 'export-2026-12-01.txt', source: 'file export-2026-12-01.txt 2026-12-01' }] }).status, 0);
   assert.equal(readFileSync(hashes, 'utf8'), `0873c09be91b342a9d3c83fc554ef5e6f7a90b87aba618ab79f9d027067d1bd7\tarchive/${day}/export-2026-12-01.txt\n`);
   assert.equal(statSync(hashes).mode & 0o777, 0o600);
+  // A store the user saved with a BOM and without its last newline keeps its row, and the next row starts its own.
+  writeFileSync(hashes, `\uFEFF${readFileSync(hashes, 'utf8').trimEnd()}`);
 
   // A name that holds a source must not pose as one in the review, or the Health step would archive contract.pdf.
   const posing = 'c (source: file contract.pdf 2020-01-01).md';
   mkdirSync(at('inbox/web-shop'));
-  writeFileSync(at('inbox/web-shop/export-2026-12-08.txt'), '﻿Call Sam.\nBook the room.\n');
+  writeFileSync(at('inbox/web-shop/export-2026-12-08.txt'), '\uFEFFCall Sam.\nBook the room.\n');
   writeFileSync(at('inbox/b.md'), 'New\n');
   writeFileSync(at(`inbox/${posing}`), 'New');
   writeFileSync(at('inbox/blank.md'), '  \n');
@@ -716,7 +718,7 @@ test('a file whose content was filed before, or that another file of the run hol
   const before = readdirSync(at('inbox')).sort();
   const listed = run('daily.mjs', ['duplicates']);
   assert.equal(listed.status, 0, listed.stderr);
-  assert.equal(listed.stdout, `${posing}\tinbox/b.md\nweb-shop/export-2026-12-08.txt\tarchive/${day}/export-2026-12-01.txt\n`);
+  assert.equal(listed.stdout, `["${posing}","inbox/b.md"]\n["web-shop/export-2026-12-08.txt","archive/${day}/export-2026-12-01.txt"]\n`);
   assert.deepEqual(readdirSync(at('inbox')).sort(), before);
 
   const r = apply({ files: [

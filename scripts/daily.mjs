@@ -5,7 +5,7 @@
 //                                              write the weekly status, run the Health step, then append the review to daily/<date>.md
 //   node scripts/daily.mjs weekly <plan.json>  write only the weekly status of a plan that holds only "weekly"
 //   node scripts/daily.mjs duplicates          print each inbox file whose content was filed before, or matches an earlier
-//                                              file of the list, with a tab and the file it matches; changes nothing
+//                                              file of the list, as the JSON ["<file>", "<file it matches>"]; changes nothing
 //   node scripts/daily.mjs answer <id> yes|no  record the answer to a Health question; a yes makes its change
 //   node scripts/daily.mjs undo <id>           reverse the changes with the id and record the answer no
 // The plan is a JSON object; every key but files[].file and files[].source is optional. A file that duplicates lists is
@@ -53,8 +53,19 @@ function contentHash(bytes) {
 }
 
 // The hashes of the files the daily run filed, each with its archived path, in the config folder: outside the vault, so
-// they are neither synced nor indexed with the notes. A row that is no hash matches nothing.
+// they are neither synced nor indexed with the notes. A row that is no hash matches nothing. The user may edit it.
 const hashFile = () => join(homeDir(), 'filed-hashes.txt');
+
+// Appends a row; a store whose last row lacks its newline, as an editor may save it, gets one first.
+function storeHash(hash, path) {
+  let text = '';
+  try {
+    text = readFileSync(hashFile(), 'utf8');
+  } catch (e) {
+    if (e.code !== 'ENOENT') throw e;
+  }
+  appendFileSync(hashFile(), `${text && !text.endsWith('\n') ? '\n' : ''}${hash}\t${path.replace(/[\t\r\n]/g, ' ')}\n`, { mode: 0o600 });
+}
 
 function filedHashes() {
   let text;
@@ -65,7 +76,7 @@ function filedHashes() {
     throw e;
   }
   const known = new Map();
-  for (const [hash, path = ''] of text.split('\n').map((r) => r.split('\t'))) {
+  for (const [hash, path = ''] of text.replace(/^\uFEFF/, '').split(/\r?\n/).map((r) => r.split('\t'))) {
     if (/^[0-9a-f]{64}$/.test(hash) && !known.has(hash)) known.set(hash, path);
   }
   return known;
@@ -75,7 +86,8 @@ function filedHashes() {
 const hasCopy = (inbox, file) => inbox.some((f) => f !== file && CONFLICT.test(basename(f)) && f.replace(CONFLICT, '') === file);
 
 // The inbox files the daily run reads, in name order, whose content was filed before or matches an earlier one of them,
-// each as <file>\t<archived path or inbox/<earlier file>>. A file it cannot read is reported and the list goes on.
+// each as the JSON ["<file>", "<archived path or inbox/<earlier file>>"], so no name splits a row. A file it cannot read is
+// reported and the list goes on.
 function duplicates(vault) {
   const inbox = inboxFiles(vault).filter((f) => INGEST.test(f));
   const seen = filedHashes();
@@ -89,7 +101,7 @@ function duplicates(vault) {
       process.exitCode = 1;
       continue;
     }
-    if (hash && seen.has(hash)) found.push(`${file}\t${seen.get(hash)}`);
+    if (hash && seen.has(hash)) found.push(JSON.stringify([file, seen.get(hash)]));
     else if (hash) seen.set(hash, `inbox/${file}`);
   }
   return found;
@@ -378,7 +390,7 @@ function apply(vault, files, date) {
     }
     const dest = relative(vault, moveInto(path, dir)).split(sep).join('/');
     console.log(`archived ${file} to ${dest}${duplicate ? ' (duplicate)' : ''}`);
-    if (hash && !duplicate) appendFileSync(hashFile(), `${hash}\t${dest.replace(/[\t\r\n]/g, ' ')}\n`, { mode: 0o600 });
+    if (hash && !duplicate) storeHash(hash, dest);
   }
 }
 
@@ -433,9 +445,10 @@ function dueTasks(vault, date) {
 // that the audit finds or the plan names, the duplicates archived unread, and the Health block.
 function review(vault, date, active, plan, healthLines) {
   const found = audit(vault).map((l) => l.split('\t'));
-  // A parenthesis in a name could pose as a (source: ...) that the Health step takes for a filed file; a control character would split the line.
+  // A parenthesis in a name could pose as a (source: ...) that the Health step takes for a filed file, a bracket or angle
+  // bracket as a link or a comment, and a control character would split the line.
   const known = filedHashes();
-  const name = (s) => s.replace(/[\0-\x1f\x7f()]/g, '?');
+  const name = (s) => s.replace(/[\0-\x1f\x7f()[\]<>]/g, '?');
   const dups = plan.files.filter((f) => f.duplicate).map((f) => `${name(f.file)}, same as ${name(known.get(f.hash) ?? '?')}`);
   const duplicateLines = dups.length ? [`- ${dups.length} inbox file${dups.length > 1 ? 's' : ''} held content filed before, archived unread: ${dups.join('; ')}.`] : [];
   const conflicts = [...new Map([...found, ...plan.conflicts].map(([note, rule]) => [`${note}\t${rule}`, `- [${note}](<../${note}>): ${rule} (source: rules.md)`])).values()];
