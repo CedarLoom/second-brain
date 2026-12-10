@@ -116,7 +116,7 @@ You say: "/second-brain:ask where was I on the billing page?"
 
 The agent reads the pointers of the project in `inbox/` and `archive/`, newest first, and `projects/billing-page.md`. It answers with your last three sessions and their dates, the lines the daily run filed from each, the open tasks and the next step you noted, each with its note. It opens no transcript.
 
-A `Skip:` rule in `rules.md` matches a pointer by its file name and its text (the agent, the folder name, the session id and the transcript path), and only after the pointer is written. To keep a session from leaving a pointer at all, limit the pointers with `sessions` in the [config](#config), for example to leave out sessions in a client's repository. While `sessions` is `"off"`, the pack refuses to switch on.
+A `Skip:` or `Skip line:` rule in `rules.md` matches a pointer by its file name and its text, skipping it whole, (the agent, the folder name, the session id and the transcript path), and only after the pointer is written. To keep a session from leaving a pointer at all, limit the pointers with `sessions` in the [config](#config), for example to leave out sessions in a client's repository. While `sessions` is `"off"`, the pack refuses to switch on.
 
 ### Weekly status draft
 
@@ -208,7 +208,9 @@ Nothing from the payroll channel goes into my notes.
 Skip: #payroll
 ```
 
-Before the daily run files the inbox, `node scripts/rules.mjs screen` moves each file at the top of `inbox/` or in one of its folders, such as `inbox/web-shop/`, that holds such text to `inbox/skipped/`. It matches the content of plain-text files (`.txt`, `.md`, `.json`, `.eml`) and the name of every file with its folder, such as `web-shop/notes.txt`; the agent judges other formats by your rules. It logs one line per file in `skipped.log`: the date, the file name and the rule's heading, never the content. A skipped file stays in the vault under `inbox/skipped/` until you delete it. `node scripts/rules.mjs audit` lists the notes that may break a rule, each with its rule. Neither deletes a file, and audit moves nothing.
+A `Skip line:` line names text that marks only the lines a rule forbids, such as `Skip line: salary`. Use `Skip:` for text that marks a whole message, such as a channel or sender whose text sits on other lines.
+
+Before the daily run files the inbox, `node scripts/rules.mjs screen` moves each file at the top of `inbox/` or in one of its folders, such as `inbox/web-shop/`, that holds such text to `inbox/skipped/`. It matches the content of plain-text files (`.txt`, `.md`, `.json`, `.eml`) and the name of every file with its folder, such as `web-shop/notes.txt`; the agent judges other formats by your rules. It logs one line per file in `skipped.log`: the date, the file name and the rule's heading, never the content. For a `Skip line:` term in a plain-text `.txt` or `.md` file, the screen moves the original to `inbox/skipped/` and files a copy without the lines that hold the term in its place; its log line adds the count of dropped lines, never their text. It skips any other file with such a term whole, and also a file with the term in its name: a mail wraps a sentence over lines, and JSON breaks. A `Skip:` term wins over a `Skip line:` term. A skipped file stays in the vault under `inbox/skipped/` until you delete it. `node scripts/rules.mjs audit` lists the notes that may break a rule, each with its rule. Neither deletes a file, and audit moves nothing.
 
 ## The vault
 
@@ -225,7 +227,7 @@ The vault is a plain folder of Markdown files:
 | `poc/` | Proofs of concept |
 | `goals.md` | Your goals, who should see your work, and your review criteria |
 | `rules.md` | Your employer's rules and your own for what may go into the vault |
-| `skipped.log` | One line per inbox file a rule made the screen skip |
+| `skipped.log` | One line per inbox file a rule made the screen skip or file without some of its lines |
 | `Projects.base`, `People.base` | Obsidian views of the projects and people, written by the Obsidian round of setup |
 | `Home.md` | The Obsidian home note: the projects by status, open tasks and commitments, and the tasks of each project, written by the Obsidian round of setup; the daily run adds each new project |
 | `.obsidian/` | Obsidian's settings and plugins for this vault |

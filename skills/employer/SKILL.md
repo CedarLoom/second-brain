@@ -57,7 +57,7 @@ Start the section with this line, in the language of the notes: `Noted for you f
 - `### May not store`: what must stay out.
 - `### How to handle`: where it may live, AI use, retention, deletion and sharing.
 
-Each sentence ends with `(source: <title>, <section or page>, read YYYY-MM-DD)`. A rule you cannot read clearly says so: `unclear: ask your data protection officer or HR`. Write and propose no `Skip:` line: such a line makes the inbox screen move files, and only the user sets those under `## Your rules`.
+Each sentence ends with `(source: <title>, <section or page>, read YYYY-MM-DD)`. A rule you cannot read clearly says so: `unclear: ask your data protection officer or HR`. Write and propose no `Skip:` or `Skip line:` line: such a line makes the inbox screen move files, and only the user sets those under `## Your rules`.
 
 After the three headings:
 
@@ -130,7 +130,7 @@ Target: Staff Engineer
 2. Write only after the user's yes, and only what they confirm.
 3. Read the file again just before writing. Replace the section from its heading up to the next `#` or `##` heading, or to the end of the file. Leave every other line of the file as it is; never change `## Your rules` or another `##` section the user wrote.
 4. Where `## Employer rules` is missing, add it just above `## Your rules`. Where both are missing, add both, `## Employer rules` first, just after the `# Rules` title and the text under it up to the first heading; each line below then falls under `## Your rules`, outside the section you replace. Where `## Review criteria` is missing, add it at the end of `goals.md`.
-5. Read the file after writing. Check against the text read in step 3 that every line outside the replaced section, each `Skip:` line among them, is unchanged, and that the section holds no `Skip:` line. When a check fails, restore those lines from that text and tell the user.
+5. Read the file after writing. Check against the text read in step 3 that every line outside the replaced section, each `Skip:` and `Skip line:` line among them, is unchanged, and that the section holds no `Skip:` or `Skip line:` line. When a check fails, restore those lines from that text and tell the user.
 
 ## Audit offer
 
