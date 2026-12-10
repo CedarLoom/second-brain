@@ -108,7 +108,7 @@ function copyInto(src, dest) {
 const expand = (p) => (p === '~' || p.startsWith('~/') ? join(homedir(), p.slice(1)) : p);
 
 // The path with symlinks resolved as far as it exists, so a link into ~/Documents counts as ~/Documents.
-function realPath(p) {
+export function realPath(p) {
   const rest = [];
   for (let dir = p; ; ) {
     try {
@@ -181,8 +181,8 @@ function checkSessions(sessions, file) {
   if (!sessions || typeof sessions !== 'object' || Array.isArray(sessions) || Object.keys(sessions).join() !== 'allow' || !Array.isArray(sessions.allow)) throw bad;
   return {
     allow: sessions.allow.map((p) => {
-      if (typeof p !== 'string' || !isAbsolute(expand(p.trim()))) throw bad;
-      return resolve(expand(p.trim()));
+      if (typeof p !== 'string' || !isAbsolute(expand(p))) throw bad;
+      return resolve(expand(p));
     }),
   };
 }

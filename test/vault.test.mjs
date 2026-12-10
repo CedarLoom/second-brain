@@ -275,9 +275,14 @@ test('with sessions allow only a session whose every folder lies in a listed fol
   assert.deepEqual(readdirSync(inbox).map((f) => f.replace(/^session-[\dT-]+Z-/, '')).sort(), ['antigravity-c1.json', 'claude-code-a1.json', 'codex-x1.json']);
   // Without the vault, a hook that reached it would fail: these sessions must stop before it.
   rmSync(join(home, 'brain'), { recursive: true });
+  mkdirSync(join(home, 'work/web'), { recursive: true });
+  mkdirSync(join(home, 'secret'));
+  symlinkSync(join(home, 'secret'), join(home, 'work/web/client'));
   for (const [args, input, env] of [
     [[], endEvent('a2', join(home, 'work/web-shop')), {}],
-    [[], endEvent('a3', join(home, 'work/web/../hr')), {}],
+    [[], endEvent('a3', `${join(home, 'work/web')}/../hr`), {}],
+    // A symlink in the listed folder that leads out of it.
+    [[], endEvent('a6', join(home, 'work/web/client')), {}],
     [[], endEvent('a4', 'work/web'), {}],
     // Started in the home folder, then cd into the listed one.
     [[], endEvent('a5', join(home, 'work/web')), { CLAUDE_PROJECT_DIR: home }],

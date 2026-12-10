@@ -5,15 +5,15 @@
 // The config's sessions key turns pointers off, or limits them to sessions in listed folders.
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, isAbsolute, join, relative, sep } from 'node:path';
-import { ensureVault, homeDir, loadConfig } from '../scripts/vault.mjs';
+import { ensureVault, homeDir, loadConfig, realPath } from '../scripts/vault.mjs';
 
 // Codex and Antigravity name themselves in their hook commands.
 const agent = process.argv[2] ?? 'claude-code';
 const antigravity = agent === 'antigravity';
 
-// Whether the path is the folder or lies below it.
+// Whether the path is the folder or lies below it, with symlinks resolved, so a link out of the folder counts as outside.
 const inside = (dir, path) => {
-  const up = relative(dir, path);
+  const up = relative(realPath(dir), realPath(path));
   return up.split(sep)[0] !== '..' && !isAbsolute(up);
 };
 
@@ -27,8 +27,9 @@ function writePointer() {
   const cwd = antigravity ? event.cwd || event.workspacePaths?.[0] : event.cwd || process.cwd();
   // Under allow, every folder the session names lies in a listed one: the folder it ends in, the folder Claude Code started
   // it in (cwd follows cd) and each Antigravity workspace. A session outside touches neither the vault nor the config folder.
+  // The hook's own folder is no session folder, so a Claude Code or Codex event without cwd writes nothing.
   if (config.sessions) {
-    const folders = [cwd, ...(agent === 'claude-code' && process.env.CLAUDE_PROJECT_DIR ? [process.env.CLAUDE_PROJECT_DIR] : []), ...(antigravity ? [].concat(event.workspacePaths ?? []) : [])];
+    const folders = [antigravity ? cwd : event.cwd, ...(agent === 'claude-code' && process.env.CLAUDE_PROJECT_DIR ? [process.env.CLAUDE_PROJECT_DIR] : []), ...(antigravity ? [].concat(event.workspacePaths ?? []) : [])];
     if (!folders.every((f) => typeof f === 'string' && isAbsolute(f) && config.sessions.allow.some((dir) => inside(dir, f)))) return;
   }
   const id = antigravity ? event.conversationId : event.session_id;
