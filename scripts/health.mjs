@@ -451,7 +451,7 @@ export function check(vault, config, { date = localDate(), all = false, filed = 
   counts.links = unresolved;
 
   // The notes a rule's `Lines: <glob> <pattern>` names: each line after the front matter that is not blank must match the
-  // pattern as a whole. A finding names the line by its number and the rule, never the line's text.
+  // pattern as a whole, trailing whitespace aside. A finding names the line by its number and the rule, never the line's text.
   let rules = [];
   try {
     if (existsSync(join(vault, 'rules.md'))) rules = readRules(vault);
@@ -462,17 +462,19 @@ export function check(vault, config, { date = localDate(), all = false, filed = 
     for (const { glob, pattern } of lines) {
       let re;
       try {
+        // Compiled alone first, so a pattern such as `a)|(.*` cannot close the anchoring group and match any line.
+        new RegExp(pattern);
         re = new RegExp(`^(?:${pattern})$`);
       } catch {
-        notChecked.push(`the lines of rule "${heading}" (its pattern is no regular expression)`);
+        unreadable.push(`rules.md (the Lines pattern of rule "${heading}" is no regular expression)`);
         continue;
       }
       const named = globRe(glob);
       for (const n of notes.filter((x) => named.test(x.path))) {
-        const from = n.fm ? n.rows.findIndex((r, k) => k > 0 && r.replace(/\r$/, '') === '---') + 1 : 0;
+        const from = n.fm?.ok ? n.fm.end + 1 : 0;
         for (const [k, r] of n.rows.entries()) {
-          const text = r.replace(/\r$/, '');
-          if (k >= from && text.trim() && !re.test(text)) find('line-pattern', n.path, `line ${k + 1}, rule ${heading}`);
+          const text = r.trimEnd();
+          if (k >= from && text && !re.test(text)) find('line-pattern', n.path, `line ${k + 1}, rule ${heading}`);
         }
       }
     }

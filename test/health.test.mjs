@@ -315,19 +315,29 @@ test('a Lines rule reports each line of a matching note that does not fit its pa
   s.write('rules.md', [
     '# Rules', '', '## Your rules', '', '### Pointers only', 'Only ids go into ticket notes.', 'Lines: projects/**/tickets.md - [A-Z]+-\\d+', '',
     '### Broken', 'Lines: people/*.md (', '',
+    '### Escape', 'Lines: research/*.md [A-Z]+)|(.*', '',
+    '### Rule', 'Lines: poc/*.md - .*', '',
   ].join('\n'));
+  // A --- rule at the top is no front matter, so the text between the rules is checked.
+  s.write('poc/rule.md', '---\nsecret text\n---\n- ok\n');
   mkdirSync(s.at('projects/web-shop'));
-  s.write('projects/web-shop/tickets.md', ['---', 'date: 2020-01-01', '---', '- SHOP-1', '', '- SHOP-2 the client wants a refund', '- shop-3', '- SHOP-4'].join('\n'));
+  s.write('projects/web-shop/tickets.md', ['---', 'date: 2020-01-01', '---', '- SHOP-1  ', '', '- SHOP-2 the client wants a refund', '- shop-3', '- SHOP-4'].join('\n'));
   s.write('projects/tickets.md', '- secret text\n');
   s.write('research/tickets.md', '- secret text\n');
   const before = snapshot(s.home);
   const r = s.health();
   assert.deepEqual(snapshot(s.home), before);
   assert.deepEqual(strip(r).filter(([c]) => c === 'line-pattern'), [
+    ['line-pattern', 'poc/rule.md', 'line 1, rule Rule'],
+    ['line-pattern', 'poc/rule.md', 'line 2, rule Rule'],
+    ['line-pattern', 'poc/rule.md', 'line 3, rule Rule'],
     ['line-pattern', 'projects/tickets.md', 'line 1, rule Pointers only'],
     ['line-pattern', 'projects/web-shop/tickets.md', 'line 6, rule Pointers only'],
     ['line-pattern', 'projects/web-shop/tickets.md', 'line 7, rule Pointers only'],
   ]);
-  assert.ok(r.notChecked.includes('the lines of rule "Broken" (its pattern is no regular expression)'));
+  assert.deepEqual(r.unreadable, [
+    'rules.md (the Lines pattern of rule "Broken" is no regular expression)',
+    'rules.md (the Lines pattern of rule "Escape" is no regular expression)',
+  ]);
   assert.doesNotMatch(JSON.stringify(r), /secret|refund|shop-3/);
 });
