@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The brain's config and vault. One config folder ($SECOND_BRAIN_HOME) names exactly one vault.
-//   node scripts/vault.mjs init --vault <path>   write the config once, then create the vault
+//   node scripts/vault.mjs init --vault <path> [--offline]   write the config once, then create the vault; --offline also sets offline
 //   node scripts/vault.mjs ensure [--online]     create what is missing of the configured vault, print its path; --online fails while offline is on
 //   node scripts/vault.mjs offline <on|off>      switch off or on the web for the skills that use it
 //   node scripts/vault.mjs templates [add|remove <id>]   list the template packs, or switch one on or off
@@ -207,7 +207,7 @@ export function ensureVault(vault, createRoot = false) {
   return vault;
 }
 
-export function init(rawVault) {
+export function init(rawVault, offline = false) {
   const vault = checkVaultPath(rawVault);
   const config = loadConfig();
   if (config && config.vault !== vault) {
@@ -217,7 +217,12 @@ export function init(rawVault) {
   ensureVault(vault, true);
   if (!config) {
     mkdirSync(homeDir(), { recursive: true });
-    writeFileSync(configPath(), JSON.stringify({ vault, thresholds: {}, templates: [] }, null, 2) + '\n', { flag: 'wx' });
+    // offline in the same write, so no failed second write leaves the web on.
+    writeFileSync(configPath(), JSON.stringify({ vault, thresholds: {}, templates: [], ...(offline && { offline: true }) }, null, 2) + '\n', { flag: 'wx' });
+  } else if (offline) {
+    updateConfig((raw) => {
+      raw.offline = true;
+    });
   }
   return vault;
 }
@@ -350,8 +355,9 @@ export function inbox(folder, src) {
 }
 
 function main([command, flag, value, ...rest]) {
-  if (rest.length) throw new Error(`unexpected arguments: ${rest.join(' ')}`);
-  if (command === 'init' && flag === '--vault' && value) return init(value);
+  const offlineInit = command === 'init' && rest.length === 1 && rest[0] === '--offline';
+  if (rest.length && !offlineInit) throw new Error(`unexpected arguments: ${rest.join(' ')}`);
+  if (command === 'init' && flag === '--vault' && value) return init(value, offlineInit);
   if (command === 'ensure' && !value) {
     if (flag === undefined) return configuredVault();
     if (flag === '--online') return onlineVault();
@@ -359,7 +365,7 @@ function main([command, flag, value, ...rest]) {
   if (command === 'offline' && ['on', 'off'].includes(flag) && !value) return offline(flag);
   if (command === 'templates' && (flag === undefined || (['add', 'remove'].includes(flag) && value))) return templates(flag, value);
   if (command === 'inbox' && flag && value) return inbox(flag, value === '--text' ? undefined : value);
-  throw new Error('usage: vault.mjs init --vault <path> | vault.mjs ensure [--online] | vault.mjs offline <on|off> | vault.mjs templates [add <id> | remove <id>] | vault.mjs inbox <project|general> <file> | vault.mjs inbox <project|general> --text');
+  throw new Error('usage: vault.mjs init --vault <path> [--offline] | vault.mjs ensure [--online] | vault.mjs offline <on|off> | vault.mjs templates [add <id> | remove <id>] | vault.mjs inbox <project|general> <file> | vault.mjs inbox <project|general> --text');
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {

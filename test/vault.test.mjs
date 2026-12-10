@@ -356,3 +356,16 @@ test('an offline value other than true or false stops ensure --online', () => {
     assert.match(r.stderr, /offline must be true or false/);
   }
 });
+
+test('init --offline writes offline in the new config, and sets it in an existing one', () => {
+  const home = scratch();
+  const file = join(home, '.config/second-brain/config.json');
+  assert.equal(run(script, ['init', '--vault', '~/brain', '--offline'], home).stdout.trim(), join(home, 'brain'));
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { vault: join(home, 'brain'), thresholds: {}, templates: [], offline: true });
+  assert.equal(run(script, ['ensure', '--online'], home).status, 1);
+  const existing = scratch();
+  const existingFile = join(existing, '.config/second-brain/config.json');
+  assert.equal(run(script, ['init', '--vault', '~/brain'], existing).status, 0);
+  assert.equal(run(script, ['init', '--vault', '~/brain', '--offline'], existing).status, 0);
+  assert.deepEqual(JSON.parse(readFileSync(existingFile, 'utf8')), { vault: join(existing, 'brain'), thresholds: {}, templates: [], offline: true });
+});
