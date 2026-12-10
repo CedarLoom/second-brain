@@ -28,9 +28,9 @@ A rerun is a setup where the session start context names the vault, or where rou
 
 Ask for the vault folder and suggest `~/second-brain`. Run `node vault.mjs init --vault <path>`. On an error, tell the user its reason and ask again.
 
-Then ask once whether the skills may use the web: dig researches on the web, and employer fetches the URLs the user names. Answer no where notes may not leave approved systems. On a no, run `node vault.mjs offline on`; on a yes, change nothing.
+Then ask once whether the skills may use the web: dig researches on the web, and employer fetches the URLs the user names. Answer no where notes may not leave approved systems. On a no, run `node vault.mjs offline on`; on an error, show it and stop. On a yes, change nothing.
 
-Done when the script prints the vault path and the user has answered on the web.
+Done when the script prints the vault path and the user has answered on the web; after a no, when `offline on` printed `offline on`.
 
 ## 2. Templates
 
