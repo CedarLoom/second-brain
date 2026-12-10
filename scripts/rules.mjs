@@ -45,8 +45,9 @@ const SECRETS = [
   ['Stripe secret key', /[sr]k_live_[A-Za-z0-9]{20,}/],
   ['Anthropic API key', /sk-ant-[A-Za-z0-9_-]{20,}/],
   ['OpenAI API key', /sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}/],
-  // A password that starts like a placeholder, such as <db_password> or ${DB_PASS}, is none.
-  ['URL with password', /\/\/[^\s\/?#@:]*:(?![<$*{])[^\s\/?#@]+@/],
+  // Characters a URL cannot hold unencoded end it, so JSON, HTML and tables give no finding and placeholders such as
+  // <db_password>, ${DB_PASS} or [password] are none; the lookahead skips $DB_PASS and ****.
+  ['URL with password', /:\/\/[^\s\/?#@:"<>`{}|\\^[\]]*:(?!\$[A-Z_][A-Z0-9_]*@|\*+@)[^\s\/?#@"<>`{}|\\^[\]]+@/],
 ];
 
 // The conflicts block of a daily review, up to the next heading or the end. Its lines name each rule, so it would flag itself.

@@ -104,6 +104,8 @@ const secrets = {
   openai: 'sk-' + 'proj-' + tail(30),
   url: 'postgres://app:' + tail(14) + '@db.internal/app',
   redis: 'redis://:' + tail(12) + '@cache.internal:6379',
+  dollar: 'postgres://app:$' + tail(12) + '@db.internal/app',
+  star: 'amqp://app:*' + tail(12) + '@mq.internal',
   restricted: 'rk_' + 'live_' + tail(26),
   xapp: 'xapp-' + '1-' + tail(30),
   svcacct: 'sk-' + 'svcacct-' + tail(30),
@@ -131,12 +133,14 @@ test('audit names the note, line and kind of each likely secret, never the secre
     writeFileSync(at('projects/keys.md'), [
       '# Keys', s.key, `aws ${s.aws}`, `google ${s.google}`, `gh ${s.github}`, `gitlab ${s.gitlab}`, `slack ${s.slack}`, `hook ${s.hook}`,
       `stripe ${s.stripe}`, `ant ${s.anthropic}`, `openai ${s.openai}`, '```', s.url, '```', s.redis,
-      `restricted ${s.restricted}`, `app ${s.xapp}`, `openai ${s.svcacct}`, '',
+      `restricted ${s.restricted}`, `app ${s.xapp}`, `openai ${s.svcacct}`, s.dollar, s.star, '',
     ].join('\n'));
     writeFileSync(at('projects/misses.md'), [
       'https://user@host.example/a', 'AKIA1234', '-----BEGIN PUBLIC KEY-----', 'Bot tokens start with xoxb- and are long.',
       'ASIAPACIFICHEADQUARTERS', 'ssh://git@github.com:org/r.git', 'https://example.com:8080/a@b',
-      'mongodb+srv://admin:<db_password>@cluster0.example.net', 'postgres://app:${DB_PASS}@db/app', '',
+      'mongodb+srv://admin:<db_password>@cluster0.example.net', 'postgres://app:${DB_PASS}@db/app',
+      'postgres://app:$DB_PASS@db/app', 'postgres://app:****@db/app', 'mongodb://user:[password]@host',
+      '{"url":"https://example.com:8080","email":"alice@example.com"}', '|https://example.com:8080|alice@example.com|', '//TODO:alice@example.com', '',
     ].join('\n'));
     writeFileSync(at('daily/2026-12-01.md'), [
       '# 2026-12-01', '', '## Review', '', '### Possible rule conflicts', '',
@@ -158,7 +162,9 @@ test('audit names the note, line and kind of each likely secret, never the secre
       'projects/keys.md\tline 16\tStripe secret key',
       'projects/keys.md\tline 17\tSlack token',
       'projects/keys.md\tline 18\tOpenAI API key',
+      'projects/keys.md\tline 19\tURL with password',
       'projects/keys.md\tline 2\tprivate key',
+      'projects/keys.md\tline 20\tURL with password',
       'projects/keys.md\tline 3\tAWS access key',
       'projects/keys.md\tline 4\tGoogle API key',
       'projects/keys.md\tline 5\tGitHub token',
