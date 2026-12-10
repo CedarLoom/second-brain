@@ -136,7 +136,7 @@ test('two mails and a session pointer give project notes, a meeting, a fix, arch
     '### Duplicates', '', '- None', '',
   ].join('\n');
   // The first run of the month runs every check; a second run that day only the daily ones, which find nothing new.
-  const daily = '"inbox-processed":0,"inbox-old":0,"conflict-copy":0,"front-matter-broken":0,"front-matter-missing":0,"front-matter-value":0,"duplicate":0,"alias-twice":0,"person-unknown":0,"links":0';
+  const daily = '"inbox-processed":0,"inbox-old":0,"conflict-copy":0,"front-matter-broken":0,"front-matter-missing":0,"front-matter-value":0,"duplicate":0,"alias-twice":0,"person-unknown":0,"links":0,"line-pattern":0';
   const health = [
     '', '### Health', '',
     '- Moved: orphan 4 (was 0), task-overdue 3 (was 0).',
@@ -241,7 +241,7 @@ test('an unreadable .md folder in projects/ is skipped with a log line so the re
     '### Health', '',
     '- Moved: orphan 1 (was 0), task-overdue 1 (was 0).',
     '- Not checked: projects/locked.md (EACCES); people in owe, wait and people (crm pack off).',
-    '<!-- health {"counts":{"inbox-processed":0,"inbox-old":0,"conflict-copy":0,"front-matter-broken":0,"front-matter-missing":0,"front-matter-value":0,"duplicate":0,"alias-twice":0,"person-unknown":0,"links":0,"link-unresolved":0,"orphan":1,"project-stale":0,"task-undated":0,"task-overdue":1,"task-twice":0,"note-long":0,"person-quiet":0}} -->', '',
+    '<!-- health {"counts":{"inbox-processed":0,"inbox-old":0,"conflict-copy":0,"front-matter-broken":0,"front-matter-missing":0,"front-matter-value":0,"duplicate":0,"alias-twice":0,"person-unknown":0,"links":0,"line-pattern":0,"link-unresolved":0,"orphan":1,"project-stale":0,"task-undated":0,"task-overdue":1,"task-twice":0,"note-long":0,"person-quiet":0}} -->', '',
   ].join('\n'));
 });
 
@@ -328,7 +328,7 @@ test('the daily run writes the weekly status before the review, and the visibili
     '## Review', '', '### Tasks', '', '- None', '', '### Visibility chances', '', chance, '', '### Possible rule conflicts', '', '- None', '',
     '### Duplicates', '', '- None', '',
     '### Health', '', '- Ok: 3 notes checked, inbox empty, nothing for you.',
-    '<!-- health {"counts":{"inbox-processed":0,"inbox-old":0,"conflict-copy":0,"front-matter-broken":0,"front-matter-missing":0,"front-matter-value":0,"duplicate":0,"alias-twice":0,"person-unknown":0,"links":0,"link-unresolved":0,"orphan":0,"project-stale":0,"task-undated":0,"task-overdue":0,"task-twice":0,"note-long":0,"person-quiet":0}} -->', '',
+    '<!-- health {"counts":{"inbox-processed":0,"inbox-old":0,"conflict-copy":0,"front-matter-broken":0,"front-matter-missing":0,"front-matter-value":0,"duplicate":0,"alias-twice":0,"person-unknown":0,"links":0,"line-pattern":0,"link-unresolved":0,"orphan":0,"project-stale":0,"task-undated":0,"task-overdue":0,"task-twice":0,"note-long":0,"person-quiet":0}} -->', '',
   ].join('\n'));
 });
 
