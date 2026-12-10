@@ -384,3 +384,43 @@ test('the where pack refuses to switch on while sessions is off', () => {
   const allowed = brainWith({ allow: ['/w'] });
   assert.equal(run(script, ['templates', 'add', 'where'], allowed).stdout.trim(), 'where');
 });
+
+test('while offline is on, ensure --online fails with the reason; off allows it again and keeps the other keys', () => {
+  const home = scratch();
+  assert.equal(run(script, ['init', '--vault', '~/brain'], home).status, 0);
+  assert.equal(run(script, ['ensure', '--online'], home).stdout.trim(), join(home, 'brain'));
+  assert.equal(run(script, ['offline', 'on'], home).stdout.trim(), 'offline on');
+  const file = join(home, '.config/second-brain/config.json');
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { vault: join(home, 'brain'), thresholds: {}, templates: [], offline: true });
+  const r = run(script, ['ensure', '--online'], home);
+  assert.equal(r.status, 1);
+  assert.equal(r.stdout, '');
+  assert.match(r.stderr, /offline is on in .*config\.json, so this skill stops before any network call/);
+  assert.equal(run(script, ['ensure'], home).stdout.trim(), join(home, 'brain'));
+  assert.equal(run(script, ['offline', 'off'], home).stdout.trim(), 'offline off');
+  assert.equal(run(script, ['ensure', '--online'], home).status, 0);
+});
+
+test('an offline value other than true or false stops ensure --online', () => {
+  for (const offline of ['true', 1, null]) {
+    const home = brainWith(undefined);
+    const file = join(home, '.config/second-brain/config.json');
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), offline }));
+    const r = run(script, ['ensure', '--online'], home);
+    assert.equal(r.status, 1, JSON.stringify(offline));
+    assert.match(r.stderr, /offline must be true or false/);
+  }
+});
+
+test('init --offline writes offline in the new config, and sets it in an existing one', () => {
+  const home = scratch();
+  const file = join(home, '.config/second-brain/config.json');
+  assert.equal(run(script, ['init', '--vault', '~/brain', '--offline'], home).stdout.trim(), join(home, 'brain'));
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { vault: join(home, 'brain'), thresholds: {}, templates: [], offline: true });
+  assert.equal(run(script, ['ensure', '--online'], home).status, 1);
+  const existing = scratch();
+  const existingFile = join(existing, '.config/second-brain/config.json');
+  assert.equal(run(script, ['init', '--vault', '~/brain'], existing).status, 0);
+  assert.equal(run(script, ['init', '--vault', '~/brain', '--offline'], existing).status, 0);
+  assert.deepEqual(JSON.parse(readFileSync(existingFile, 'utf8')), { vault: join(existing, 'brain'), thresholds: {}, templates: [], offline: true });
+});

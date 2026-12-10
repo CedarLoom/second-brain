@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // The brain's config and vault. One config folder ($SECOND_BRAIN_HOME) names exactly one vault.
-//   node scripts/vault.mjs init --vault <path>   write the config once, then create the vault
-//   node scripts/vault.mjs ensure                create what is missing of the configured vault, print its path
+//   node scripts/vault.mjs init --vault <path> [--offline]   write the config once, then create the vault; --offline also sets offline
+//   node scripts/vault.mjs ensure [--online]     create what is missing of the configured vault, print its path; --online fails while offline is on
+//   node scripts/vault.mjs offline <on|off>      switch off or on the web for the skills that use it
 //   node scripts/vault.mjs templates [add|remove <id>]   list the template packs, or switch one on or off
 //   node scripts/vault.mjs inbox <project|general> <file|folder>...   copy the files into inbox/<project>/ or inbox/general/, print each path
 //   node scripts/vault.mjs inbox <project|general> --text   save standard input there as <date>.md, print its path
@@ -170,6 +171,8 @@ export function loadConfig() {
   }
   const templates = config.templates === undefined ? [] : config.templates;
   if (!Array.isArray(templates) || !templates.every((t) => typeof t === 'string')) throw new Error(`${file}: templates must be a list of strings`);
+  // Refused unless a boolean, so a typo never turns the web back on.
+  if (config.offline !== undefined && typeof config.offline !== 'boolean') throw new Error(`${file}: offline must be true or false`);
   return { ...config, vault: checkVaultPath(config.vault), thresholds, templates, sessions: checkSessions(config.sessions, file) };
 }
 
@@ -204,7 +207,7 @@ export function ensureVault(vault, createRoot = false) {
   return vault;
 }
 
-export function init(rawVault) {
+export function init(rawVault, offline = false) {
   const vault = checkVaultPath(rawVault);
   const config = loadConfig();
   if (config && config.vault !== vault) {
@@ -214,7 +217,12 @@ export function init(rawVault) {
   ensureVault(vault, true);
   if (!config) {
     mkdirSync(homeDir(), { recursive: true });
-    writeFileSync(configPath(), JSON.stringify({ vault, thresholds: {}, templates: [] }, null, 2) + '\n', { flag: 'wx' });
+    // offline in the same write, so no failed second write leaves the web on.
+    writeFileSync(configPath(), JSON.stringify({ vault, thresholds: {}, templates: [], ...(offline && { offline: true }) }, null, 2) + '\n', { flag: 'wx' });
+  } else if (offline) {
+    updateConfig((raw) => {
+      raw.offline = true;
+    });
   }
   return vault;
 }
@@ -254,10 +262,31 @@ export function templates(action, id) {
   } else if (!on.includes(id)) {
     throw new Error(`template "${id}" is not on`);
   }
+  return updateConfig((raw) => {
+    raw.templates = action === 'add' ? [...on, id] : on.filter((t) => t !== id);
+  }).templates.join('\n');
+}
+
+// Switches the web off (on) or back on (off) for the skills that use it: dig and the URL fetch of employer.
+export function offline(state) {
+  if (!loadConfig()) throw new Error(`no config at ${configPath()}; set up the vault first`);
+  return `offline ${updateConfig((raw) => {
+    raw.offline = state === 'on';
+  }).offline ? 'on' : 'off'}`;
+}
+
+// The configured vault for a skill that uses the web, refused before any network call while offline is on.
+function onlineVault() {
+  if (loadConfig()?.offline) throw new Error(`offline is on in ${configPath()}, so this skill stops before any network call. To allow the web, run: node ${fileURLToPath(import.meta.url)} offline off`);
+  return configuredVault();
+}
+
+// Rewrites config.json with the change applied to its keys as stored; the other keys keep their values. Returns them.
+function updateConfig(change) {
   // The real path, so a symlinked config stays a symlink.
   const file = realpathSync(configPath());
   const raw = JSON.parse(readFileSync(file, 'utf8'));
-  raw.templates = action === 'add' ? [...on, id] : on.filter((t) => t !== id);
+  change(raw);
   // A temporary file of the same mode and a rename, so a failed write never leaves a half-written config.
   const tmp = `${file}.${process.pid}.tmp`;
   try {
@@ -267,7 +296,7 @@ export function templates(action, id) {
     rmSync(tmp, { force: true });
     throw e;
   }
-  return raw.templates.join('\n');
+  return raw;
 }
 
 // Writes the data to a file that must be new; a write that fails halfway leaves no short file.
@@ -368,11 +397,16 @@ function main([command, flag, value, ...rest]) {
     }
     return undefined;
   }
-  if (rest.length) throw new Error(`unexpected arguments: ${rest.join(' ')}`);
-  if (command === 'init' && flag === '--vault' && value) return init(value);
-  if (command === 'ensure') return configuredVault();
+  const offlineInit = command === 'init' && rest.length === 1 && rest[0] === '--offline';
+  if (rest.length && !offlineInit) throw new Error(`unexpected arguments: ${rest.join(' ')}`);
+  if (command === 'init' && flag === '--vault' && value) return init(value, offlineInit);
+  if (command === 'ensure' && !value) {
+    if (flag === undefined) return configuredVault();
+    if (flag === '--online') return onlineVault();
+  }
+  if (command === 'offline' && ['on', 'off'].includes(flag) && !value) return offline(flag);
   if (command === 'templates' && (flag === undefined || (['add', 'remove'].includes(flag) && value))) return templates(flag, value);
-  throw new Error('usage: vault.mjs init --vault <path> | vault.mjs ensure | vault.mjs templates [add <id> | remove <id>] | vault.mjs inbox <project|general> <file|folder>... | vault.mjs inbox <project|general> --text');
+  throw new Error('usage: vault.mjs init --vault <path> [--offline] | vault.mjs ensure [--online] | vault.mjs offline <on|off> | vault.mjs templates [add <id> | remove <id>] | vault.mjs inbox <project|general> <file|folder>... | vault.mjs inbox <project|general> --text');
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
