@@ -346,14 +346,15 @@ Load it with `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.seco
 
 ## Dashboard
 
-The daily run ends with `node scripts/dashboard.mjs`; you can also run it yourself. It reads the vault and writes one page, `dashboard.html` in the config folder (`$SECOND_BRAIN_HOME`), readable only by you (mode 0600), and prints its path. Open it in a browser. `node scripts/dashboard.mjs --json` prints the data the page embeds as JSON and writes no file, so another front end can show the same views; it holds what the page holds.
+The daily run ends with `node scripts/dashboard.mjs`; you can also run it yourself. It reads the vault and writes one page, `dashboard.html` in the config folder (`$SECOND_BRAIN_HOME`), readable only by you (mode 0600), and prints its path. Open it in a browser. Each run also appends one row of the day's date and its open and done `## Tasks` lines to `tasks.csv` in the config folder, created with mode 0600: done tasks carry no date, so these rows give the trend. `node scripts/dashboard.mjs --json` prints the data the page embeds as JSON and writes no file, so another front end can show the same views; it holds what the page holds.
 
 The page shows who you work with, how often, where your wins cover your review criteria and what is promised both ways. An interaction is a dated line that names a person: a `## Log` line in `people/<name>.md`, a meeting under `## Meetings` that names the person or an alias, or an `owe`, `wait` or `seen` field.
 
-- Overview: four tiles (open and overdue commitments, wins without effect, audience members who saw a win) and all views: days since last contact against 14 and 30 days, interactions per person by source, contact per person per week, people by projects, the network of people and projects, projects by overdue tasks, wins per criterion with gaps first, wins per month by `kind`, and open commitments per person both ways.
+- Overview: four tiles (open and overdue commitments, wins without effect, audience members who saw a win) and all views: days since last contact against 14 and 30 days, interactions per person by source, contact per person per week, people by projects, the network of people and projects, projects by overdue tasks, open and done tasks per week, wins per criterion with gaps first, wins per month by `kind`, and open commitments per person both ways.
 - Next review: strengths (the criteria with the most wins with an effect), gaps (no win), below target (wins, but none with an effect yet), then the criteria, people and commitments views.
 - Decisions: each `## Decisions` line of a project note, newest first and whatever the period, with its project, text and `status`. A project picker shows one project's decisions. A decision is dated by its source, else by its leading date; undated decisions come last.
 - The Projects by overdue tasks view of the Overview shows, per project note, its `status`, its open and overdue `## Tasks` lines, its decisions and wins in the period and the date of its last dated line, overdue tasks first.
+- The Open and done tasks per week view of the Overview shows, per week, the counts of that week's last run from `tasks.csv`. A done task is a `- [x]` line under `## Tasks`, so deleting a done line lowers the done count. A week without a run leaves a gap in the line.
 - A period picker offers the last 30, 90 or 120 days; open commitments and tasks count whatever their date, and the Decisions tab lists every decision. Light and dark follow your system. Every chart has a table of its values under it.
 
 The page holds names, organizations, relations, project and criterion names, project and decision `status` values, dates, counts and the text of each decision. It holds no log, task or win text, and no aliases or mail addresses outside a decision's text. Add `?share=1` to its address to name people by rank and hide organizations and decision text, for example for a screen share; project names stay. The file still holds the decision text, so share the screen, not the file. It makes no network request and works offline: its policy allows only its own scripts, the libraries in `vendor/` ([Chart.js](https://www.chartjs.org/), [chartjs-chart-matrix](https://chartjs-chart-matrix.pages.dev/) and [Cytoscape.js](https://js.cytoscape.org/), each under the MIT license).
@@ -430,7 +431,7 @@ Sync the vault with one sync service only, and schedule the daily run on one mac
 
 These files stay on each machine and never go into the vault, its sync or its repository:
 
-- The config folder (`$SECOND_BRAIN_HOME`), with `config.json`, `dashboard.html` and the daily plan `daily-plan.json`. Each machine has its own config folder; keep it outside the vault.
+- The config folder (`$SECOND_BRAIN_HOME`), with `config.json`, `dashboard.html`, the task counts `tasks.csv` and the daily plan `daily-plan.json`. Each machine has its own config folder; keep it outside the vault.
 - The session transcripts that the [session pointers](#session-pointers) name. They stay where the agent saved them, such as `~/.claude/projects/`. A pointer holds only the path, so on another machine it names a file that is not there.
 
 ## Your responsibility
