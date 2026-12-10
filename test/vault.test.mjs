@@ -233,3 +233,99 @@ test('on Antigravity the first Stop of a conversation writes its one pointer, ma
   assert.deepEqual(readdirSync(join(home, '.config/second-brain')).sort(), ['antigravity', 'config.json']);
   assert.deepEqual(readdirSync(join(home, '.config/second-brain/antigravity')).sort(), ['c1', 'c2']);
 });
+
+// A vault at ~/brain whose config has the given sessions value.
+function brainWith(sessions) {
+  const home = scratch();
+  assert.equal(run(script, ['init', '--vault', '~/brain'], home).status, 0);
+  const file = join(home, '.config/second-brain/config.json');
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), sessions }));
+  return home;
+}
+const endEvent = (id, cwd) => JSON.stringify({ hook_event_name: 'SessionEnd', session_id: id, transcript_path: `/t/${id}.jsonl`, cwd, reason: 'exit' });
+const stopEvent = (id, extra) => JSON.stringify({ hookEventName: 'Stop', conversationId: id, transcriptPath: `/t/${id}.jsonl`, fullyIdle: true, ...extra });
+
+test('with sessions off no agent writes a pointer or a mark, and a missing vault stays missing', () => {
+  const home = brainWith('off');
+  rmSync(join(home, 'brain'), { recursive: true });
+  for (const [args, input, stdout] of [
+    [[], endEvent('a1', '/work/web'), ''],
+    [['codex'], endEvent('x1', '/work/web'), ''],
+    [['antigravity'], stopEvent('c1', { cwd: '/work/web' }), '{"decision":"stop"}'],
+  ]) {
+    const r = run(endHook, args, home, {}, input);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout, stdout);
+  }
+  assert.ok(!existsSync(join(home, 'brain')));
+  assert.deepEqual(readdirSync(join(home, '.config/second-brain')), ['config.json']);
+});
+
+test('with sessions allow only a session whose every folder lies in a listed folder writes its pointer', () => {
+  const home = brainWith({ allow: ['~/work/web/', '/srv/api'] });
+  const inbox = join(home, 'brain/inbox');
+  for (const [args, input, env] of [
+    [[], endEvent('a1', join(home, 'work/web')), { CLAUDE_PROJECT_DIR: join(home, 'work/web') }],
+    [['codex'], endEvent('x1', '/srv/api/sub'), {}],
+    [['antigravity'], stopEvent('c1', { cwd: '/srv/api', workspacePaths: ['/srv/api'] }), {}],
+  ]) {
+    const r = run(endHook, args, home, env, input);
+    assert.equal(r.status, 0, r.stderr);
+  }
+  assert.deepEqual(readdirSync(inbox).map((f) => f.replace(/^session-[\dT-]+Z-/, '')).sort(), ['antigravity-c1.json', 'claude-code-a1.json', 'codex-x1.json']);
+  // Without the vault, a hook that reached it would fail: these sessions must stop before it.
+  rmSync(join(home, 'brain'), { recursive: true });
+  mkdirSync(join(home, 'work/web'), { recursive: true });
+  mkdirSync(join(home, 'secret'));
+  symlinkSync(join(home, 'secret'), join(home, 'work/web/client'));
+  for (const [args, input, env] of [
+    [[], endEvent('a2', join(home, 'work/web-shop')), {}],
+    [[], endEvent('a3', `${join(home, 'work/web')}/../hr`), {}],
+    // A symlink in the listed folder that leads out of it.
+    [[], endEvent('a6', join(home, 'work/web/client')), {}],
+    [[], endEvent('a4', 'work/web'), {}],
+    // Started in the home folder, then cd into the listed one.
+    [[], endEvent('a5', join(home, 'work/web')), { CLAUDE_PROJECT_DIR: home }],
+    [['codex'], endEvent('x2', '/srv/apis'), {}],
+    [['antigravity'], stopEvent('c2', {}), {}],
+    [['antigravity'], stopEvent('c3', { cwd: '/srv/api', workspacePaths: ['/srv/api', '/home/secret'] }), {}],
+  ]) {
+    const r = run(endHook, args, home, env, input);
+    assert.equal(r.status, 0, `${input}: ${r.stderr}`);
+  }
+  assert.ok(!existsSync(join(home, 'brain')));
+  assert.deepEqual(readdirSync(join(home, '.config/second-brain/antigravity')), ['c1']);
+});
+
+test('a listed folder that no longer resolves leaves the others in force', () => {
+  const home = brainWith({ allow: ['~/stale/project', '~/work'] });
+  // stale is a file, so stale/project fails to resolve with ENOTDIR.
+  writeFileSync(join(home, 'stale'), '');
+  for (const [id, cwd] of [['a1', join(home, 'work/web')], ['a2', join(home, 'other')]]) {
+    const r = run(endHook, ['codex'], home, {}, endEvent(id, cwd));
+    assert.equal(r.status, 0, r.stderr);
+  }
+  assert.deepEqual(readdirSync(join(home, 'brain/inbox')).map((f) => f.replace(/^session-[\dT-]+Z-/, '')), ['codex-a1.json']);
+});
+
+test('a sessions value other than off or a list of absolute folders stops the end hook before it writes', () => {
+  for (const sessions of ['on', [], {}, null, { allow: '/w' }, { allow: [1] }, { allow: ['work/web'] }, { allow: [''] }, { allow: ['/w'], deny: ['/x'] }]) {
+    const home = brainWith(sessions);
+    const r = run(endHook, [], home, {}, endEvent('a1', '/w'));
+    assert.equal(r.status, 1, JSON.stringify(sessions));
+    assert.match(r.stderr, /sessions must be "off" or \{"allow"/);
+    assert.deepEqual(readdirSync(join(home, 'brain/inbox')), []);
+  }
+});
+
+test('the where pack refuses to switch on while sessions is off', () => {
+  const home = brainWith('off');
+  const file = join(home, '.config/second-brain/config.json');
+  const before = readFileSync(file, 'utf8');
+  const r = run(script, ['templates', 'add', 'where'], home);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /template "where" needs session pointers, and sessions is "off"/);
+  assert.equal(readFileSync(file, 'utf8'), before);
+  const allowed = brainWith({ allow: ['/w'] });
+  assert.equal(run(script, ['templates', 'add', 'where'], allowed).stdout.trim(), 'where');
+});

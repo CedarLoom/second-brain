@@ -116,7 +116,7 @@ You say: "/second-brain:ask where was I on the billing page?"
 
 The agent reads the pointers of the project in `inbox/` and `archive/`, newest first, and `projects/billing-page.md`. It answers with your last three sessions and their dates, the lines the daily run filed from each, the open tasks and the next step you noted, each with its note. It opens no transcript.
 
-Forbid in `rules.md` (`## Employer rules` or `## Your rules`): for example, sessions in a client's repository.
+A `Skip:` rule in `rules.md` matches a pointer by its file name and its text (the agent, the folder name, the session id and the transcript path), and only after the pointer is written. To keep a session from leaving a pointer at all, limit the pointers with `sessions` in the [config](#config), for example to leave out sessions in a client's repository. While `sessions` is `"off"`, the pack refuses to switch on.
 
 ### Weekly status draft
 
@@ -374,7 +374,7 @@ When an agent session ends, or on Antigravity after the first turn that finds th
 }
 ```
 
-`project` is the name of the folder the session ran in, or `null` for an Antigravity conversation without a workspace. The pointer copies nothing from the transcript. Without a config the plugin writes nothing.
+`project` is the name of the folder the session ran in, or `null` for an Antigravity conversation without a workspace. The pointer copies nothing from the transcript. Without a config the plugin writes nothing. `sessions` in the [config](#config) turns the pointers off or limits them to listed folders.
 
 Each agent fires the hook in its own way:
 
@@ -397,6 +397,7 @@ The config is `config.json` in the folder `$SECOND_BRAIN_HOME`, by default `~/.c
 - `vault`: the vault folder, an absolute path or one that starts with `~/`.
 - `thresholds`: numbers of 0 or more that the plugin's features read. The Health check reads `inboxDays` (default 7), `staleProjectDays` (90), `undatedTaskDays` (90), `overdueTaskDays` (30), `quietPersonDays` (180) and `noteLines` (1000).
 - `templates`: the ids of the template packs that are on. The session start names them in this order. A missing key means none.
+- `sessions`: which sessions leave a [session pointer](#session-pointers). A missing key means every session. `"off"` means none. `{"allow": ["~/work/web-shop", "/srv/api"]}` means only a session whose every folder lies in a listed folder or below it: the folder it ends in, on Claude Code also the folder it started in, and on Antigravity each workspace folder. Each listed folder is an absolute path or starts with `~/`. Folders are compared with symlinks resolved and as text otherwise: write each in the case the agent reports, or its sessions leave no pointer. A `..` in a listed folder drops the name before it as text, even when that name is a symlink. A listed folder that no longer resolves matches no session. Any other value stops the plugin's scripts with an error, so no pointer is written.
 
 ## Templates
 
