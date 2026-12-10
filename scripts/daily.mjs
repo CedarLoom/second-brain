@@ -4,9 +4,12 @@
 //                                              file to archive/<date>/, a file of inbox/<folder>/ to archive/<date>/<folder>/,
 //                                              write the weekly status, run the Health step, then append the review to daily/<date>.md
 //   node scripts/daily.mjs weekly <plan.json>  write only the weekly status of a plan that holds only "weekly"
+//   node scripts/daily.mjs duplicates          print each inbox file whose content was filed before, or matches an earlier
+//                                              file of the list, with a tab and the file it matches; changes nothing
 //   node scripts/daily.mjs answer <id> yes|no  record the answer to a Health question; a yes makes its change
 //   node scripts/daily.mjs undo <id>           reverse the changes with the id and record the answer no
-// The plan is a JSON object; every key but files[].file and files[].source is optional:
+// The plan is a JSON object; every key but files[].file and files[].source is optional. A file that duplicates lists is
+// planned as { "file": "<path in inbox/>", "duplicate": true }: it is archived unread and counted in the review.
 //   { "files": [{ "file": "<path in inbox/, such as web-shop/a.txt>", "source": "<source in the core's form>",
 //                 "add": [{ "note": "projects/<name>.md", "heading": "Tasks", "lines": ["- [ ] ..."] }],
 //                 "meetings": [{ "date": "YYYY-MM-DD", "time": "HH:MM", "title": "...", "lines": ["- ..."] }],
@@ -14,13 +17,14 @@
 //     "review": { "<active pack id>": ["- ... (source: ...)"] },
 //     "weekly": ["- ... (source: ...)"], "visibility": ["- ... (source: <win>; <person>)"],
 //     "conflicts": [{ "note": "<path in the vault>", "rule": "<rule>" }] }
-import { closeSync, constants, copyFileSync, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { appendFileSync, closeSync, constants, copyFileSync, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { constants as osConstants } from 'node:os';
 import { basename, dirname, extname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { check, CONFLICT, frontMatter, healthRows } from './health.mjs';
 import { audit, inboxFiles } from './rules.mjs';
-import { configuredVault, DUE, isDate, isGeneral, isSkipped, levels, loadConfig, localDate, moveInto, packs, projectNote } from './vault.mjs';
+import { configuredVault, DUE, homeDir, isDate, isGeneral, isSkipped, levels, loadConfig, localDate, moveInto, packs, projectNote } from './vault.mjs';
 
 // The files the daily run reads in inbox/ and its folders; session pointers are .json files.
 const INGEST = /\.(eml|msg|txt|md|json)$/i;
@@ -33,6 +37,63 @@ const HEADINGS = {
 // The five-minute limit of the weekly status in templates/core.md, for the whole section.
 const WEEKLY_MAX = 20;
 const ANY = /\(source: \S.*\)$/;
+
+// The hash of a file's content with line endings, a BOM, trailing blanks and Unicode normalization evened out, so a
+// re-export or a copy saved on another system matches. Bytes that are not UTF-8, such as a .msg, hash as they are.
+// Content that is empty once evened out has no hash: a title-only note or an empty file is read like any other.
+function contentHash(bytes) {
+  let text;
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return createHash('sha256').update(bytes).digest('hex');
+  }
+  text = text.normalize('NFC').replace(/\r\n?/g, '\n').replace(/[ \t]+$/gm, '').replace(/\n+$/, '');
+  return text ? createHash('sha256').update(text).digest('hex') : null;
+}
+
+// The hashes of the files the daily run filed, each with its archived path, in the config folder: outside the vault, so
+// they are neither synced nor indexed with the notes. A row that is no hash matches nothing.
+const hashFile = () => join(homeDir(), 'filed-hashes.txt');
+
+function filedHashes() {
+  let text;
+  try {
+    text = readFileSync(hashFile(), 'utf8');
+  } catch (e) {
+    if (e.code === 'ENOENT') return new Map();
+    throw e;
+  }
+  const known = new Map();
+  for (const [hash, path = ''] of text.split('\n').map((r) => r.split('\t'))) {
+    if (/^[0-9a-f]{64}$/.test(hash) && !known.has(hash)) known.set(hash, path);
+  }
+  return known;
+}
+
+// Whether a sync conflict copy of the file is in the inbox: both stay there until the user merges them.
+const hasCopy = (inbox, file) => inbox.some((f) => f !== file && CONFLICT.test(basename(f)) && f.replace(CONFLICT, '') === file);
+
+// The inbox files the daily run reads, in name order, whose content was filed before or matches an earlier one of them,
+// each as <file>\t<archived path or inbox/<earlier file>>. A file it cannot read is reported and the list goes on.
+function duplicates(vault) {
+  const inbox = inboxFiles(vault).filter((f) => INGEST.test(f));
+  const seen = filedHashes();
+  const found = [];
+  for (const file of inbox.filter((f) => !CONFLICT.test(basename(f)) && !hasCopy(inbox, f)).sort()) {
+    let hash;
+    try {
+      hash = contentHash(readFileSync(join(vault, 'inbox', file)));
+    } catch (e) {
+      console.error(`second-brain: ${file} not checked: ${e.message}`);
+      process.exitCode = 1;
+      continue;
+    }
+    if (hash && seen.has(hash)) found.push(`${file}\t${seen.get(hash)}`);
+    else if (hash) seen.set(hash, `inbox/${file}`);
+  }
+  return found;
+}
 
 function oneLine(value, what) {
   if (typeof value !== 'string' || !value.trim() || /[\r\n]/.test(value)) throw new Error(`${what} must be one non-empty line`);
@@ -94,11 +155,17 @@ function checkPlan(vault, plan, active) {
     seen.add(file);
     if (CONFLICT.test(basename(file))) throw new Error(`${at}.file is a sync conflict copy: it stays in inbox/ until you merge it: ${named}`);
     // The original stays too, so the copy's line names a file the user finds, and a merged copy is not filed a second time.
-    if (inbox.some((f) => f !== file && CONFLICT.test(basename(f)) && f.replace(CONFLICT, '') === file)) throw new Error(`${at}.file has a sync conflict copy in inbox/: both stay until you merge them: ${named}`);
+    if (hasCopy(inbox, file)) throw new Error(`${at}.file has a sync conflict copy in inbox/: both stay until you merge them: ${named}`);
     // A file in a project folder belongs to that project: its project lines go to that note alone, as the note is stored, or
     // else as the folder is, so Linux, which keeps both Unicode normalizations apart, gets no second note.
     const folder = file.includes('/') ? file.slice(0, file.indexOf('/')) : null;
     const project = folder && !isGeneral(folder) ? `projects/${projectNote(vault, folder) ?? `${folder}.md`}` : null;
+    const path = join(vault, 'inbox', file);
+    const hash = contentHash(readFileSync(path));
+    if (entry.duplicate !== undefined) {
+      if (entry.duplicate !== true || Object.keys(entry).some((k) => k !== 'file' && k !== 'duplicate')) throw new Error(`${at} must be { "file": "...", "duplicate": true } or a file to file: ${named}`);
+      return { at, file, path, folder, hash, duplicate: true, writes: [] };
+    }
     const source = oneLine(entry.source, `${at}.source`);
     if (/[()]/.test(source)) throw new Error(`${at}.source may not hold parentheses: it ends each line as (source: ...)`);
     const sourced = (ls) => ls.map((l) => `${l} (source: ${source})`);
@@ -136,8 +203,19 @@ function checkPlan(vault, plan, active) {
       if (before !== null && !before.startsWith(fresh)) throw new Error(`${w}: ${note} exists with other text; pick another slug`);
       return { note, fresh, fix: true };
     });
-    return { file, path: join(vault, 'inbox', file), folder, writes: [...adds, ...meetings, ...fixes] };
+    return { at, file, path, folder, hash, writes: [...adds, ...meetings, ...fixes] };
   });
+  // The same content is filed once: a file whose content was filed before, or that another entry files, is a duplicate.
+  const known = filedHashes();
+  const filing = new Map();
+  for (const f of files.filter((x) => !x.duplicate && x.hash)) {
+    if (known.has(f.hash)) throw new Error(`${f.at}.file holds the content of ${known.get(f.hash)}, filed before: plan it as a duplicate: ${f.file}`);
+    if (filing.has(f.hash)) throw new Error(`${f.at}.file holds the same content as ${filing.get(f.hash)}: plan it as a duplicate: ${f.file}`);
+    filing.set(f.hash, f.file);
+  }
+  for (const f of files.filter((x) => x.duplicate && !known.has(x.hash) && !filing.has(x.hash))) {
+    throw new Error(`${f.at}.file is no duplicate: its content was not filed before and no entry of the plan files it: ${f.file}`);
+  }
   const ids = active.map((p) => p.id);
   const review = plan.review ?? {};
   if (typeof review !== 'object' || Array.isArray(review)) throw new Error('review must be an object');
@@ -284,8 +362,10 @@ function archiveDir(vault, date, folder) {
 
 // Each file's lines are written before it moves, and printed once written and once moved: a run that stops halfway leaves
 // the rest in inbox/, never a file without its lines, and names a file whose lines are written but which did not move.
+// A filed file's hash is stored once it moved, so a rerun of a file that stayed is no duplicate. Duplicates move last,
+// once the file they match is filed: a run that stops before leaves them in inbox/.
 function apply(vault, files, date) {
-  for (const { file, path, folder, writes } of files) {
+  for (const { file, path, folder, writes, hash, duplicate } of [...files.filter((f) => !f.duplicate), ...files.filter((f) => f.duplicate)]) {
     const dir = archiveDir(vault, date, folder);
     for (const note of new Set(writes.map((w) => w.note))) {
       const mine = writes.filter((w) => w.note === note);
@@ -296,7 +376,9 @@ function apply(vault, files, date) {
       }, text);
       if (update(vault, note, mine[0].fresh, change, file)) console.log(`added ${file} to ${note}`);
     }
-    console.log(`archived ${file} to ${relative(vault, moveInto(path, dir))}`);
+    const dest = relative(vault, moveInto(path, dir)).split(sep).join('/');
+    console.log(`archived ${file} to ${dest}${duplicate ? ' (duplicate)' : ''}`);
+    if (hash && !duplicate) appendFileSync(hashFile(), `${hash}\t${dest.replace(/[\t\r\n]/g, ' ')}\n`, { mode: 0o600 });
   }
 }
 
@@ -348,13 +430,18 @@ function dueTasks(vault, date) {
 }
 
 // The review: open tasks due by the date, one block per active pack in the config's order, the possible rule conflicts
-// that the audit finds or the plan names, and the Health block.
+// that the audit finds or the plan names, the duplicates archived unread, and the Health block.
 function review(vault, date, active, plan, healthLines) {
   const found = audit(vault).map((l) => l.split('\t'));
+  // A parenthesis in a name could pose as a (source: ...) that the Health step takes for a filed file; a control character would split the line.
+  const known = filedHashes();
+  const name = (s) => s.replace(/[\0-\x1f\x7f()]/g, '?');
+  const dups = plan.files.filter((f) => f.duplicate).map((f) => `${name(f.file)}, same as ${name(known.get(f.hash) ?? '?')}`);
+  const duplicateLines = dups.length ? [`- ${dups.length} inbox file${dups.length > 1 ? 's' : ''} held content filed before, archived unread: ${dups.join('; ')}.`] : [];
   const conflicts = [...new Map([...found, ...plan.conflicts].map(([note, rule]) => [`${note}\t${rule}`, `- [${note}](<../${note}>): ${rule} (source: rules.md)`])).values()];
   const blocks = [
     ['Tasks', dueTasks(vault, date)], ...active.map((p) => [p.title, plan.review[p.id] ?? []]),
-    ['Visibility chances', plan.visibility], ['Possible rule conflicts', conflicts], ['Health', healthLines],
+    ['Visibility chances', plan.visibility], ['Possible rule conflicts', conflicts], ['Duplicates', duplicateLines], ['Health', healthLines],
   ];
   return ['## Review\n', ...blocks.map(([title, ls]) => `### ${title}\n\n${(ls.length ? ls : ['- None']).join('\n')}\n`)].join('\n');
 }
@@ -623,8 +710,9 @@ function undo(vault, id, date) {
 }
 
 function main([command, arg, value, ...rest]) {
-  const usage = 'usage: daily.mjs apply|weekly <plan.json> | daily.mjs answer <id> yes|no | daily.mjs undo <id>';
+  const usage = 'usage: daily.mjs apply|weekly <plan.json> | daily.mjs duplicates | daily.mjs answer <id> yes|no | daily.mjs undo <id>';
   if (rest.length) throw new Error(usage);
+  if (command === 'duplicates' && arg === undefined) return duplicates(configuredVault());
   if (command === 'answer' && ID.test(arg ?? '') && ['yes', 'no'].includes(value)) return answer(configuredVault(), loadConfig(), arg, value, localDate());
   if (command === 'undo' && ID.test(arg ?? '') && value === undefined) return undo(configuredVault(), arg, localDate());
   if (!['apply', 'weekly'].includes(command) || !arg || value !== undefined) throw new Error(usage);
