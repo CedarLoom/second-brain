@@ -379,6 +379,20 @@ test('a plan with weekly null writes no weekly status, and a people/ note names 
   assert.match(text, /### Visibility chances\n\n- Show the billing page to Sam/);
 });
 
+test('in roles mode a plan files into the note of a group label and refuses a people/ note of a person', () => {
+  const { home, at, apply } = scratch(['crm']);
+  const file = join(home, '.config/second-brain/config.json');
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), people: 'roles' }));
+  writeFileSync(at('inbox/a.txt'), 'a');
+  const plan = (note) => ({ files: [{ file: 'a.txt', source: 'file a.txt 2026-12-06', add: [{ note, heading: 'Log', lines: ['- 2026-12-06 Asked for the price list'] }] }] });
+  const r = apply(plan('people/Sam Lee.md'));
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /people is "roles", so a people\/ note is one of team, management, customer side, other org: people\/Sam Lee\.md/);
+  assert.ok(!existsSync(at('people/Sam Lee.md')));
+  assert.equal(apply(plan('people/customer side.md')).status, 0);
+  assert.equal(readFileSync(at('people/customer side.md'), 'utf8'), '# customer side\n\n## Log\n\n- 2026-12-06 Asked for the price list (source: file a.txt 2026-12-06)\n');
+});
+
 test('an empty weekly status says none', () => {
   const { at, weekly } = scratch();
   const day = today();

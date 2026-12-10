@@ -11,6 +11,8 @@ import { homedir } from 'node:os';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+// The group labels that stand for people while the config's people is "roles".
+export const GROUPS = ['team', 'management', 'customer side', 'other org'];
 export const DIRS = ['inbox', 'archive', 'projects', 'people', 'daily', 'research', 'poc'];
 export const FILES = {
   'goals.md': '# Goals\n\nWhat you want to achieve at work, and who should see it.\n',
@@ -173,7 +175,12 @@ export function loadConfig() {
   if (!Array.isArray(templates) || !templates.every((t) => typeof t === 'string')) throw new Error(`${file}: templates must be a list of strings`);
   // Refused unless a boolean, so a typo never turns the web back on.
   if (config.offline !== undefined && typeof config.offline !== 'boolean') throw new Error(`${file}: offline must be true or false`);
-  return { ...config, vault: checkVaultPath(config.vault), thresholds, templates, sessions: checkSessions(config.sessions, file) };
+  // Refused unless a known value, so a typo never turns names or the dashboard back on.
+  const people = config.people ?? 'names';
+  if (!['names', 'roles'].includes(people)) throw new Error(`${file}: people must be "names" or "roles"`);
+  const dashboard = config.dashboard ?? 'on';
+  if (!['on', 'off'].includes(dashboard)) throw new Error(`${file}: dashboard must be "on" or "off"`);
+  return { ...config, vault: checkVaultPath(config.vault), thresholds, templates, people, dashboard, sessions: checkSessions(config.sessions, file) };
 }
 
 // Which sessions leave a pointer: undefined for all, 'off' for none, or { allow } with the absolute folders they must run in.

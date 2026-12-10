@@ -25,7 +25,7 @@ import { basename, dirname, extname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { check, CONFLICT, frontMatter, healthRows } from './health.mjs';
 import { audit, inboxFiles } from './rules.mjs';
-import { configuredVault, DUE, homeDir, isDate, isGeneral, isSkipped, levels, loadConfig, localDate, moveInto, packs, projectNote } from './vault.mjs';
+import { configuredVault, DUE, GROUPS, homeDir, isDate, isGeneral, isSkipped, levels, loadConfig, localDate, moveInto, packs, projectNote } from './vault.mjs';
 
 // The files the daily run reads in inbox/ and its folders; session pointers are .json files.
 const INGEST = /\.(eml|msg|txt|md|json)$/i;
@@ -151,7 +151,7 @@ const lines = (value, what, task) => {
 
 // Checks the whole plan before anything is written, so a bad plan changes nothing.
 // Each file entry becomes its writes: { note, fresh (the text of a new note), path (headings) and lines, or fix (the whole note) }.
-function checkPlan(vault, plan, active) {
+function checkPlan(vault, plan, active, people) {
   if (!plan || typeof plan !== 'object' || Array.isArray(plan)) throw new Error('the plan must be a JSON object');
   const crm = active.some((p) => p.id === 'crm');
   // The files the rules screen covers, so the daily run takes no file it passed over, such as a symlink or one in skipped/.
@@ -192,6 +192,7 @@ function checkPlan(vault, plan, active) {
       if (!m || m[2].startsWith('.')) throw new Error(`${w}.note must be projects/<name>.md, people/<name>.md or daily/<date>.md: ${note}`);
       if (m[1] === 'daily' && !isDate(m[2])) throw new Error(`${w}.note must name a date YYYY-MM-DD: ${note}`);
       if (m[1] === 'people' && !crm) throw new Error(`${w}.note: people/ notes are written only while the crm pack is on`);
+      if (m[1] === 'people' && people === 'roles' && !GROUPS.includes(m[2])) throw new Error(`${w}.note: people is "roles", so a people/ note is one of ${GROUPS.join(', ')}: ${note}`);
       if (m[1] === 'projects' && project && note.normalize('NFC') !== project.normalize('NFC')) throw new Error(`${w}.note: a file in inbox/${folder}/ files into ${project}: ${note}`);
       const heading = oneLine(a.heading, `${w}.heading`);
       if (!HEADINGS[m[1]].includes(heading)) throw new Error(`${w}.heading must be one of ${HEADINGS[m[1]].join(', ')} in ${m[1]}/: ${heading}`);
@@ -797,7 +798,7 @@ function main([command, arg, value, ...rest]) {
   if (command === 'weekly' && (!raw || typeof raw !== 'object' || Object.keys(raw).join() !== 'weekly' || !Array.isArray(raw.weekly))) {
     throw new Error('a weekly plan holds only the key "weekly", a list of lines');
   }
-  const plan = checkPlan(vault, raw, active);
+  const plan = checkPlan(vault, raw, active, config.people);
   const name = `daily/${date}.md`;
   if (command === 'weekly') {
     weekly(vault, name, date, plan.weekly);

@@ -1,10 +1,12 @@
 // The dashboard page: renders the data that scripts/dashboard.mjs embeds, with Chart.js, chartjs-chart-matrix and Cytoscape.js.
 // Names and decision text reach the page as text nodes only. ?share=1 names each person by rank, hides the organization and
-// the decision text; it keeps project names.
+// the decision text; it keeps project names. In roles mode the people are group labels: the page drops the per-person
+// views and ?share=1, and groups the network and the commitments by label.
 (() => {
   'use strict';
   const data = JSON.parse(document.getElementById('data').textContent);
-  const share = new URLSearchParams(location.search).get('share') === '1';
+  const share = !data.roles && new URLSearchParams(location.search).get('share') === '1';
+  const who = data.roles ? 'Group' : 'Person';
   const SOURCES = ['log', 'meeting', 'owe', 'wait', 'seen'];
   const THRESHOLDS = [14, 30];
   const PERIODS = [30, 90, 120];
@@ -193,13 +195,13 @@
 
   // 5. The network of people and projects; the edge table lists the same links.
   function graph(parent, m) {
-    const title = 'Network of people and projects';
+    const title = data.roles ? 'Network of projects and groups' : 'Network of people and projects';
     const sec = el('section', {}, el('h2', { textContent: title }));
     parent.append(sec);
     if (!m.links.length) return sec.append(el('p', { className: 'muted', textContent: 'Nothing in this period.' }));
     const box = el('div', { className: 'graph', role: 'img' });
     box.setAttribute('aria-label', `${title}. The edge table below lists each link.`);
-    sec.append(box, table(`${title}: edges`, ['Person', 'Project', 'Interactions'], m.links.map((l) => [name[l.p], l.project, l.v])));
+    sec.append(box, table(`${title}: edges`, [who, 'Project', 'Interactions'], m.links.map((l) => [name[l.p], l.project, l.v])));
     const ps = [...new Set(m.links.map((l) => l.p))];
     const js = [...new Set(m.links.map((l) => l.j))];
     const max = Math.max(...m.links.map((l) => l.v));
@@ -278,7 +280,7 @@
     const n = (p, dir) => m.open.filter((c) => c.p === p && c.dir === dir).length;
     const late = (p) => m.open.filter((c) => c.p === p && c.due && c.due < today).length;
     const rows = ps.map((p) => [name[p], n(p, 'owe'), n(p, 'wait'), late(p)]);
-    view(parent, 'Open commitments per person', ['Person', 'I owe', 'I wait for', 'Overdue'], rows, () =>
+    view(parent, `Open commitments per ${who.toLowerCase()}`, [who, 'I owe', 'I wait for', 'Overdue'], rows, () =>
       bars(ps.map((p) => name[p]), [['I owe', ps.map((p) => n(p, 'owe'))], ['I wait for', ps.map((p) => n(p, 'wait'))]]), barHeight(ps.length));
   }
 
@@ -310,9 +312,12 @@
     sec.append(rows.length ? table(`${title}: of any date`, ['Date', 'Project', 'Decision', 'Status'], rows) : el('p', { className: 'muted', textContent: 'No decision in the project notes.' }));
   }
 
+  // The views that count contact per person, left out in roles mode.
+  const personal = [lastContact, perPerson, weekly, matrix];
+  const show = (views) => views.filter((f) => !data.roles || !personal.includes(f));
   const TABS = {
-    overview: ['Overview', (p, m) => [tiles, lastContact, perPerson, weekly, matrix, graph, projects, tasks, criteria, months, (q, n) => commitments(q, n, false)].forEach((f) => f(p, m))],
-    review: ['Next review', (p, m) => [review, criteria, lastContact, perPerson, commitments].forEach((f) => f(p, m))],
+    overview: ['Overview', (p, m) => show([tiles, lastContact, perPerson, weekly, matrix, graph, projects, tasks, criteria, months, (q, n) => commitments(q, n, false)]).forEach((f) => f(p, m))],
+    review: ['Next review', (p, m) => show([review, criteria, lastContact, perPerson, commitments]).forEach((f) => f(p, m))],
     decisions: ['Decisions', (p) => decisions(p)],
   };
 

@@ -270,3 +270,52 @@ test('the page allows only its own inline scripts, by hash, and loads nothing', 
   assert.equal(csp.split('; ')[1], `script-src ${scripts.join(' ')}`);
   assert.doesNotMatch(html, /<script[^>]*\ssrc=|<link\b/);
 });
+
+test('in roles mode the page counts only the group labels and holds no person name', () => {
+  const { home, run, write } = scratch();
+  const file = join(home, 'config/config.json');
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), people: 'roles' }));
+  // Notes from before the switch still name people.
+  write('people/Sam Lee.md', '---\norg: Acme\nrelation: manager\n---\n\n## Log\n- 2026-12-01 Review [project:: billing] (source: chat)\n');
+  write('people/customer side.md', '## Log\n- 2026-12-02 Asked for a discount [project:: billing] (source: chat)\n');
+  write('goals.md', '# Goals\n\n## Audience\n- Riya Patel\n- management\n');
+  write(
+    'projects/billing.md',
+    '# billing\n\n## Commitments\n- [ ] Send the review [owe:: [[Riya Patel]]] [due:: 2026-12-01] (source: chat 2026-11-20)\n- [ ] Price list [owe:: customer side] (source: chat 2026-11-21)\n- [ ] Budget [wait:: Management] (source: chat 2026-11-22)\n\n## Wins\n- 2026-12-03 Shipped [kind:: delivery] [seen:: Riya Patel, team] (source: chat)\n',
+  );
+  write('daily/2026-12-04.md', '# 2026-12-04\n\n## Meetings\n\n### 09:00 1:1 with Sam Lee\n- Sam Lee and the team agreed [project:: billing] (source: chat)\n');
+  const r = run('dashboard.mjs', ['--json']);
+  assert.equal(r.status, 0, r.stderr);
+  for (const planted of ['Sam', 'Lee', 'Riya', 'Patel', 'Acme']) assert.ok(!r.stdout.includes(planted), planted);
+  const data = JSON.parse(r.stdout);
+  assert.equal(data.roles, true);
+  assert.deepEqual(data.people, ['team', 'management', 'customer side', 'other org'].map((name) => ({ name, org: null, relation: null })));
+  assert.deepEqual(data.audience, [1]);
+  assert.deepEqual(data.commitments, [
+    { p: 2, dir: 'owe', open: true, due: null },
+    { p: 1, dir: 'wait', open: true, due: null },
+  ]);
+  assert.deepEqual(data.interactions, [
+    { p: 2, d: '2026-12-02', s: 'log', j: 0 },
+    { p: 2, d: '2026-11-21', s: 'owe', j: 0 },
+    { p: 1, d: '2026-11-22', s: 'wait', j: 0 },
+    { p: 0, d: '2026-12-03', s: 'seen', j: 0 },
+    { p: 0, d: '2026-12-04', s: 'meeting', j: 0 },
+  ]);
+  assert.equal(run('dashboard.mjs').status, 0);
+  const html = readFileSync(join(home, 'config/dashboard.html'), 'utf8');
+  for (const planted of ['Sam Lee', 'Riya', 'Patel', 'Acme']) assert.ok(!html.includes(planted), planted);
+});
+
+test('with the dashboard off, neither run writes or prints the data', () => {
+  const { home, run, write } = scratch();
+  fixture(write);
+  const file = join(home, 'config/config.json');
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), dashboard: 'off' }));
+  for (const args of [[], ['--json']]) {
+    const r = run('dashboard.mjs', args);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout, `dashboard off in ${file}: nothing written\n`);
+  }
+  assert.deepEqual(readdirSync(join(home, 'config')), ['config.json']);
+});

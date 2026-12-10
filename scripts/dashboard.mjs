@@ -3,6 +3,8 @@
 //   node scripts/dashboard.mjs          read the vault, write $SECOND_BRAIN_HOME/dashboard.html with mode 0600, append the day's
 //                                       task counts to $SECOND_BRAIN_HOME/tasks.csv, print the page's path
 //   node scripts/dashboard.mjs --json   print the data the page embeds as JSON and write no file
+// While the config's dashboard is "off", both write and print nothing but that. While its people is "roles", the page
+// counts only the group labels of GROUPS, so no person name reaches it, and drops the per-person views.
 // The page holds names, dates, counts, the fixed values of fields and the text of each decision: no log, task or win
 // text, and no aliases or mail addresses outside a decision's text. It inlines the libraries of vendor/ and
 // scripts/dashboard-page.js, allows only them by hash and loads nothing.
@@ -10,7 +12,7 @@ import { createHash } from 'node:crypto';
 import { appendFileSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { configPath, DUE, homeDir, isDate, levels, loadConfig, localDate, uncomment } from './vault.mjs';
+import { configPath, DUE, GROUPS, homeDir, isDate, levels, loadConfig, localDate, uncomment } from './vault.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const SCRIPTS = ['vendor/chart.js/chart.umd.min.js', 'vendor/chartjs-chart-matrix/chartjs-chart-matrix.min.js', 'vendor/cytoscape/cytoscape.min.js', 'scripts/dashboard-page.js'];
@@ -97,7 +99,7 @@ function fields(row) {
 }
 
 // Reads the vault into the page data: indexes into people, projects and criteria, dates, sources, counts and decisions.
-function collect(vault, today) {
+function collect(vault, today, roles) {
   const people = [];
   const byKey = new Map();
   // Each name and alias as written, for the meetings.
@@ -108,10 +110,12 @@ function collect(vault, today) {
     people.push({ name, ...extra });
     return people.length - 1;
   };
+  if (roles) GROUPS.forEach((g) => addPerson(g));
   // A known person by name or alias, else a new person by the name in the value. A mail address is never a name.
   const person = (raw) => {
     const whole = clean(raw);
     if (byKey.has(key(whole))) return byKey.get(key(whole));
+    if (roles) return -1;
     const n = nameOf(raw);
     if (!n) return -1;
     return byKey.get(key(n)) ?? (n.includes('@') ? -1 : addPerson(n));
@@ -135,8 +139,8 @@ function collect(vault, today) {
   const interactions = [];
   const contact = (p, d, s, j) => p >= 0 && isDate(d) && interactions.push({ p, d, s, j });
 
-  // People notes first, so their aliases resolve the names in fields and meetings.
-  const peopleNotes = notes(vault, 'people').filter((n) => !n.name.includes('@'));
+  // People notes first, so their aliases resolve the names in fields and meetings. In roles mode only the group notes.
+  const peopleNotes = notes(vault, 'people').filter((n) => !n.name.includes('@') && (!roles || byKey.has(key(n.name))));
   const aliases = [];
   for (const n of peopleNotes) {
     const fm = frontMatter(n.text);
@@ -250,6 +254,7 @@ function collect(vault, today) {
 
   return {
     today,
+    roles,
     people: people.map(({ name, org = null, relation = null }) => ({ name, org, relation })),
     projects: projects.map((name, j) => {
       const { status, tasks, done, last } = state[j];
@@ -330,12 +335,13 @@ function main(args) {
   if (args.length > Number(json)) throw new Error('usage: dashboard.mjs [--json]');
   const config = loadConfig();
   if (!config) throw new Error(`no config at ${configPath()}; set up the vault first`);
+  if (config.dashboard === 'off') return `dashboard off in ${configPath()}: nothing written`;
   // The native real paths, in the case stored on disk, so ~/Brain on a case-insensitive volume is still the vault ~/brain.
   const home = realpathSync.native(homeDir());
   const up = relative(realpathSync.native(config.vault), home);
   if (up.split(sep)[0] !== '..' && !isAbsolute(up)) throw new Error(`the config folder ${home} lies in the vault; the dashboard is written outside the vault only`);
   const today = localDate();
-  const data = collect(config.vault, today);
+  const data = collect(config.vault, today, config.people === 'roles');
   // Done tasks carry no date, so the trend comes from the counts each run appends; --json shows today's row unwritten.
   const history = join(home, 'tasks.csv');
   const csv = read(history);
