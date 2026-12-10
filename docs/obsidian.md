@@ -34,13 +34,24 @@ Community plugins run only after you trust the vault. When Obsidian first opens 
 
 ## Projects and people
 
-The round writes two views at the top of the vault, each only when the file is missing, from the files linked here, which hold their text: `Projects.base`, projects by `status` (`active`, `paused`, `done`), from [obsidian/Projects.base](../obsidian/Projects.base), and `People.base`, people by `relation` (`manager`, `report`, `peer`, `stakeholder`, `external`) with the `crm` pack on, from [obsidian/People.base](../obsidian/People.base). Open the file to see the table. The views read front matter links only when they are quoted, as the agent writes them: `people: ["[[Riya Patel]]"]`.
+The round writes two views at the top of the vault, each only when the file is missing, from the files linked here, which hold their text:
 
-Embed a view in any note with `![[Projects.base]]`.
+- `Projects.base`, projects by `status` (`active`, `paused`, `done`), from [obsidian/Projects.base](../obsidian/Projects.base). Its first view, **Status cards**, shows one card per project, grouped by status. Its second view, **Projects by status**, is the same as a table.
+- `People.base`, people by `relation` (`manager`, `report`, `peer`, `stakeholder`, `external`) with the `crm` pack on, from [obsidian/People.base](../obsidian/People.base).
 
-## Open tasks and commitments
+Open the file to see its views, and switch between them at the top of the view. The views read front matter links only when they are quoted, as the agent writes them: `people: ["[[Riya Patel]]"]`.
 
-Paste these Dataview queries into a note of your own, for example `Open items.md` at the top of the vault. Leave that note without front matter, so the Health check of the daily run does not ask for the keys of a vault note. Each query reads `projects/` and `daily/` only, so raw files in `inbox/` and `archive/` stay out.
+Embed a view in any note with `![[Projects.base]]`, which shows the first view, or name the view, as in `![[Projects.base#Projects by status]]`. A `Projects.base` from an earlier setup is kept as it is: to get the cards, add the view from [obsidian/Projects.base](../obsidian/Projects.base) to your file.
+
+## Home
+
+The round also writes `Home.md` at the top of the vault when it is missing, from [obsidian/Home.md](../obsidian/Home.md). It needs no community plugin: it embeds the status cards of `Projects.base` and lists, with core Search, the open tasks of `projects/` and `daily/`, the commitments you owe (`[owe::]`) and those you wait for (`[wait::]`). The open tasks include the commitments. A `Home.md` you already had is kept: copy the `query` blocks from the linked file into it.
+
+`Home.md` has no front matter, so the Health check of the daily run does not ask for the keys of a vault note. Keep it that way when you edit it. The `query` blocks need the core Search plugin, which Obsidian switches on by default.
+
+## Open tasks and commitments with Dataview
+
+With Dataview on, paste these queries into a note of your own, such as `Home.md`. Leave that note without front matter, as above. Each query reads `projects/` and `daily/` only, so raw files in `inbox/` and `archive/` stay out.
 
 Open tasks, without the commitments:
 
@@ -77,6 +88,44 @@ SORT due ASC
 
 Ticking a task in the result ticks it in its note.
 
+Open tasks past their due date:
+
+````markdown
+```dataview
+TASK
+FROM "projects" OR "daily"
+WHERE !completed AND due AND due < date(today)
+SORT due ASC
+```
+````
+
+## Decisions and wins with Dataview
+
+Decisions across projects, from the lines under `## Decisions` in each project note, each with its `[status::]`:
+
+````markdown
+```dataview
+TABLE WITHOUT ID L.text AS Decision, file.link AS Project
+FROM "projects"
+FLATTEN file.lists AS L
+WHERE meta(L.section).subpath = "Decisions"
+SORT file.name ASC
+```
+````
+
+Wins per review criterion and month, from the lines under `## Wins` with a `[criterion::]`, newest month first. The month comes from the date the win line starts with:
+
+````markdown
+```dataview
+TABLE WITHOUT ID key[0] AS Criterion, key[1] AS Month, length(rows) AS Wins
+FROM "projects" OR "daily"
+FLATTEN file.lists AS L
+WHERE meta(L.section).subpath = "Wins" AND L.criterion
+GROUP BY [L.criterion, substring(L.text, 0, 7)]
+SORT key[1] DESC, key[0] ASC
+```
+````
+
 ## Hide the inbox and the archive
 
 `inbox/` holds raw files waiting for the daily run, and `archive/` the raw files it has read. Hide both, so search and the graph show your notes only:
@@ -84,7 +133,7 @@ Ticking a task in the result ticks it in its note.
 1. Open **Settings > Files and links > Excluded files** and select **Manage**.
 2. Add `inbox/` and `archive/`.
 
-Excluded files are hidden in search, the graph view and unlinked mentions, and less noticeable in the quick switcher ([settings](https://obsidian.md/help/settings)). The Dataview queries above leave them out by their `FROM` line.
+Excluded files are hidden in search, the graph view and unlinked mentions, and less noticeable in the quick switcher ([settings](https://obsidian.md/help/settings)). The queries of `Home.md` and the Dataview queries above leave them out by their `path:` or `FROM` line.
 
 The [dashboard](../README.md#dashboard) is `dashboard.html` in the config folder (`$SECOND_BRAIN_HOME`), not in the vault, so Obsidian does not show it. Open it in a browser. Keep the config folder outside the vault, so the page is not synced or indexed with your notes.
 

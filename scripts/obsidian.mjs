@@ -2,7 +2,7 @@
 // The configured vault in Obsidian. Obsidian's own files outside the vault are read, never written. In the vault, each
 // command only creates a file that is missing: a file that exists is kept as it is and named in the output.
 //   node scripts/obsidian.mjs open      open the vault in Obsidian, or Obsidian's vault list when it does not know the vault yet
-//   node scripts/obsidian.mjs prepare   add Projects.base and People.base at the top of the vault, and say when Bases is off
+//   node scripts/obsidian.mjs prepare   add Projects.base, People.base and Home.md at the top of the vault, and say when Bases is off
 //   node scripts/obsidian.mjs plugins   install the community plugins tools.json pins, each checked by its SHA-256
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -86,7 +86,7 @@ function readJson(path) {
 export function prepare() {
   const vault = configuredVault();
   const lines = [];
-  for (const name of ['Projects.base', 'People.base']) {
+  for (const name of ['Projects.base', 'People.base', 'Home.md']) {
     lines.push(`${create(join(vault, name), readFileSync(new URL(`../obsidian/${name}`, import.meta.url))) ? 'created' : 'kept'} ${name}`);
   }
   if (readJson(join(vault, '.obsidian/core-plugins.json'))?.bases === false) lines.push('Bases is off in .obsidian/core-plugins.json: switch it on under Settings > Core plugins');
