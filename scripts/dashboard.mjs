@@ -227,7 +227,7 @@ function collect(vault, today, roles) {
             const m = own.match(DUE);
             const t = { j: noteProject, text: plain(own.replace(/^- \[.\] /, '').replace(DUE, ' ')), state: TASK_STATES[item[1]], due: [m?.[1], m?.[2]].find(isDate) ?? null, note: `projects/${n.name}.md` };
             tasks.push(t);
-            open.push(t);
+            if (t.state !== 'done') open.push(t);
           }
         }
         for (const dir of ['owe', 'wait']) {
@@ -236,7 +236,7 @@ function collect(vault, today, roles) {
             contact(p, date, dir, j);
             if (item[1] === undefined) continue;
             const m = own.match(DUE);
-            const c = { p, dir, open: item[1] === ' ' || item[1] === '/', due: [m?.[1], m?.[2]].find(isDate) ?? null };
+            const c = { p, dir, open: ['open', 'doing'].includes(TASK_STATES[item[1]]), due: [m?.[1], m?.[2]].find(isDate) ?? null };
             commitments.push(c);
             if (c.open) open.push(c);
           }
