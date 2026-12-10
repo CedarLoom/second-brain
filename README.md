@@ -8,7 +8,7 @@ It is one plugin for Claude Code, Codex and Antigravity. It installs alone and n
 
 ## Use cases
 
-Each case names the template it needs. The core is always on. Switch a pack on with the templates skill (`/second-brain:templates`); brain-setup will offer the packs once [#25](https://github.com/CedarLoom/second-brain/issues/25) ships. A planned case names the issue that delivers it.
+Each case names the template it needs. The core is always on. Switch a pack on with the templates skill (`/second-brain:templates`); brain-setup switches on the default packs, and its full setup offers the others. A planned case names the issue that delivers it.
 
 `rules.md` is where you forbid content in every case: `## Employer rules` holds what the employer skill noted from your company documents, `## Your rules` your own rules in your words. See [Rules](#rules).
 
@@ -17,7 +17,7 @@ Each case names the template it needs. The core is always on. Switch a pack on w
 | Work log and wins | `worklog` | Available |
 | People notes | `crm`, off until you agree | Available |
 | Commitments | `commitments` | Available |
-| Meeting prep and follow-up | core, plus `crm` for 1:1 prep | Planned |
+| Meeting prep and follow-up | core, plus `crm` for 1:1 prep | Available |
 | Decision log | core | Planned |
 | Where was I | `where` | Available |
 | Weekly status draft | core | Available |
@@ -35,7 +35,7 @@ The agent adds a win under `## Wins` in `projects/billing-page.md`, or in `daily
 - 2026-12-09 Shipped the new billing page [kind:: delivery] [effect:: support tickets down a third] [seen:: Riya Patel] [criterion:: Customer impact] (source: chat)
 ```
 
-Later, "/second-brain:ask what did I ship this half?" lists the wins of the half, each with its note. The weekly review lists the week's wins, asks for the effect of older wins and names goals without a recent win. "Brag document for 2026" builds one in the reply and stores it nowhere. [CedarLoom/track-record#13](https://github.com/CedarLoom/track-record/issues/13) (planned) turns the wins into candidate entries.
+Later, "/second-brain:ask what did I ship this half?" lists the wins of the half, each with its note. The weekly review lists the week's wins, asks for the effect of older wins and names goals without a recent win. "Brag document for 2026" builds one in the reply and stores it nowhere. [CedarLoom/track-record#13](https://github.com/CedarLoom/track-record/issues/13) turns the wins into candidate entries.
 
 Forbid in `rules.md` (`## Employer rules` or `## Your rules`): for example, revenue figures in a win.
 
@@ -84,7 +84,7 @@ Forbid in `rules.md` (`## Employer rules` or `## Your rules`): for example, comm
 
 ### Meeting prep and follow-up
 
-Core meetings, plus the 1:1 prep of the `crm` pack. Planned: [#4](https://github.com/CedarLoom/second-brain/issues/4), [#23](https://github.com/CedarLoom/second-brain/issues/23).
+Core meetings, plus the 1:1 prep of the `crm` pack.
 
 You drop the meeting notes into `inbox/` and run `/second-brain:daily`. The agent writes `### 10:00 Billing sync` under `## Meetings` in `daily/<date>.md` with the outcome, and files the action items as tasks or commitments in the project note. With `crm` on, it adds what you learned about each person to `people/`.
 
@@ -94,7 +94,7 @@ Forbid in `rules.md` (`## Employer rules` or `## Your rules`): for example, note
 
 ### Decision log
 
-Core. Planned: [#4](https://github.com/CedarLoom/second-brain/issues/4), [#23](https://github.com/CedarLoom/second-brain/issues/23).
+Core. Planned: [#63](https://github.com/CedarLoom/second-brain/issues/63).
 
 You say: "We decided to keep the old checkout until March. Log it."
 
@@ -110,7 +110,7 @@ Forbid in `rules.md` (`## Employer rules` or `## Your rules`): for example, boar
 
 ### Where was I
 
-Template `where`. It reads the [session pointers](#session-pointers) and writes nothing.
+Template `where`, from [#64](https://github.com/CedarLoom/second-brain/issues/64). It reads the [session pointers](#session-pointers) and writes nothing.
 
 You say: "/second-brain:ask where was I on the billing page?"
 
@@ -138,7 +138,7 @@ Forbid in `rules.md` (`## Employer rules` or `## Your rules`): for example, name
 
 ### Fix journal
 
-Core. Planned: [#4](https://github.com/CedarLoom/second-brain/issues/4), with the dig skill.
+Core. Planned: [#63](https://github.com/CedarLoom/second-brain/issues/63), with the dig skill.
 
 You fix `npm ERR! code EINTEGRITY` in a coding session, or ask `/second-brain:dig why does npm ci fail with EINTEGRITY?`. The daily run reads the session pointer, or dig its research, and writes `research/fix-npm-eintegrity.md`, titled with the exact error text: the cause, the fix and the source.
 
