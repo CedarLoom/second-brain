@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { closeSync, fstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, fstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, test } from 'vitest';
@@ -145,8 +145,8 @@ test('the dashboard embeds the counts and decisions of the vault and none of its
     plain('Doe, Jane'),
   ]);
   assert.deepEqual(data.projects, [
-    { name: 'billing', status: null, open: 0, overdue: 0, last: '2026-11-25' },
-    { name: 'web-shop', status: 'active', open: 4, overdue: 2, last: '2026-12-05' },
+    { name: 'billing', status: null, open: 0, overdue: 0, done: 0, last: '2026-11-25' },
+    { name: 'web-shop', status: 'active', open: 4, overdue: 2, done: 1, last: '2026-12-05' },
   ]);
   // Newest first, one date in the notes' order reversed, undated last.
   assert.deepEqual(data.decisions, [
@@ -196,6 +196,35 @@ test('--json prints the data the page embeds and writes no file', () => {
   const html = readFileSync(join(home, 'config/dashboard.html'), 'utf8');
   const data = JSON.parse(html.match(/<script type="application\/json" id="data">(.*?)<\/script>/s)[1]);
   assert.deepEqual(JSON.parse(r.stdout), data);
+});
+
+test('each run appends its task counts to tasks.csv and the page shows the last counts of each week', () => {
+  const { home, run, write } = scratch();
+  fixture(write);
+  const csv = join(home, 'config/tasks.csv');
+  // Two runs in one week, a row in another form, a future row and a last line without a line break.
+  writeFileSync(csv, '2026-11-02,3,0\n2026-11-04,5,1\nPLANTED,1,1\n2026-11-03,9,9\n2099-01-05,7,7\n2026-11-09,2,4');
+  assert.equal(run('dashboard.mjs').status, 0);
+  const r = run('dashboard.mjs', ['--json']);
+  assert.equal(r.status, 0, r.stderr);
+  const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  const day = new Date(`${today}T00:00:00Z`);
+  day.setUTCDate(day.getUTCDate() - ((day.getUTCDay() + 6) % 7));
+  assert.deepEqual(JSON.parse(r.stdout).trend, [
+    { w: '2026-11-02', open: 5, done: 1 },
+    { w: '2026-11-09', open: 2, done: 4 },
+    { w: day.toISOString().slice(0, 10), open: 4, done: 1 },
+  ]);
+  // --json appends no row.
+  assert.equal(readFileSync(csv, 'utf8'), `2026-11-02,3,0\n2026-11-04,5,1\nPLANTED,1,1\n2026-11-03,9,9\n2099-01-05,7,7\n2026-11-09,2,4\n${today},4,1\n`);
+});
+
+test('the first run creates tasks.csv readable only by its owner', () => {
+  const { home, run } = scratch();
+  assert.equal(run('dashboard.mjs').status, 0);
+  const csv = join(home, 'config/tasks.csv');
+  assert.equal(statSync(csv).mode & 0o777, 0o600);
+  assert.match(readFileSync(csv, 'utf8'), /^\d{4}-\d{2}-\d{2},0,0\n$/);
 });
 
 test('a meeting names a person in another Unicode form of the same name', () => {

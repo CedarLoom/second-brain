@@ -235,9 +235,21 @@
       bars(ps.map((x) => x.name), sets.map(([label, k]) => [label, ps.map((x) => x[k])]), true, { scales: { x: { beginAtZero: true, ticks: { precision: 0 } } } }), barHeight(ps.length * 4));
   }
 
+  // 7. Open and done tasks per week, as counted by the week's last dashboard run; done counts the ticked lines in the notes.
+  function tasks(parent, m) {
+    const ws = data.trend.filter((t) => t.w >= monday(m.since));
+    const [c1, c2] = palette();
+    const line = (label, k, color) => ({ label, data: ws.map((t) => t[k]), borderColor: color, backgroundColor: color });
+    view(parent, 'Open and done tasks per week', ['Week of', 'Open tasks', 'Done tasks'], ws.map((t) => [t.w, t.open, t.done]), () => ({
+      type: 'line',
+      data: { labels: ws.map((t) => t.w), datasets: [line('Open tasks', 'open', c1), line('Done tasks', 'done', c2)] },
+      options: { maintainAspectRatio: false, animation: false, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } },
+    }));
+  }
+
   const critRows = (m) => [...m.crit].sort((a, b) => a.effect + a.none - (b.effect + b.none));
 
-  // 7. Wins per criterion, with and without effect, gaps first.
+  // 8. Wins per criterion, with and without effect, gaps first.
   function criteria(parent, m) {
     const cs = critRows(m);
     const rows = cs.map((c) => [c.name, c.effect, c.none, c.effect + c.none]);
@@ -245,7 +257,7 @@
       bars(cs.map((c) => c.name), [['With effect', cs.map((c) => c.effect)], ['Without effect', cs.map((c) => c.none)]]), barHeight(cs.length));
   }
 
-  // 8. Wins per month by kind; a win without a known kind counts as "none".
+  // 9. Wins per month by kind; a win without a known kind counts as "none".
   function months(parent, m) {
     const ms = [];
     for (let d = m.since.slice(0, 7); d <= today.slice(0, 7); d = new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7), 1)).toISOString().slice(0, 7)) ms.push(d);
@@ -255,7 +267,7 @@
     view(parent, 'Wins per month by kind', ['Month', ...kinds], rows, () => bars(ms, kinds.map((k) => [k, ms.map((mo) => count(mo, k))]), false));
   }
 
-  // 9. Open commitments both ways per person, of any date.
+  // 10. Open commitments both ways per person, of any date.
   // The Overview shows the tiles at its top, so its commitments view leaves them out.
   function commitments(parent, m, withTiles = true) {
     if (withTiles) tiles(parent, m);
@@ -278,7 +290,7 @@
     list('Below target', m.crit.filter((c) => !c.effect && c.none).map((c) => `${c.name}: wins ${c.none}, none with effect`), 'No criterion has only wins without effect.');
   }
 
-  // 10. Every decision of a project note, of any date, newest first and undated last, filtered by project.
+  // 11. Every decision of a project note, of any date, newest first and undated last, filtered by project.
   function decisions(parent) {
     const title = 'Decisions, newest first';
     const sec = el('section', {}, el('h2', { textContent: title }));
@@ -296,7 +308,7 @@
   }
 
   const TABS = {
-    overview: ['Overview', (p, m) => [tiles, lastContact, perPerson, weekly, matrix, graph, projects, criteria, months, (q, n) => commitments(q, n, false)].forEach((f) => f(p, m))],
+    overview: ['Overview', (p, m) => [tiles, lastContact, perPerson, weekly, matrix, graph, projects, tasks, criteria, months, (q, n) => commitments(q, n, false)].forEach((f) => f(p, m))],
     review: ['Next review', (p, m) => [review, criteria, lastContact, perPerson, commitments].forEach((f) => f(p, m))],
     decisions: ['Decisions', (p) => decisions(p)],
   };

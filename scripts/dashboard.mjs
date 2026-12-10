@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 // The dashboard: one static page of people, projects, wins and criteria, written outside the vault.
-//   node scripts/dashboard.mjs          read the vault, write $SECOND_BRAIN_HOME/dashboard.html with mode 0600, print its path
+//   node scripts/dashboard.mjs          read the vault, write $SECOND_BRAIN_HOME/dashboard.html with mode 0600, append the day's
+//                                       task counts to $SECOND_BRAIN_HOME/tasks.csv, print the page's path
 //   node scripts/dashboard.mjs --json   print the data the page embeds as JSON and write no file
 // The page holds names, dates, counts, the fixed values of fields and the text of each decision: no log, task or win
 // text, and no aliases or mail addresses outside a decision's text. It inlines the libraries of vendor/ and
 // scripts/dashboard-page.js, allows only them by hash and loads nothing.
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { configPath, DUE, homeDir, isDate, levels, loadConfig, localDate, uncomment } from './vault.mjs';
@@ -127,7 +128,7 @@ function collect(vault, today) {
   // Per project note: its status, the due dates of its open tasks and its last dated line's date.
   const state = projectNotes.map((n) => {
     const status = frontMatter(n.text).status;
-    return { status: STATUSES.includes(status) ? status : null, tasks: [], last: null };
+    return { status: STATUSES.includes(status) ? status : null, tasks: [], done: 0, last: null };
   });
   const decisions = [];
 
@@ -216,6 +217,7 @@ function collect(vault, today) {
             s.tasks.push(t);
             open.push(t);
           }
+          if (h2 === 'Tasks' && (item[1] === 'x' || item[1] === 'X')) s.done++;
         }
         for (const dir of ['owe', 'wait']) {
           if (!f[dir]) continue;
@@ -250,8 +252,8 @@ function collect(vault, today) {
     today,
     people: people.map(({ name, org = null, relation = null }) => ({ name, org, relation })),
     projects: projects.map((name, j) => {
-      const { status, tasks, last } = state[j];
-      return { name, status, open: tasks.length, overdue: tasks.filter((t) => t.due && t.due < today).length, last };
+      const { status, tasks, done, last } = state[j];
+      return { name, status, open: tasks.length, overdue: tasks.filter((t) => t.due && t.due < today).length, done, last };
     }),
     // Newest first and undated last. A note appends new lines, so one date and the undated keep the notes' order reversed.
     decisions: decisions.reverse().sort((a, b) => (b.d ?? '').localeCompare(a.d ?? '')),
@@ -278,6 +280,24 @@ select{font:inherit}.muted{color:var(--muted)}
 table{border-collapse:collapse;margin:.5rem 0;font-size:.9rem}caption{text-align:left;color:var(--muted)}
 th,td{border-bottom:1px solid var(--grid);padding:.2rem .6rem;text-align:left}td.n{text-align:right}
 .__________cytoscape_container{position:relative}`;
+
+// A row of tasks.csv: date, open tasks, done tasks.
+const TREND_ROW = /^(\d{4}-\d{2}-\d{2}),(\d+),(\d+)$/;
+
+// The open and done tasks per week, Monday first, from the last row of each week up to today. A row in another form is
+// left out, so a hand edit cannot stop the page.
+function trend(csv, today) {
+  const weeks = new Map();
+  for (const line of csv.split(/\r?\n/)) {
+    const m = line.match(TREND_ROW);
+    if (!m || !isDate(m[1]) || m[1] > today) continue;
+    const day = new Date(`${m[1]}T00:00:00Z`);
+    day.setUTCDate(day.getUTCDate() - ((day.getUTCDay() + 6) % 7));
+    const w = day.toISOString().slice(0, 10);
+    if (!weeks.has(w) || m[1] >= weeks.get(w).d) weeks.set(w, { d: m[1], open: Number(m[2]), done: Number(m[3]) });
+  }
+  return [...weeks].sort(([a], [b]) => a.localeCompare(b)).map(([w, { open, done }]) => ({ w, open, done }));
+}
 
 const hash = (text) => `'sha256-${createHash('sha256').update(text, 'utf8').digest('base64')}'`;
 
@@ -314,7 +334,14 @@ function main(args) {
   const home = realpathSync.native(homeDir());
   const up = relative(realpathSync.native(config.vault), home);
   if (up.split(sep)[0] !== '..' && !isAbsolute(up)) throw new Error(`the config folder ${home} lies in the vault; the dashboard is written outside the vault only`);
-  const data = collect(config.vault, localDate());
+  const today = localDate();
+  const data = collect(config.vault, today);
+  // Done tasks carry no date, so the trend comes from the counts each run appends; --json shows today's row unwritten.
+  const history = join(home, 'tasks.csv');
+  const csv = read(history);
+  const count = (k) => data.projects.reduce((n, p) => n + p[k], 0);
+  const row = `${csv && !csv.endsWith('\n') ? '\n' : ''}${today},${count('open')},${count('done')}\n`;
+  data.trend = trend(csv + row, today);
   if (json) return JSON.stringify(data);
   const html = page(data);
   const out = join(home, 'dashboard.html');
@@ -327,6 +354,7 @@ function main(args) {
     rmSync(tmp, { force: true });
     throw e;
   }
+  appendFileSync(history, row, { mode: 0o600 });
   return out;
 }
 
