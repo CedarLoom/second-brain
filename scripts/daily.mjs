@@ -243,8 +243,8 @@ function writeAll(path, flags, text) {
   }
 }
 
-// Changes the note at the vault path: a new note starts as fresh. Returns 'created', true for a replaced note, or false
-// when nothing changed. An existing note is replaced in
+// Changes the note at the vault path: a new note starts as fresh. Returns 'created' for a new note, true for a replaced
+// one, false when nothing changed. An existing note is replaced in
 // one step, and only while it still holds the text the new one was built from; a note edited meanwhile stays as it is.
 function update(vault, name, fresh, change, file) {
   const note = join(vault, name);
@@ -304,7 +304,8 @@ function homeChange(name) {
     const subs = [...rows.keys()].filter((k) => k > start && (end < 0 || k < end) && level[k] === 3);
     const own = name.normalize('NFC');
     if (subs.some((k) => key(rows[k]) === own)) return text;
-    if (/[[\]#^|]/.test(name)) throw new Error(`${name} holds a character a link cannot carry: rename the note to get an entry`);
+    // A heading's key drops .md, so a name ending in it would pose as another project.
+    if (/[[\]#^|]/.test(name) || name.endsWith('.md')) throw new Error(`${name} holds a character a link cannot carry, or ends in .md: rename the note, then add its entry by hand`);
     // Before the next project, else after the section's last text row.
     let at = subs.find((k) => key(rows[k]).localeCompare(own, 'en') > 0) ?? (end < 0 ? rows.length : end);
     while (!subs.includes(at) && !rows[at - 1].trim()) at--;

@@ -701,7 +701,9 @@ function filing(at, names, tag) {
 test('each new project note gets its Tasks embed under Tasks by project in Home.md once, in name order, and no other Home.md changes', () => {
   const { home: dir, at, apply } = scratch();
   // A missing Home.md stays missing; one without the section, or with it only in a code block, stays as it is.
-  assert.equal(apply(filing(at, ['p'], 'a')).status, 0);
+  const none = apply(filing(at, ['p', 'q#'], 'a'));
+  assert.equal(none.status, 0);
+  assert.equal(none.stderr, '');
   assert.equal(existsSync(at('Home.md')), false);
   for (const [k, text] of ['# Home\n\n## Tasks\n', '# Home\n\n```\n## Tasks by project\n```\n'].entries()) {
     writeFileSync(at('Home.md'), text);
@@ -714,10 +716,10 @@ test('each new project note gets its Tasks embed under Tasks by project in Home.
   writeFileSync(at('Home.md'), home);
   let r = apply(filing(at, ['gamma', 'c#'], 'a'));
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stderr, /no Tasks embed of projects\/c#\.md in Home\.md: c# holds a character a link cannot carry/);
+  assert.match(r.stderr, /no Tasks embed of projects\/c#\.md in Home\.md: c# holds a character a link cannot carry, or ends in \.md/);
   assert.equal(readFileSync(at('Home.md'), 'utf8'), `${home}\n### [[projects/gamma|gamma]]\n\n![[projects/gamma#Tasks]]\n`);
-  // A heading written by hand without its alias counts as the project's entry; later text in Home.md stays.
-  const kappa = '### [[projects/kappa]]\n\n![[projects/kappa#Tasks]]\n\n';
+  // A heading written by hand in another link form counts as the project's entry; later text in Home.md stays.
+  const kappa = '###  [[kappa.md]]\n\n![[projects/kappa#Tasks]]\n\n';
   writeFileSync(at('Home.md'), `${readFileSync(at('Home.md'), 'utf8')}\n${kappa}## Notes\n\nKeep this.\n`);
   r = apply(filing(at, ['beta', 'gamma', 'alpha', 'kappa', 'Zulu'], 'b'));
   assert.equal(r.status, 0, r.stderr);
