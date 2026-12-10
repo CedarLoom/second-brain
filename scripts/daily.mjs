@@ -313,7 +313,7 @@ function homeEntry(vault, note) {
   const name = note.slice('projects/'.length, -3);
   try {
     if (/[[\]#^|]/.test(name)) throw new Error(`${name} holds a character a link cannot carry`);
-    if (update(vault, 'Home.md', null, homeChange(name))) console.log(`added ${note} to Home.md`);
+    if (update(vault, 'Home.md', null, homeChange(name))) console.log(`Tasks embed of ${note} in Home.md`);
   } catch (e) {
     console.error(`second-brain: no Tasks embed of ${note} in Home.md: ${e.message}`);
   }

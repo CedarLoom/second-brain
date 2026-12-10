@@ -699,7 +699,7 @@ function filing(at, names, tag) {
 }
 
 test('each new project note gets its Tasks embed under Tasks by project in Home.md once, in name order, and no other Home.md changes', () => {
-  const { at, apply } = scratch();
+  const { home: dir, at, apply } = scratch();
   // A missing Home.md stays missing; one without the section, or with it only in a code block, stays as it is.
   assert.equal(apply(filing(at, ['p'], 'a')).status, 0);
   assert.equal(existsSync(at('Home.md')), false);
@@ -718,7 +718,18 @@ test('each new project note gets its Tasks embed under Tasks by project in Home.
   const entry = (n) => `### [[projects/${n}|${n}]]\n\n![[projects/${n}#Tasks]]\n\n`;
   const want = `${home}\n${entry('alpha')}${entry('beta')}### [[projects/delta]]\n\n![[projects/delta#Tasks]]\n\n${entry('gamma')}${entry('Zulu')}## Notes\n\nKeep this.\n`;
   assert.equal(readFileSync(at('Home.md'), 'utf8'), want);
-  // Notes that exist add no entry again.
-  assert.equal(apply(filing(at, ['alpha', 'Zulu'], 'c')).status, 0);
+  // Notes that exist add no entry, also one without an entry, such as p from before Home.md had the section.
+  assert.equal(apply(filing(at, ['alpha', 'Zulu', 'p'], 'c')).status, 0);
   assert.equal(readFileSync(at('Home.md'), 'utf8'), want);
+  // A symlinked Home.md is not written through; the run files the new note and goes on.
+  const outside = join(dir, 'Home-outside.md');
+  writeFileSync(outside, want);
+  rmSync(at('Home.md'));
+  symlinkSync(outside, at('Home.md'));
+  r = apply(filing(at, ['omega'], 'a'));
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stderr, /no Tasks embed of projects\/omega\.md in Home\.md/);
+  assert.equal(readFileSync(outside, 'utf8'), want);
+  assert.equal(existsSync(at('projects/omega.md')), true);
+  assert.equal(existsSync(at('inbox/omega-a.txt')), false);
 });
