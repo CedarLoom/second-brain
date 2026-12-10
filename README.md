@@ -183,11 +183,11 @@ Then start a new conversation.
 
 ## First use
 
-Run the brain-setup skill: `/second-brain:brain-setup` in Claude Code, `$brain-setup` in Codex or `/brain-setup` in Antigravity. This basic setup asks only for the vault folder, suggesting `~/second-brain`, and switches on the packs marked `setup: on`. It then names the rounds that the full setup adds.
+Run the brain-setup skill: `/second-brain:brain-setup` in Claude Code, `$brain-setup` in Codex or `/brain-setup` in Antigravity. This basic setup asks only for the vault folder, suggesting `~/second-brain`, and whether skills may use the web, and switches on the packs marked `setup: on`. It then names the rounds that the full setup adds.
 
 On a first setup, add `full` to the command (`/second-brain:brain-setup full`, `$brain-setup full` or `/brain-setup full`) to run every round. It asks, one round at a time, for:
 
-1. The vault folder. It writes the config and creates the vault.
+1. The vault folder and whether skills may use the web. It writes the config, with [`offline`](#config) set after a no, and creates the vault.
 2. The template packs. It lists them with their summaries and pre-selects those marked `setup: on`; a pack marked `setup: off`, such as `crm`, is switched on only after your yes.
 3. The setup of each pack you chose, in the config's order. The `worklog` pack asks for your goals with their target dates and the people who should see your work, written to `goals.md`. Person notes come only from the setup of the `crm` pack.
 4. Your employer's documents, read by the employer skill: the rules that bear on the vault go into `rules.md` under `## Employer rules`, your review criteria into `goals.md` under `## Review criteria`. You may skip this round.
@@ -246,7 +246,7 @@ On macOS the vault may not be under `~/Desktop` or `~/Documents`. macOS privacy 
 
 | Claude Code | Codex | Antigravity | Does |
 |---|---|---|---|
-| `/second-brain:brain-setup [full]` | `$brain-setup [full]` | `/brain-setup [full]` | Sets up or changes your second brain. The basic setup asks only for the vault folder and switches on the default packs; `full` runs every round: the vault folder, the packs and their setup, your employer's rules and review criteria, your rules, and Obsidian |
+| `/second-brain:brain-setup [full]` | `$brain-setup [full]` | `/brain-setup [full]` | Sets up or changes your second brain. The basic setup asks only for the vault folder and whether skills may use the web, and switches on the default packs; `full` runs every round: the vault folder, the packs and their setup, your employer's rules and review criteria, your rules, and Obsidian |
 | `/second-brain:employer` | `$employer` | `/employer` | Reads the company documents you name (file, URL or pasted text) and notes, with sources, the employer rules in `rules.md` and your review criteria in `goals.md`. A rerun shows what changed and writes after your yes |
 | `/second-brain:dig <question>` | `$dig <question>` | `/dig <question>` | Researches the question and writes `research/<date>-<slug>.md` with its sources, linked from the project note. A question about an error gets `research/fix-<slug>.md`, titled with the error text: the cause, the fix and the sources |
 | `/second-brain:ask <question>` | `$ask <question>` | `/ask <question>` | Answers the question from the vault alone, citing the note and line behind each claim, or says that the vault holds no answer |
@@ -398,6 +398,7 @@ The config is `config.json` in the folder `$SECOND_BRAIN_HOME`, by default `~/.c
 - `thresholds`: numbers of 0 or more that the plugin's features read. The Health check reads `inboxDays` (default 7), `staleProjectDays` (90), `undatedTaskDays` (90), `overdueTaskDays` (30), `quietPersonDays` (180) and `noteLines` (1000).
 - `templates`: the ids of the template packs that are on. The session start names them in this order. A missing key means none.
 - `sessions`: which sessions leave a [session pointer](#session-pointers). A missing key means every session. `"off"` means none. `{"allow": ["~/work/web-shop", "/srv/api"]}` means only a session whose every folder lies in a listed folder or below it: the folder it ends in, on Claude Code also the folder it started in, and on Antigravity each workspace folder. Each listed folder is an absolute path or starts with `~/`. Folders are compared with symlinks resolved and as text otherwise: write each in the case the agent reports, or its sessions leave no pointer. A `..` in a listed folder drops the name before it as text, even when that name is a symlink. A listed folder that no longer resolves matches no session. Any other value stops the plugin's scripts with an error, so no pointer is written.
+- `offline`: `true` stops the skills that use the web before any network call, with the reason: dig stops at its start, and employer fetches no URL and asks for a file or pasted text instead. A missing key or `false` allows the web. Any other value stops the plugin's scripts with an error. It binds these two skills alone, not your agent's own tools: where notes may not leave approved systems, also limit the agent's web access in its own settings. Setup asks once; switch it with `node scripts/vault.mjs offline on` or `off`, which keeps the other keys.
 
 ## Templates
 

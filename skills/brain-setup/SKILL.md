@@ -1,6 +1,6 @@
 ---
 name: brain-setup
-description: Set up or change your second brain. A basic setup asks only for the vault folder and switches on the default template packs; `full` runs every round: the vault folder, the template packs and their setup, your employer's rules and review criteria, your rules, and Obsidian.
+description: Set up or change your second brain. A basic setup asks only for the vault folder and whether skills may use the web, and switches on the default template packs; `full` runs every round: the vault folder, the template packs and their setup, your employer's rules and review criteria, your rules, and Obsidian.
 disable-model-invocation: true
 ---
 
@@ -26,7 +26,9 @@ A rerun is a setup where the session start context names the vault, or where rou
 
 ## 1. Vault folder
 
-Ask for the vault folder and suggest `~/second-brain`. Run `node vault.mjs init --vault <path>`. On an error, tell the user its reason and ask again.
+Ask for the vault folder and suggest `~/second-brain`. Ask once whether the skills may use the web: dig researches on the web, and employer fetches the URLs the user names. Answer no where notes may not leave approved systems.
+
+Run `node vault.mjs init --vault <path>`, with `--offline` added after a no. On an error, tell the user its reason and ask again for the folder; keep the web answer.
 
 Done when the script prints the vault path.
 
