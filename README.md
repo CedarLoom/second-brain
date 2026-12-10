@@ -416,6 +416,19 @@ alias claude-private='SECOND_BRAIN_HOME="$HOME/.config/second-brain-private" cla
 
 In a `claude-private` session, the agent sets up and uses the second vault. Sessions started without the variable keep using the first one.
 
+## Backups and sync
+
+The vault is the only copy of your notes, and the daily run changes it every day while nobody watches. Back it up with version history, so you can restore a note as it was before a run: for example a git repository of the vault folder that you commit to every day, or your system backup, such as Time Machine on macOS. A git repository in the vault folder shares the notes' disk: push it to a private remote, or keep another copy off the device. A sync service alone is no backup: it copies a deleted or broken note to every device.
+
+The vault holds notes on people and content from your employer. Keep its backup in a private repository or encrypt it, and follow your employer's rules on where their content may go.
+
+Sync the vault with one sync service only, and schedule the daily run on one machine only, as [Open the vault in Obsidian](docs/obsidian.md#while-obsidian-is-open) explains. Two machines that run it on one synced vault both file and move the same inbox files.
+
+These files stay on each machine and never go into the vault, its sync or its repository:
+
+- The config folder (`$SECOND_BRAIN_HOME`), with `config.json`, `dashboard.html` and the daily plan `daily-plan.json`. Each machine has its own config folder; keep it outside the vault.
+- The session transcripts that the [session pointers](#session-pointers) name. They stay where the agent saved them, such as `~/.claude/projects/`. A pointer holds only the path, so on another machine it names a file that is not there.
+
 ## Your responsibility
 
 What goes into the vault is your responsibility, under your employer's rules. The tool does not check it beyond the rules you give it in `rules.md`.
