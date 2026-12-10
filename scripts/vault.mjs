@@ -6,7 +6,7 @@
 //   node scripts/vault.mjs templates [add|remove <id>]   list the template packs, or switch one on or off
 //   node scripts/vault.mjs inbox <project|general> <file|folder>...   copy the files into inbox/<project>/ or inbox/general/, print each path
 //   node scripts/vault.mjs inbox <project|general> --text   save standard input there as <date>.md, print its path
-import { closeSync, constants, copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, copyFileSync, existsSync, fchmodSync, futimesSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -306,11 +306,17 @@ function updateConfig(change) {
   return raw;
 }
 
-// Writes the data to a file that must be new; a write that fails halfway leaves no short file.
-function writeNew(dest, data) {
-  const fd = openSync(dest, 'wx');
+// Writes the data to a file that must be new, with the mode and times of the stats `like` when given; a write that fails
+// halfway leaves no short file.
+export function writeNew(dest, data, like) {
+  const fd = openSync(dest, 'wx', like ? like.mode & 0o777 : 0o666);
   try {
     writeFileSync(fd, data);
+    // The open's mode passes the umask, so the copy never opens wider; fchmod then sets the original's mode exactly.
+    if (like) {
+      fchmodSync(fd, like.mode & 0o777);
+      futimesSync(fd, like.atime, like.mtime);
+    }
   } catch (e) {
     unlinkSync(dest);
     throw e;
