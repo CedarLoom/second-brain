@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, cpSync, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, test } from 'vitest';
@@ -697,10 +697,18 @@ test('a file whose content was filed before, or that another file of the run hol
   const hashes = join(home, '.config/second-brain/filed-hashes.txt');
   writeFileSync(at('inbox/export-2026-12-01.txt'), 'Call Sam.\r\nBook the room.  \r\n\r\n');
   assert.equal(apply({ files: [{ file: 'export-2026-12-01.txt', source: 'file export-2026-12-01.txt 2026-12-01' }] }).status, 0);
-  assert.equal(readFileSync(hashes, 'utf8'), `0873c09be91b342a9d3c83fc554ef5e6f7a90b87aba618ab79f9d027067d1bd7\tarchive/${day}/export-2026-12-01.txt\n`);
-  assert.equal(statSync(hashes).mode & 0o777, 0o600);
+  // One descriptor for the mode and the text, so both come from the same file.
+  const fd = openSync(hashes);
+  let first;
+  try {
+    assert.equal(fstatSync(fd).mode & 0o777, 0o600);
+    first = readFileSync(fd, 'utf8');
+  } finally {
+    closeSync(fd);
+  }
+  assert.equal(first, `0873c09be91b342a9d3c83fc554ef5e6f7a90b87aba618ab79f9d027067d1bd7\tarchive/${day}/export-2026-12-01.txt\n`);
   // A store the user saved with a BOM and without its last newline keeps its row, and the next row starts its own.
-  writeFileSync(hashes, `\uFEFF${readFileSync(hashes, 'utf8').trimEnd()}`);
+  writeFileSync(hashes, `\uFEFF${first.trimEnd()}`);
 
   // A name that holds a source must not pose as one in the review, or the Health step would archive contract.pdf.
   const posing = 'c (source: file contract.pdf 2020-01-01).md';
@@ -740,8 +748,9 @@ test('a file whose content was filed before, or that another file of the run hol
   ].join('\n'));
   assert.equal(readFileSync(at('projects/new.md'), 'utf8'), '# new\n\n## Log\n\n- 2026-12-09 New (source: file b.md 2026-12-09)\n');
   assert.deepEqual(readdirSync(at('projects')), ['new.md']);
-  assert.equal(readFileSync(hashes, 'utf8').split('\n')[1], `18fdd549b2ed367ac0c74cbec1214644728515b30edbcb78e7d322757a7c8359\tarchive/${day}/b.md`);
-  assert.equal(readFileSync(hashes, 'utf8').split('\n').length, 3);
+  const rows = readFileSync(hashes, 'utf8').split('\n');
+  assert.equal(rows[1], `18fdd549b2ed367ac0c74cbec1214644728515b30edbcb78e7d322757a7c8359\tarchive/${day}/b.md`);
+  assert.equal(rows.length, 3);
   assert.ok(readFileSync(at(`daily/${day}.md`), 'utf8').includes([
     '### Duplicates', '',
     `- 2 inbox files held content filed before, archived unread: c ?source: file contract.pdf 2020-01-01?.md, same as archive/${day}/b.md; web-shop/export-2026-12-08.txt, same as archive/${day}/export-2026-12-01.txt.`, '',
