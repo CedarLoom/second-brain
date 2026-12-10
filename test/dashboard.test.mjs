@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { closeSync, fstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, fstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, test } from 'vitest';
@@ -228,8 +228,11 @@ test('the first run creates tasks.csv readable only by its owner', () => {
   const { home, run } = scratch();
   assert.equal(run('dashboard.mjs').status, 0);
   const csv = join(home, 'config/tasks.csv');
-  assert.equal(statSync(csv).mode & 0o777, 0o600);
-  assert.match(readFileSync(csv, 'utf8'), /^\d{4}-\d{2}-\d{2},0,0\n$/);
+  // One descriptor for the mode and the text, so both come from the same file.
+  const fd = openSync(csv);
+  assert.equal(fstatSync(fd).mode & 0o777, 0o600);
+  assert.match(readFileSync(fd, 'utf8'), /^\d{4}-\d{2}-\d{2},0,0\n$/);
+  closeSync(fd);
 });
 
 test('a meeting names a person in another Unicode form of the same name', () => {
