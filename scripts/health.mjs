@@ -321,8 +321,8 @@ export function check(vault, config, { date = localDate(), all = false, filed = 
   }
 
   // Sync conflict copies, with the note each belongs to; archive/ and the files a rule kept out are not the user's notes.
-  // The inbox files hold dot files walk() leaves out.
-  const named = new Set([...files, ...[...inbox.keys()].map((n) => `inbox/${n}`)]);
+  // The listed inbox files hold dot files walk() and the inbox map leave out.
+  const named = new Set([...files, ...listed.map((n) => `inbox/${n}`)]);
   for (const path of [...named].filter((p) => !/^(archive|inbox\/skipped)\//i.test(p) && CONFLICT.test(basename(p))).sort()) {
     find('conflict-copy', path, path.replace(CONFLICT, ''));
   }

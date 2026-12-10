@@ -106,7 +106,7 @@ function checkPlan(vault, plan, active) {
       const w = `${at}.add[${j}]`;
       const note = oneLine(a?.note, `${w}.note`);
       const m = note.match(/^(projects|people|daily)\/([^/\\]+)\.md$/);
-      if (CONFLICT.test(m?.[2] ?? '')) throw new Error(`${w}.note is a sync conflict copy: merge it by hand: ${note}`);
+      if (CONFLICT.test(basename(note))) throw new Error(`${w}.note is a sync conflict copy: merge it by hand: ${note}`);
       if (!m || m[2].startsWith('.')) throw new Error(`${w}.note must be projects/<name>.md, people/<name>.md or daily/<date>.md: ${note}`);
       if (m[1] === 'daily' && !isDate(m[2])) throw new Error(`${w}.note must name a date YYYY-MM-DD: ${note}`);
       if (m[1] === 'people' && !crm) throw new Error(`${w}.note: people/ notes are written only while the crm pack is on`);

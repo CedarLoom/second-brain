@@ -665,8 +665,11 @@ test('a sync conflict copy stays in the inbox, unfiled and counted, and every He
     '- Conflict copy: inbox/general/call.sync-conflict-20261209-101500-ABCDEFG.txt, a second version of inbox/general/call.txt; merge them by hand.',
   ];
   const block = () => readFileSync(at(`daily/${today()}.md`), 'utf8').split('### Health\n\n').at(-1).split('\n');
-  const r = apply({ files: [good] });
+  // A marker before an inner extension makes no copy: a note may be named so.
+  const draft = 'projects/a (Conflicted copy).draft.md';
+  const r = apply({ files: [{ ...good, add: [...good.add, { note: draft, heading: 'Log', lines: ['- 2026-12-09 Draft'] }] }] });
   assert.equal(r.status, 0, r.stderr);
+  assert.match(readFileSync(at(draft), 'utf8'), /- 2026-12-09 Draft/);
   assert.match(r.stdout, /files left in inbox\/: 4\n$/);
   assert.equal(readFileSync(at(`inbox/${copy}`), 'utf8'), 'text');
   assert.deepEqual(block().filter((l) => l.startsWith('- Conflict')), lines);
