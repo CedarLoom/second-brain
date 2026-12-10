@@ -2,7 +2,7 @@
 
 ## Commands
 
-Commands run on the host. The dev container in `.devcontainer/` holds the toolchain for a contributor who wants it isolated: `devcontainer up --docker-path podman --workspace-folder .`, then `devcontainer exec --docker-path podman --workspace-folder . <command>`, starting with `pnpm install`. Git runs on the host: the container mounts the git metadata read-only. An agent starts the container only from the config on main, since `initializeCommand` runs on the host.
+Commands run on the host. The dev container in `.devcontainer/` holds the toolchain for a contributor who wants it isolated: `devcontainer up --docker-path podman --workspace-folder .`, then `devcontainer exec --docker-path podman --workspace-folder . <command>`, starting with `pnpm install`. The container mounts the project read-only and keeps `node_modules` in its own volume: edits and git stay on the host. Start it with the `devcontainer` CLI, not from an editor: an editor that attaches forwards host credentials such as its SSH agent. An agent starts the container only from the config on main, since that config decides what the container mounts and what runs on the host.
 
 - `pnpm install`: installs the dev dependencies of the tests.
 - `pnpm test`: the changed-files check, the manifest lint and the scripts' tests, under Vitest. CI runs it in `.github/workflows/checks.yml` on Linux and macOS, Node.js 22 and 26.
