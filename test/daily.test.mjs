@@ -709,14 +709,20 @@ test('each new project note gets its Tasks embed under Tasks by project in Home.
     assert.equal(r.status, 0, r.stderr);
     assert.equal(readFileSync(at('Home.md'), 'utf8'), text);
   }
+  // The template's section at the end of the file gets the first entry; a name no link can carry gets none.
   const home = readFileSync(join(root, 'obsidian/Home.md'), 'utf8');
-  writeFileSync(at('Home.md'), `${home}\n### [[projects/delta]]\n\n![[projects/delta#Tasks]]\n\n## Notes\n\nKeep this.\n`);
-  let r = apply(filing(at, ['gamma'], 'a'));
+  writeFileSync(at('Home.md'), home);
+  let r = apply(filing(at, ['gamma', 'c#'], 'a'));
   assert.equal(r.status, 0, r.stderr);
-  r = apply(filing(at, ['beta', 'gamma', 'alpha', 'delta', 'Zulu'], 'b'));
+  assert.match(r.stderr, /no Tasks embed of projects\/c#\.md in Home\.md: c# holds a character a link cannot carry/);
+  assert.equal(readFileSync(at('Home.md'), 'utf8'), `${home}\n### [[projects/gamma|gamma]]\n\n![[projects/gamma#Tasks]]\n`);
+  // A heading written by hand without its alias counts as the project's entry; later text in Home.md stays.
+  const kappa = '### [[projects/kappa]]\n\n![[projects/kappa#Tasks]]\n\n';
+  writeFileSync(at('Home.md'), `${readFileSync(at('Home.md'), 'utf8')}\n${kappa}## Notes\n\nKeep this.\n`);
+  r = apply(filing(at, ['beta', 'gamma', 'alpha', 'kappa', 'Zulu'], 'b'));
   assert.equal(r.status, 0, r.stderr);
   const entry = (n) => `### [[projects/${n}|${n}]]\n\n![[projects/${n}#Tasks]]\n\n`;
-  const want = `${home}\n${entry('alpha')}${entry('beta')}### [[projects/delta]]\n\n![[projects/delta#Tasks]]\n\n${entry('gamma')}${entry('Zulu')}## Notes\n\nKeep this.\n`;
+  const want = `${home}\n${entry('alpha')}${entry('beta')}${entry('gamma')}${kappa}${entry('Zulu')}## Notes\n\nKeep this.\n`;
   assert.equal(readFileSync(at('Home.md'), 'utf8'), want);
   // Notes that exist add no entry, also one without an entry, such as p from before Home.md had the section.
   assert.equal(apply(filing(at, ['alpha', 'Zulu', 'p'], 'c')).status, 0);

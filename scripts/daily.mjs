@@ -243,7 +243,8 @@ function writeAll(path, flags, text) {
   }
 }
 
-// Changes the note at the vault path: a new note starts as fresh. Returns whether it wrote. An existing note is replaced in
+// Changes the note at the vault path: a new note starts as fresh. Returns 'created', true for a replaced note, or false
+// when nothing changed. An existing note is replaced in
 // one step, and only while it still holds the text the new one was built from; a note edited meanwhile stays as it is.
 function update(vault, name, fresh, change, file) {
   const note = join(vault, name);
@@ -258,7 +259,7 @@ function update(vault, name, fresh, change, file) {
     } catch (e) {
       throw e.code === 'EEXIST' ? changed : e;
     }
-    return true;
+    return 'created';
   }
   // The copy carries the note's mode.
   // shortcut: the replaced note loses its creation time and extended attributes (macOS Finder tags), which Node cannot copy; write in place with a backup if notes carry them.
@@ -287,7 +288,11 @@ function archiveDir(vault, date, folder) {
 // project heading whose name sorts after it. A missing note, a note without the section or with a heading of the project stays as it is.
 function homeChange(name) {
   const heading = `### [[projects/${name}|${name}]]`;
-  const key = (row) => (row.trim().match(/^### \[\[projects\/([^|\]]*)/)?.[1] ?? row.trim().slice(4)).normalize('NFC');
+  // A project heading by its link target, with or without projects/ and .md; any other heading by its text.
+  const key = (row) => {
+    const body = row.trim().replace(/^###\s+/, '');
+    return (body.match(/^\[\[(?:projects\/)?([^|\]#^]*?)(?:\.md)?[|\]#^]/)?.[1] ?? body).normalize('NFC');
+  };
   return (text) => {
     if (text === null) return null;
     const rows = (text.endsWith('\n') ? text : `${text}\n`).split('\n');
@@ -299,6 +304,7 @@ function homeChange(name) {
     const subs = [...rows.keys()].filter((k) => k > start && (end < 0 || k < end) && level[k] === 3);
     const own = name.normalize('NFC');
     if (subs.some((k) => key(rows[k]) === own)) return text;
+    if (/[[\]#^|]/.test(name)) throw new Error(`${name} holds a character a link cannot carry: rename the note to get an entry`);
     // Before the next project, else after the section's last text row.
     let at = subs.find((k) => key(rows[k]).localeCompare(own, 'en') > 0) ?? (end < 0 ? rows.length : end);
     while (!subs.includes(at) && !rows[at - 1].trim()) at--;
@@ -312,7 +318,6 @@ function homeChange(name) {
 function homeEntry(vault, note) {
   const name = note.slice('projects/'.length, -3);
   try {
-    if (/[[\]#^|]/.test(name)) throw new Error(`${name} holds a character a link cannot carry`);
     if (update(vault, 'Home.md', null, homeChange(name))) console.log(`Tasks embed of ${note} in Home.md`);
   } catch (e) {
     console.error(`second-brain: no Tasks embed of ${note} in Home.md: ${e.message}`);
@@ -332,9 +337,9 @@ function apply(vault, files, date) {
         return t;
       }, text);
       // shortcut: a stop between the new note and its Home.md entry leaves the entry out; the user adds it by hand.
-      const created = note.startsWith('projects/') && readNote(join(vault, note), note) === null;
-      if (update(vault, note, mine[0].fresh, change, file)) console.log(`added ${file} to ${note}`);
-      if (created) homeEntry(vault, note);
+      const wrote = update(vault, note, mine[0].fresh, change, file);
+      if (wrote) console.log(`added ${file} to ${note}`);
+      if (wrote === 'created' && note.startsWith('projects/')) homeEntry(vault, note);
     }
     console.log(`archived ${file} to ${relative(vault, moveInto(path, dir))}`);
   }
