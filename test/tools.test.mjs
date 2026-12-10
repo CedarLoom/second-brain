@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -35,7 +35,12 @@ function setup(plugins = []) {
     chmodSync(join(bin, name), 0o755);
   };
   const calls = (name) => (existsSync(join(home, `${name}.calls`)) ? readFileSync(join(home, `${name}.calls`), 'utf8') : null);
-  return { home, vault: join(home, 'brain'), run, command, calls };
+  // The opener runs detached, so its record may land after the script exits.
+  const opened = (name, n) => {
+    for (let i = 0; i < 100 && (calls(name) ?? '').split('\n').length <= n; i++) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    return calls(name).split('\n')[n - 1];
+  };
+  return { home, vault: join(home, 'brain'), run, command, calls, opened };
 }
 
 test('the manifest names, per platform, how to detect, install and verify each tool, without sudo', () => {
@@ -104,13 +109,13 @@ test('install runs the install command, then the verify command, and fails when 
 });
 
 test('open uses the vault URI only for a vault Obsidian knows, and leaves Obsidian\'s vault list as it was', () => {
-  const { home, run, command, calls } = setup();
+  const { home, run, command, opened } = setup();
   const opener = process.platform === 'darwin' ? 'open' : 'xdg-open';
   command(opener);
   assert.equal(run('vault.mjs', 'init', '--vault', '~/my brain').status, 0);
   const r = run('obsidian.mjs', 'open');
   assert.equal(r.status, 0, r.stderr);
-  assert.equal(calls(opener), 'obsidian://choose-vault\n');
+  assert.equal(opened(opener, 1), 'obsidian://choose-vault');
   assert.match(r.stdout, /Open folder as vault and pick .*my brain/);
 
   const registry = join(home, process.platform === 'darwin' ? 'Library/Application Support/obsidian' : '.config/obsidian', 'obsidian.json');
@@ -119,13 +124,27 @@ test('open uses the vault URI only for a vault Obsidian knows, and leaves Obsidi
   writeFileSync(registry, list);
   const known = run('obsidian.mjs', 'open');
   assert.equal(known.status, 0, known.stderr);
-  assert.equal(calls(opener).split('\n')[1], `obsidian://open?path=${encodeURIComponent(join(home, 'my brain'))}`);
+  assert.equal(opened(opener, 2), `obsidian://open?path=${encodeURIComponent(join(home, 'my brain'))}`);
   assert.equal(readFileSync(registry, 'utf8'), list);
 
   // A vault inside one Obsidian knows would open as that one, so it gets the vault list.
   writeFileSync(registry, JSON.stringify({ vaults: { a1b2c3d4e5f6a7b8: { path: home } } }));
   assert.equal(run('obsidian.mjs', 'open').status, 0);
-  assert.equal(calls(opener).split('\n')[2], 'obsidian://choose-vault');
+  assert.equal(opened(opener, 3), 'obsidian://choose-vault');
+});
+
+test('open names a vault behind a symlink by the path Obsidian knows it by', () => {
+  const { home, run, command, opened } = setup();
+  const opener = process.platform === 'darwin' ? 'open' : 'xdg-open';
+  command(opener);
+  mkdirSync(join(home, 'real/brain'), { recursive: true });
+  symlinkSync(join(home, 'real/brain'), join(home, 'brain'));
+  assert.equal(run('vault.mjs', 'init', '--vault', '~/brain').status, 0);
+  const registry = join(home, process.platform === 'darwin' ? 'Library/Application Support/obsidian' : '.config/obsidian', 'obsidian.json');
+  mkdirSync(join(registry, '..'), { recursive: true });
+  writeFileSync(registry, JSON.stringify({ vaults: { a1b2c3d4e5f6a7b8: { path: join(home, 'real/brain') } } }));
+  assert.equal(run('obsidian.mjs', 'open').status, 0);
+  assert.equal(opened(opener, 1), `obsidian://open?path=${encodeURIComponent(join(home, 'real/brain'))}`);
 });
 
 test('the health check lists each optional tool as information, not as a finding', () => {
@@ -212,7 +231,7 @@ test('settings the user changed are kept and named, never overwritten', () => {
     'kept .obsidian/plugins/obsidian-tasks-plugin: Tasks is already there',
     'kept the Tasks settings: taskFormat is not set, so the default, not "dataview"; change it in the Tasks settings',
     'installed Dataview 0.5.68 in .obsidian/plugins/dataview',
-    'kept .obsidian/community-plugins.json: switch on Tasks and Dataview under Settings > Community plugins',
+    'switch on Tasks and Dataview under Settings > Community plugins',
     '',
   ].join('\n'));
   const after = snapshot(join(vault, '.obsidian'));
@@ -220,12 +239,13 @@ test('settings the user changed are kept and named, never overwritten', () => {
   assert.equal(existsSync(join(vault, '.obsidian/plugins/obsidian-tasks-plugin/data.json')), false);
 });
 
-test('a plugin whose download does not match its pinned SHA-256 is not written', () => {
-  const { vault, run } = setup([tasks(asset('tasks main', '0'.repeat(64)))]);
+test('a plugin whose download does not match its pinned SHA-256 is not written, and the others still install', () => {
+  const { vault, run } = setup([tasks(asset('tasks main', '0'.repeat(64))), dataview]);
   assert.equal(run('vault.mjs', 'init', '--vault', '~/brain').status, 0);
   const r = run('obsidian.mjs', 'plugins');
   assert.equal(r.status, 1);
-  assert.match(r.stderr, /SHA-256 [0-9a-f]{64} is not the pinned 0{64}; nothing written for Tasks/);
-  assert.deepEqual(readdirSync(join(vault, '.obsidian')), ['plugins']);
-  assert.deepEqual(readdirSync(join(vault, '.obsidian/plugins')), []);
+  assert.match(r.stderr, /failed: .*: SHA-256 [0-9a-f]{64} is not the pinned 0{64}; nothing written for Tasks\ninstalled Dataview 0\.5\.68 in \.obsidian\/plugins\/dataview\ncreated \.obsidian\/community-plugins\.json: Dataview on\n/);
+  assert.deepEqual(readdirSync(join(vault, '.obsidian')).sort(), ['community-plugins.json', 'plugins']);
+  assert.deepEqual(readdirSync(join(vault, '.obsidian/plugins')), ['dataview']);
+  assert.deepEqual(JSON.parse(readFileSync(join(vault, '.obsidian/community-plugins.json'), 'utf8')), ['dataview']);
 });

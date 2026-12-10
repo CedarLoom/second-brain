@@ -65,7 +65,7 @@ Forbid in `rules.md` (`## Employer rules` or `## Your rules`): for example, heal
 
 ### Commitments
 
-Template `commitments`. In Obsidian, the Tasks plugin's task format is Dataview, as the Obsidian round of setup sets it: Tasks then reads and writes `[due::]` and `[completion::]` in the same format as the `[owe::]` and `[wait::]` fields.
+Template `commitments`. In Obsidian, set the Tasks plugin's task format to Dataview; the Obsidian round of setup does so in a Tasks it installs: Tasks then reads and writes `[due::]` and `[completion::]` in the same format as the `[owe::]` and `[wait::]` fields.
 
 You say: "I told Riya I'd send the pricing review by Friday. I'm waiting on Sam for the budget numbers."
 

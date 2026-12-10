@@ -26,6 +26,7 @@ Bases is on by default. After your yes, the Obsidian round of brain-setup instal
 The round only creates files that are missing in `.obsidian/` and keeps every file there as it is, so a setting you changed stays yours. It names each kept file with what you would change by hand:
 
 - Bases off: switch it on under **Settings > Core plugins**.
+- Plugins you declined, or whose download failed: install Tasks and Dataview under **Settings > Community plugins > Browse**, enable them and set the Tasks format as below.
 - Tasks that was there before: under its settings, set **Task Format** to **Dataview**. Without its own settings it runs on its emoji format, and the round does not change that for you.
 - A vault with other community plugins: enable Tasks and Dataview under **Settings > Community plugins**.
 
