@@ -475,7 +475,7 @@ export function check(vault, config, { date = localDate(), all = false, filed = 
       for (const [k, r] of n.rows.entries()) {
         if (level[k] === null) continue;
         if (level[k] === 2) heading = r.replace(/^#+\s+/, '').trim();
-        const m = level[k] === 0 && r.match(/^\s*[-*+] \[ \] (.*)/);
+        const m = level[k] === 0 && r.match(/^\s*[-*+] \[[ /]\] (.*)/);
         if (!m) continue;
         const src = m[1].match(/\(source: ([^()]*)\)\s*$/);
         const own = m[1].replace(/\s*\(source: [^()]*\)\s*$/, '');

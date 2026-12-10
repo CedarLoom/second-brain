@@ -25,12 +25,13 @@ function scratch() {
   return { home, run, write };
 }
 
-// Free text the page must not carry: log, win, effect, meeting, audience, task and field text, an alias and a mail address.
-const PLANTED = ['PLANTED-STATUS', 'PLANTED-DSTATUS', 'PLANTED-TASK', 'PLANTED-AUDIENCE', 'PLANTED-ROLE', 'PLANTED-LINKNOTE', 'PLANTED-DASH', 'PLANTED-SUBJECT', 'PLANTED-OWE', 'PLANTED-FENCE', 'PLANTED-LOG', 'PLANTED-WIN', 'PLANTED-EFFECT', 'PLANTED-MEETING', 'Sammy', 'sam@example.com', 'ops@example.com'];
+// Free text the page must not carry: log, win, effect, meeting, audience and field text, a source, a task of a people note,
+// an alias and a mail address.
+const PLANTED = ['PLANTED-STATUS', 'PLANTED-DSTATUS', 'PLANTED-TASKFIELD', 'PLANTED-TASKSOURCE', 'PLANTED-PEOPLETASK', 'PLANTED-AUDIENCE', 'PLANTED-ROLE', 'PLANTED-LINKNOTE', 'PLANTED-DASH', 'PLANTED-SUBJECT', 'PLANTED-OWE', 'PLANTED-FENCE', 'PLANTED-LOG', 'PLANTED-WIN', 'PLANTED-EFFECT', 'PLANTED-MEETING', 'Sammy', 'sam@example.com', 'ops@example.com'];
 
 function fixture(write) {
   // Aliases as a flow list, a quoted alias keeps its comma; "May" is also an everyday word.
-  write('people/Sam Lee.md', '---\naliases: [Sammy, "Lee, Sam", sam@example.com]\norg: Acme\nrelation: manager\n---\n\n## Working with\n\n## Log\n- 2026-12-01 PLANTED-LOG review [project:: [[billing]]] (source: chat)\n');
+  write('people/Sam Lee.md', '---\naliases: [Sammy, "Lee, Sam", sam@example.com]\norg: Acme\nrelation: manager\n---\n\n## Working with\n\n## Log\n- 2026-12-01 PLANTED-LOG review [project:: [[billing]]] (source: chat)\n\n## Tasks\n- [ ] PLANTED-PEOPLETASK [due:: 2026-11-01]\n');
   write('people/Riya Patel.md', '---\naliases:\n  - Riya\n  - May\norg: Globex\nrelation: stakeholder\n---\n\n## Log\n- 2026-11-15 Asked for pricing (source: chat "[project:: billing]")\n');
   // A project note named with a mail address stays off the page.
   write('projects/ops@example.com.md', '# ops\n');
@@ -70,7 +71,8 @@ function fixture(write) {
       '  - moved to 2026-12-31 (source: chat 2026-11-02)',
       '- [ ] Talk [owe:: the finance team about the PLANTED-OWE plan] (source: chat 2026-11-05)',
       // A comma inside a link is part of the name.
-      '- [ ] Intro [owe:: [[Doe, Jane]]] (source: chat 2026-11-07)',
+      // A commitment in progress is open.
+      '- [/] Intro [owe:: [[Doe, Jane]]] (source: chat 2026-11-07)',
       '',
       '## Decisions',
       // A status in another case still counts; markup stays text; a link shows its target, not its alias.
@@ -92,8 +94,10 @@ function fixture(write) {
       '- 2099-01-01 Planned the launch (source: chat)',
       '',
       '## Tasks',
-      '- [ ] Fix the PLANTED-TASK cart [due:: 2026-11-10] (source: chat 2026-11-02)',
-      '- [ ] Ship coupons \u{1F4C5} 2026-11-12 (source: chat)',
+      // A task's text drops its fields and source and shows a link's target, not its alias.
+      '- [ ] Fix the cart for [[Sam Lee|Sammy]] [due:: 2026-11-10] [kind:: PLANTED-TASKFIELD] (source: chat PLANTED-TASKSOURCE 2026-11-02)',
+      // A task in progress counts as open.
+      '- [/] Ship coupons \u{1F4C5} 2026-11-12 (source: chat)',
       '- [ ] Move the CI [due:: 2026-11-11] (source: chat 2026-11-03)',
       '  - moved to 2099-01-01 (source: chat 2026-11-04)',
       // A due date in the source is not the task's.
@@ -183,6 +187,14 @@ test('the dashboard embeds the counts and decisions of the vault and none of its
     { p: 5, dir: 'owe', open: true, due: '2026-12-31' },
     { p: 6, dir: 'owe', open: true, due: '2026-12-31' },
     { p: 7, dir: 'owe', open: true, due: null },
+  ]);
+  const task = (text, state, due, overdue) => ({ j: 1, text, state, due, overdue, note: 'projects/web-shop.md' });
+  assert.deepEqual(data.tasks, [
+    task('Fix the cart for Sam Lee', 'open', '2026-11-10', true),
+    task('Ship coupons', 'doing', '2026-11-12', true),
+    task('Move the CI', 'open', '2099-01-01', false),
+    task('Plan the launch', 'open', null, false),
+    task('Old task', 'done', '2026-10-01', false),
   ]);
 });
 
