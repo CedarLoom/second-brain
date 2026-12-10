@@ -486,7 +486,9 @@ export function check(vault, config, { date = localDate(), all = false, filed = 
         if (due && due < minus(date, t.overdueTaskDays)) find('task-overdue', n.path, text, more);
         const since = src?.[1].match(/\d{4}-\d{2}-\d{2}/)?.[0] ?? (n.folder === 'daily' && isDate(n.name) ? n.name : null);
         if (!due && since && since < minus(date, t.undatedTaskDays)) find('task-undated', n.path, text, more);
-        const key = text.toLowerCase();
+        // A ref names the item in a tracker or wiki, so two lines with one ref are one task whatever their text.
+        const ref = own.match(/\[ref::\s*([^\]]*?)\s*\]/)?.[1];
+        const key = ref ? `\0${ref}` : text.toLowerCase();
         if (tasks.has(key)) find('task-twice', tasks.get(key), `${text} ${n.path}`, more);
         else tasks.set(key, n.path);
       }

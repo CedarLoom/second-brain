@@ -287,3 +287,15 @@ test('a run after a recorded one in the same week runs only the daily checks, an
   strict.write(`daily/${today()}.md`, `# ${today()}\n\n## Review\n\n### Health\n\n<!-- health {"counts":{}} -->\n`, new Date());
   assert.deepEqual(strip(strict.health()), [['inbox-old', 'inbox/general/call.txt', new Date(two - two.getTimezoneOffset() * 60000).toISOString().slice(0, 10)]]);
 });
+
+test('two open tasks with one ref are the same task, and a ref tells tasks of one text apart', () => {
+  const s = scratch();
+  s.write('projects/billing.md', [
+    '# billing', '', '## Tasks', '',
+    '- [ ] Fix the invoice total [ref:: BILL-12] (source: chat 2020-01-01)',
+    '- [ ] Review the PR [ref:: https://example.org/pr/1] (source: chat 2020-01-01)',
+    '- [ ] Review the PR [ref:: https://example.org/pr/2] (source: chat 2020-01-01)', '',
+  ].join('\n'));
+  s.write('projects/web-shop.md', '# web-shop\n\n## Tasks\n\n- [ ] Correct the totals on invoices [ref::BILL-12 ] (source: chat 2020-01-01)\n');
+  assert.deepEqual(strip(s.health()).filter(([c]) => c === 'task-twice'), [['task-twice', 'projects/billing.md', 'Correct the totals on invoices projects/web-shop.md']]);
+});
