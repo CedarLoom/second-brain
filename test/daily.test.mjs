@@ -719,9 +719,9 @@ test('each new project note gets its Tasks embed under Tasks by project in Home.
   assert.match(r.stderr, /no Tasks embed of projects\/c#\.md in Home\.md: c# holds a character a link cannot carry, or ends in \.md/);
   assert.equal(readFileSync(at('Home.md'), 'utf8'), `${home}\n### [[projects/gamma|gamma]]\n\n![[projects/gamma#Tasks]]\n`);
   // A heading written by hand in another link form counts as the project's entry; later text in Home.md stays.
-  const kappa = '###  [[kappa.md]]\n\n![[projects/kappa#Tasks]]\n\n';
+  const kappa = '###  [[kappa.md]]\n\n![[projects/kappa#Tasks]]\n\n### [My lambda](projects/my%20lambda.md)\n\n![[projects/my lambda#Tasks]]\n\n';
   writeFileSync(at('Home.md'), `${readFileSync(at('Home.md'), 'utf8')}\n${kappa}## Notes\n\nKeep this.\n`);
-  r = apply(filing(at, ['beta', 'gamma', 'alpha', 'kappa', 'Zulu'], 'b'));
+  r = apply(filing(at, ['beta', 'gamma', 'alpha', 'kappa', 'my lambda', 'Zulu'], 'b'));
   assert.equal(r.status, 0, r.stderr);
   const entry = (n) => `### [[projects/${n}|${n}]]\n\n![[projects/${n}#Tasks]]\n\n`;
   const want = `${home}\n${entry('alpha')}${entry('beta')}${entry('gamma')}${kappa}${entry('Zulu')}## Notes\n\nKeep this.\n`;

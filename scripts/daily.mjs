@@ -288,10 +288,15 @@ function archiveDir(vault, date, folder) {
 // project heading whose name sorts after it. A missing note, a note without the section or with a heading of the project stays as it is.
 function homeChange(name) {
   const heading = `### [[projects/${name}|${name}]]`;
-  // A project heading by its link target, with or without projects/ and .md; any other heading by its text.
+  // A project heading by its wikilink or Markdown link target, with or without projects/ and .md; any other heading by its text.
   const key = (row) => {
     const body = row.trim().replace(/^###\s+/, '');
-    return (body.match(/^\[\[(?:projects\/)?([^|\]#^]*?)(?:\.md)?[|\]#^]/)?.[1] ?? body).normalize('NFC');
+    const [, wiki, angled, bare] = body.match(/^\[\[(?:projects\/)?([^|\]#^]*?)(?:\.md)?(?:\]\]|[|#^])|^\[[^\]]*\]\((?:<(?:projects\/)?([^>#]*?)(?:\.md)?[>#]|(?:projects\/)?([^)#\s]*?)(?:\.md)?[)#\s])/) ?? [];
+    const path = angled ?? bare;
+    let target = wiki ?? path ?? body;
+    // A Markdown link's path is URL-encoded; a malformed escape leaves the path as written.
+    if (path !== undefined) try { target = decodeURIComponent(path); } catch {}
+    return target.normalize('NFC');
   };
   return (text) => {
     if (text === null) return null;
