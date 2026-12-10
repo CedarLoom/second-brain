@@ -687,3 +687,38 @@ test('a sync conflict copy stays in the inbox, unfiled and counted, and every He
   assert.equal(readFileSync(at('inbox/contract.pdf'), 'utf8'), 'pdf');
   assert.equal(readFileSync(at('inbox/general/call.txt'), 'utf8'), 'text');
 });
+
+// A plan that files one new inbox file into each named project note's Log.
+function filing(at, names, tag) {
+  return {
+    files: names.map((name) => {
+      writeFileSync(at(`inbox/${name}-${tag}.txt`), name);
+      return { file: `${name}-${tag}.txt`, source: `file ${name}-${tag}.txt 2026-12-10`, add: [{ note: `projects/${name}.md`, heading: 'Log', lines: [`- 2026-12-10 ${name} ${tag}`] }] };
+    }),
+  };
+}
+
+test('each new project note gets its Tasks embed under Tasks by project in Home.md once, in name order, and no other Home.md changes', () => {
+  const { at, apply } = scratch();
+  // A missing Home.md stays missing; one without the section, or with it only in a code block, stays as it is.
+  assert.equal(apply(filing(at, ['p'], 'a')).status, 0);
+  assert.equal(existsSync(at('Home.md')), false);
+  for (const [k, text] of ['# Home\n\n## Tasks\n', '# Home\n\n```\n## Tasks by project\n```\n'].entries()) {
+    writeFileSync(at('Home.md'), text);
+    const r = apply(filing(at, [`p${k}`], 'a'));
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(readFileSync(at('Home.md'), 'utf8'), text);
+  }
+  const home = readFileSync(join(root, 'obsidian/Home.md'), 'utf8');
+  writeFileSync(at('Home.md'), `${home}\n### [[projects/delta]]\n\n![[projects/delta#Tasks]]\n\n## Notes\n\nKeep this.\n`);
+  let r = apply(filing(at, ['gamma'], 'a'));
+  assert.equal(r.status, 0, r.stderr);
+  r = apply(filing(at, ['beta', 'gamma', 'alpha', 'delta', 'Zulu'], 'b'));
+  assert.equal(r.status, 0, r.stderr);
+  const entry = (n) => `### [[projects/${n}|${n}]]\n\n![[projects/${n}#Tasks]]\n\n`;
+  const want = `${home}\n${entry('alpha')}${entry('beta')}### [[projects/delta]]\n\n![[projects/delta#Tasks]]\n\n${entry('gamma')}${entry('Zulu')}## Notes\n\nKeep this.\n`;
+  assert.equal(readFileSync(at('Home.md'), 'utf8'), want);
+  // Notes that exist add no entry again.
+  assert.equal(apply(filing(at, ['alpha', 'Zulu'], 'c')).status, 0);
+  assert.equal(readFileSync(at('Home.md'), 'utf8'), want);
+});

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // The daily run. The agent reads inbox/ and its folders and writes a plan; this script applies it and writes the review.
-//   node scripts/daily.mjs apply <plan.json>   add the plan's lines to the notes, each ending with its source, move each planned
+//   node scripts/daily.mjs apply <plan.json>   add the plan's lines to the notes, each ending with its source, add each new project
+//                                              note's Tasks embed to Home.md under `## Tasks by project`, move each planned
 //                                              file to archive/<date>/, a file of inbox/<folder>/ to archive/<date>/<folder>/,
 //                                              write the weekly status, run the Health step, then append the review to daily/<date>.md
 //   node scripts/daily.mjs weekly <plan.json>  write only the weekly status of a plan that holds only "weekly"
@@ -282,6 +283,42 @@ function archiveDir(vault, date, folder) {
   return dir;
 }
 
+// The change that adds the Tasks embed of a project to the `## Tasks by project` section of Home.md, before the first
+// project heading whose name sorts after it. A missing note, a note without the section or with a heading of the project stays as it is.
+function homeChange(name) {
+  const heading = `### [[projects/${name}|${name}]]`;
+  const key = (row) => (row.trim().match(/^### \[\[projects\/([^|\]]*)/)?.[1] ?? row.trim().slice(4)).normalize('NFC');
+  return (text) => {
+    if (text === null) return null;
+    const rows = (text.endsWith('\n') ? text : `${text}\n`).split('\n');
+    rows.pop();
+    const level = levels(rows);
+    const start = rows.findIndex((r, k) => level[k] === 2 && r.trim() === '## Tasks by project');
+    if (start < 0) return text;
+    const end = level.findIndex((l, k) => k > start && l > 0 && l <= 2);
+    const subs = [...rows.keys()].filter((k) => k > start && (end < 0 || k < end) && level[k] === 3);
+    const own = name.normalize('NFC');
+    if (subs.some((k) => key(rows[k]) === own)) return text;
+    // Before the next project, else after the section's last text row.
+    let at = subs.find((k) => key(rows[k]).localeCompare(own, 'en') > 0) ?? (end < 0 ? rows.length : end);
+    while (!subs.includes(at) && !rows[at - 1].trim()) at--;
+    if (fenced(rows.slice(0, at))) throw new Error('the embed would land inside a code fence that never closes; close it');
+    rows.splice(at, 0, ...(rows[at - 1].trim() ? [''] : []), heading, '', `![[projects/${name}#Tasks]]`, ...(at < rows.length && rows[at].trim() ? [''] : []));
+    return `${rows.join('\n')}\n`;
+  };
+}
+
+// Adds a new project note's Tasks embed to Home.md. A failure is printed and the run goes on: the embed is a view of the note.
+function homeEntry(vault, note) {
+  const name = note.slice('projects/'.length, -3);
+  try {
+    if (/[[\]#^|]/.test(name)) throw new Error(`${name} holds a character a link cannot carry`);
+    if (update(vault, 'Home.md', null, homeChange(name))) console.log(`added ${note} to Home.md`);
+  } catch (e) {
+    console.error(`second-brain: no Tasks embed of ${note} in Home.md: ${e.message}`);
+  }
+}
+
 // Each file's lines are written before it moves, and printed once written and once moved: a run that stops halfway leaves
 // the rest in inbox/, never a file without its lines, and names a file whose lines are written but which did not move.
 function apply(vault, files, date) {
@@ -294,7 +331,10 @@ function apply(vault, files, date) {
         if (!t.startsWith(w.fresh)) throw new Error(`${note} exists with other text; ${file} stayed in inbox/`);
         return t;
       }, text);
+      // shortcut: a stop between the new note and its Home.md entry leaves the entry out; the user adds it by hand.
+      const created = note.startsWith('projects/') && readNote(join(vault, note), note) === null;
       if (update(vault, note, mine[0].fresh, change, file)) console.log(`added ${file} to ${note}`);
+      if (created) homeEntry(vault, note);
     }
     console.log(`archived ${file} to ${relative(vault, moveInto(path, dir))}`);
   }
