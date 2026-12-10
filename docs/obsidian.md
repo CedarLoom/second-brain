@@ -41,7 +41,7 @@ The round writes two views at the top of the vault, each only when the file is m
 
 Open the file to see its views, and switch between them at the top of the view. The views read front matter links only when they are quoted, as the agent writes them: `people: ["[[Riya Patel]]"]`.
 
-Embed a view in any note with `![[Projects.base]]`, which shows the first view, or name the view, as in `![[Projects.base#Projects by status]]`. A `Projects.base` from an earlier setup is kept as it is: to get the cards, add the view from [obsidian/Projects.base](../obsidian/Projects.base) to your file.
+Embed a view in any note with `![[Projects.base]]`, which shows the first view, or name the view, as in `![[Projects.base#Projects by status]]`. A `Projects.base` from an earlier setup is kept as it is: to get the cards, copy the `Status cards` view from [obsidian/Projects.base](../obsidian/Projects.base) into your file as the first entry under `views:`, so `![[Projects.base]]` shows it.
 
 ## Home
 
@@ -88,13 +88,13 @@ SORT due ASC
 
 Ticking a task in the result ticks it in its note.
 
-Open tasks past their due date:
+Open tasks past their due date. A commitment you moved to a later date keeps its first `due` and gets a `moved to <date>` sub-line, so this query leaves it out; the daily review lists it by its moved date. A task you cancelled with `[-]` counts as closed:
 
 ````markdown
 ```dataview
 TASK
 FROM "projects" OR "daily"
-WHERE !completed AND due AND due < date(today)
+WHERE !checked AND due AND due < date(today) AND !any(children, (c) => startswith(c.text, "moved to "))
 SORT due ASC
 ```
 ````
@@ -108,19 +108,19 @@ Decisions across projects, from the lines under `## Decisions` in each project n
 TABLE WITHOUT ID L.text AS Decision, file.link AS Project
 FROM "projects"
 FLATTEN file.lists AS L
-WHERE meta(L.section).subpath = "Decisions"
+WHERE meta(L.section).subpath = "Decisions" AND !L.parent
 SORT file.name ASC
 ```
 ````
 
-Wins per review criterion and month, from the lines under `## Wins` with a `[criterion::]`, newest month first. The month comes from the date the win line starts with:
+Wins per review criterion and month, from the lines under `## Wins` that start with a date and have a `[criterion::]`, newest month first. The month comes from that date:
 
 ````markdown
 ```dataview
 TABLE WITHOUT ID key[0] AS Criterion, key[1] AS Month, length(rows) AS Wins
 FROM "projects" OR "daily"
 FLATTEN file.lists AS L
-WHERE meta(L.section).subpath = "Wins" AND L.criterion
+WHERE meta(L.section).subpath = "Wins" AND L.criterion AND regexmatch("^[0-9]{4}-[0-9]{2}-[0-9]{2}", L.text)
 GROUP BY [L.criterion, substring(L.text, 0, 7)]
 SORT key[1] DESC, key[0] ASC
 ```

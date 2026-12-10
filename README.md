@@ -227,7 +227,7 @@ The vault is a plain folder of Markdown files:
 | `rules.md` | Your employer's rules and your own for what may go into the vault |
 | `skipped.log` | One line per inbox file a rule made the screen skip |
 | `Projects.base`, `People.base` | Obsidian views of the projects and people, written by the Obsidian round of setup |
-| `Home.md` | The Obsidian start note: the projects by status, open tasks and commitments, written by the Obsidian round of setup |
+| `Home.md` | The Obsidian home note: the projects by status, open tasks and commitments, written by the Obsidian round of setup |
 | `.obsidian/` | Obsidian's settings and plugins for this vault |
 
 ### The inbox
