@@ -21,6 +21,7 @@ function scratch(config = {}) {
   const plugin = join(home, 'plugin');
   cpSync(join(root, 'scripts'), join(plugin, 'scripts'), { recursive: true });
   cpSync(join(root, 'templates/core.md'), join(plugin, 'templates/core.md'));
+  cpSync(join(root, 'tools.json'), join(plugin, 'tools.json'));
   const run = (script, args = []) => spawnSync(process.execPath, [join(plugin, 'scripts', script), ...args], { env: { PATH: process.env.PATH, HOME: home }, encoding: 'utf8' });
   assert.equal(run('vault.mjs', ['init', '--vault', '~/brain']).status, 0);
   writeFileSync(join(home, '.config/second-brain/config.json'), JSON.stringify({ vault: '~/brain', templates: [], ...config }));
@@ -34,7 +35,7 @@ function scratch(config = {}) {
     const r = run('health.mjs');
     assert.equal(r.status, 0, r.stderr);
     const [json, summary, ...more] = r.stdout.split('\n');
-    assert.deepEqual(more, ['']);
+    assert.deepEqual(more.filter((l) => !l.startsWith('Optional tool: ')), ['']);
     return { ...JSON.parse(json), summary };
   };
   return { home, vault, at, write, run, health };

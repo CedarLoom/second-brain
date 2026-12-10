@@ -4,7 +4,11 @@ The vault is a plain folder of Markdown files, so [Obsidian](https://obsidian.md
 
 ## Open the vault
 
-1. In Obsidian, choose **Open folder as vault** and pick the vault folder, the `vault` of your `config.json`, by default `~/second-brain`.
+The Obsidian round of brain-setup (round 6 of `full`, or a rerun that picks it) checks whether Obsidian is installed, installs it after your yes and opens the vault in it. `node scripts/tools.mjs` lists the optional tools with how to install each; it installs nothing.
+
+Obsidian opens a vault by its link only once it knows the folder. For a vault it does not know yet, the round opens Obsidian's vault list instead:
+
+1. Choose **Open folder as vault** and pick the vault folder, the `vault` of your `config.json`, by default `~/second-brain`.
 2. Obsidian adds its settings folder `.obsidian/` to the vault. The plugin's scripts skip folders that start with a dot, so they leave it alone.
 
 Open the existing vault folder rather than creating a new vault elsewhere. On macOS the vault may not be under `~/Desktop` or `~/Documents`: see [the vault](../README.md#the-vault).
@@ -17,53 +21,19 @@ Open the existing vault folder rather than creating a new vault elsewhere. On ma
 | [Tasks](https://publish.obsidian.md/tasks/) | community | task lines with `[due::]` and `[completion::]` |
 | [Dataview](https://blacksmithgu.github.io/obsidian-dataview/) | community | inline fields such as `[owe::]` and `[wait::]` on task lines |
 
-- Bases: switch it on under **Settings > Core plugins**.
-- Tasks and Dataview: install them under **Settings > Community plugins > Browse**, then enable them. Both are free.
-- Tasks: under its settings, set **Task Format** to **Dataview**. Tasks then reads and writes `[due:: 2026-12-11]` and `[completion:: 2026-12-11]`, the format the agent writes ([Dataview format](https://publish.obsidian.md/tasks/Reference/Task+Formats/Dataview+Format)). In this format Tasks no longer reads its emoji dates.
+Bases is on by default. After your yes, the Obsidian round of brain-setup installs Tasks and Dataview at the versions `tools.json` pins, from their GitHub releases, each file checked against its pinned SHA-256. In a Tasks it installs, it sets **Task Format** to **Dataview**, so Tasks reads and writes `[due:: 2026-12-11]` and `[completion:: 2026-12-11]`, the format the agent writes ([Dataview format](https://publish.obsidian.md/tasks/Reference/Task+Formats/Dataview+Format)). In this format Tasks no longer reads its emoji dates.
+
+The round only creates files that are missing in `.obsidian/` and keeps every file there as it is, so a setting you changed stays yours. It names each kept file with what you would change by hand:
+
+- Bases off: switch it on under **Settings > Core plugins**.
+- Tasks that was there before: under its settings, set **Task Format** to **Dataview**. Without its own settings it runs on its emoji format, and the round does not change that for you.
+- A vault with other community plugins: enable Tasks and Dataview under **Settings > Community plugins**.
+
+Community plugins run only after you trust the vault. When Obsidian first opens it with plugins, choose **Trust author and enable plugins**; in Restricted mode Obsidian ignores them ([plugin security](https://obsidian.md/help/plugin-security)). Obsidian asks only once: if you chose Restricted mode before, select **Turn on community plugins** under **Settings > Community plugins**. If Obsidian had the vault open during the round, quit and reopen it. Later updates of the plugins are yours, under **Settings > Community plugins**.
 
 ## Projects and people
 
-Save each view below as a file with the `.base` extension at the top of the vault, for example `Projects.base` and `People.base`. Open the file to see the table. The views read front matter links only when they are quoted, as the agent writes them: `people: ["[[Riya Patel]]"]`.
-
-Projects by `status` (`active`, `paused`, `done`):
-
-```yaml
-filters:
-  and:
-    - file.inFolder("projects")
-    - file.ext == "md"
-views:
-  - type: table
-    name: Projects by status
-    groupBy:
-      property: note.status
-      direction: ASC
-    order:
-      - file.name
-      - status
-      - people
-      - repos
-```
-
-People by `relation` (`manager`, `report`, `peer`, `stakeholder`, `external`), with the `crm` pack on:
-
-```yaml
-filters:
-  and:
-    - file.inFolder("people")
-    - file.ext == "md"
-views:
-  - type: table
-    name: People by relation
-    groupBy:
-      property: note.relation
-      direction: ASC
-    order:
-      - file.name
-      - relation
-      - role
-      - org
-```
+The round writes two views at the top of the vault, each only when the file is missing, from the files linked here, which hold their text: `Projects.base`, projects by `status` (`active`, `paused`, `done`), from [obsidian/Projects.base](../obsidian/Projects.base), and `People.base`, people by `relation` (`manager`, `report`, `peer`, `stakeholder`, `external`) with the `crm` pack on, from [obsidian/People.base](../obsidian/People.base). Open the file to see the table. The views read front matter links only when they are quoted, as the agent writes them: `people: ["[[Riya Patel]]"]`.
 
 Embed a view in any note with `![[Projects.base]]`.
 

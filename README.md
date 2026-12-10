@@ -65,7 +65,7 @@ Forbid in `rules.md` (`## Employer rules` or `## Your rules`): for example, heal
 
 ### Commitments
 
-Template `commitments`. In Obsidian, set the Tasks plugin's task format to Dataview: Tasks then reads and writes `[due::]` and `[completion::]` in the same format as the `[owe::]` and `[wait::]` fields.
+Template `commitments`. In Obsidian, the Tasks plugin's task format is Dataview, as the Obsidian round of setup sets it: Tasks then reads and writes `[due::]` and `[completion::]` in the same format as the `[owe::]` and `[wait::]` fields.
 
 You say: "I told Riya I'd send the pricing review by Friday. I'm waiting on Sam for the budget numbers."
 
@@ -150,7 +150,7 @@ Private or sensitive use, such as health, finances or hiring notes, belongs in a
 
 ## Requirements
 
-- [Node.js](https://nodejs.org/) 22 or later on the PATH. Check with `node --version`. The scripts use Node.js alone and install nothing.
+- [Node.js](https://nodejs.org/) 22 or later on the PATH. Check with `node --version`. The scripts use Node.js alone. Only the optional Obsidian round of setup installs anything, and only after your yes.
 - Claude Code, Codex or Antigravity (`agy` 1.5.25 or later, which sends `rootConversationId` to hooks).
 
 ## Install
@@ -192,8 +192,9 @@ On a first setup, add `full` to the command (`/second-brain:brain-setup full`, `
 3. The setup of each pack you chose, in the config's order. The `worklog` pack asks for your goals with their target dates and the people who should see your work, written to `goals.md`. Person notes come only from the setup of the `crm` pack.
 4. Your employer's documents, read by the employer skill: the rules that bear on the vault go into `rules.md` under `## Employer rules`, your review criteria into `goals.md` under `## Review criteria`. You may skip this round.
 5. Your personal rules, pasted or as a file path, kept in your words in `rules.md` under `## Your rules`.
+6. Obsidian, which is optional. It checks whether [Obsidian](https://obsidian.md/) is installed and, when it is missing, shows the install command (`brew install --cask obsidian` on macOS, a Flatpak from Flathub on Linux, for your user and without sudo) and runs it only after your yes; on Windows it gives the download link. It then adds the `Projects.base` and `People.base` views and, after your yes, installs the Tasks and Dataview plugins at pinned versions, each file checked by its SHA-256, with the Tasks format set to Dataview. It creates only files that are missing and keeps every setting you changed. Last, it opens the vault in Obsidian ([Open the vault in Obsidian](docs/obsidian.md)).
 
-Run it again to change your packs, their setup, employer rules and criteria, or your rules: it skips the vault folder and asks which of rounds 2 to 5 to run. It changes only that part and leaves your other notes as they are. Every session loads `rules.md` and `goals.md`, so each skill works by your rules and toward your goals.
+Run it again to change your packs, their setup, employer rules and criteria, your rules or Obsidian: it skips the vault folder and asks which of rounds 2 to 6 to run. It changes only that part and leaves your other notes as they are. Every session loads `rules.md` and `goals.md`, so each skill works by your rules and toward your goals.
 
 ## Rules
 
@@ -225,6 +226,8 @@ The vault is a plain folder of Markdown files:
 | `goals.md` | Your goals, who should see your work, and your review criteria |
 | `rules.md` | Your employer's rules and your own for what may go into the vault |
 | `skipped.log` | One line per inbox file a rule made the screen skip |
+| `Projects.base`, `People.base` | Obsidian views of the projects and people, written by the Obsidian round of setup |
+| `.obsidian/` | Obsidian's settings and plugins for this vault |
 
 ### The inbox
 
@@ -242,7 +245,7 @@ On macOS the vault may not be under `~/Desktop` or `~/Documents`. macOS privacy 
 
 | Claude Code | Codex | Antigravity | Does |
 |---|---|---|---|
-| `/second-brain:brain-setup [full]` | `$brain-setup [full]` | `/brain-setup [full]` | Sets up or changes your second brain. The basic setup asks only for the vault folder and switches on the default packs; `full` runs every round: the vault folder, the packs and their setup, your employer's rules and review criteria, and your rules |
+| `/second-brain:brain-setup [full]` | `$brain-setup [full]` | `/brain-setup [full]` | Sets up or changes your second brain. The basic setup asks only for the vault folder and switches on the default packs; `full` runs every round: the vault folder, the packs and their setup, your employer's rules and review criteria, your rules, and Obsidian |
 | `/second-brain:employer` | `$employer` | `/employer` | Reads the company documents you name (file, URL or pasted text) and notes, with sources, the employer rules in `rules.md` and your review criteria in `goals.md`. A rerun shows what changed and writes after your yes |
 | `/second-brain:dig <question>` | `$dig <question>` | `/dig <question>` | Researches the question and writes `research/<date>-<slug>.md` with its sources, linked from the project note. A question about an error gets `research/fix-<slug>.md`, titled with the error text: the cause, the fix and the sources |
 | `/second-brain:ask <question>` | `$ask <question>` | `/ask <question>` | Answers the question from the vault alone, citing the note and line behind each claim, or says that the vault holds no answer |
@@ -272,11 +275,11 @@ A due date is written in the Dataview format of Obsidian Tasks; the review also 
 - `### Possible rule conflicts`: each note that may break a rule in `rules.md`, with the rule.
 - `### Health`: what the hygiene check found, done and asks.
 
-The plugin fetches nothing: the inbox holds what you and your tools drop there. Files of other types stay in the inbox, and so do a file the run could not read, a sync conflict copy and the file it copies; the run reports how many are left.
+The daily run fetches nothing: the inbox holds what you and your tools drop there. Files of other types stay in the inbox, and so do a file the run could not read, a sync conflict copy and the file it copies; the run reports how many are left.
 
 ### Health
 
-Before the review, the run checks the vault for decay with `scripts/health.mjs`, without a model. You can run it yourself: `node scripts/health.mjs` prints the findings as JSON and one summary line, and changes nothing.
+Before the review, the run checks the vault for decay with `scripts/health.mjs`, without a model. You can run it yourself: `node scripts/health.mjs` prints the findings as JSON and one summary line, and changes nothing. After them it lists each optional tool of `tools.json`, such as Obsidian, as present or missing with its install command, for information only: a missing tool is no finding.
 
 - Every run: sync conflict copies (Syncthing `.sync-conflict-`, Dropbox and Nextcloud `conflicted copy`, Obsidian Sync `Conflicted copy`, each right before the extension or a counter such as ` (1)`) with the note each belongs to, outside `archive/` and `inbox/skipped/`, old inbox files, front matter with missing keys, values outside the core's lists, an unquoted `[[link]]` or a broken block, duplicate people and projects, an alias on two notes, a person in `owe`, `wait` or `people` with no person note (while `crm` is on), and the count of unresolved links.
 - First run of the week, also: the unresolved links, the five oldest orphans in `people/`, `projects/`, `research/` and `poc/`, `active` projects with no dated line, open tasks long undated or long overdue, the same open task twice, and long notes.
