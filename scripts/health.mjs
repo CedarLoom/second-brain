@@ -7,7 +7,7 @@ import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSyn
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inboxFiles } from './rules.mjs';
-import { DUE, homeDir, isDate, levels, loadConfig, localDate, packs, templatesDir } from './vault.mjs';
+import { DUE, homeDir, isDate, levels, loadConfig, localDate, packs, templatesDir, uncomment } from './vault.mjs';
 
 const THRESHOLDS = { inboxDays: 7, staleProjectDays: 90, undatedTaskDays: 90, overdueTaskDays: 30, quietPersonDays: 180, noteLines: 1000 };
 const DAILY = ['inbox-processed', 'inbox-old', 'front-matter-broken', 'front-matter-missing', 'front-matter-value', 'duplicate', 'alias-twice', 'person-unknown', 'links'];
@@ -34,20 +34,6 @@ const unquote = (s) => {
   }
   if (/^'(?:[^']|'')*'$/.test(t)) return t.slice(1, -1).replaceAll("''", "'");
   return t.replace(/^"(.*)"$/, '$1');
-};
-// The value without its YAML comment: a # at the start or after a blank, outside quotes, starts one. A quote opens only
-// where a value or a flow list item starts; elsewhere it is plain text.
-const uncomment = (v) => {
-  let q = null;
-  for (let i = 0; i < v.length; i++) {
-    const c = v[i];
-    if (q === '"' && c === '\\') i++;
-    else if (q === "'" && c === "'" && v[i + 1] === "'") i++;
-    else if (q) q = c === q ? null : q;
-    else if ((c === '"' || c === "'") && /(^|[[,])\s*$/.test(v.slice(0, i))) q = c;
-    else if (c === '#' && (i === 0 || /\s/.test(v[i - 1]))) return v.slice(0, i).trimEnd();
-  }
-  return v;
 };
 // A front matter row's comment with one blank before it, so a changed row keeps it; '' without one.
 const comment = (raw) => {
