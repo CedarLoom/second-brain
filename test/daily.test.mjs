@@ -180,6 +180,37 @@ test('a note written before its archive move fails is printed, and a rerun adds 
   assert.equal(readFileSync(at('research/fix-dial-error.md'), 'utf8'), '# Error: no line\n\n- Dial 0 first (source: file call.txt 2026-12-06)\n- My own note\n');
 });
 
+test('a line whose text another source filed is not added again, unless that row is a closed task or only starts with it', () => {
+  const { at, apply } = scratch();
+  const entry = (file) => ({ file, source: `file ${file} 2026-12-06`, add: [
+    { note: 'projects/calls.md', heading: 'Tasks', lines: ['- [ ] Call Sam', '- [ ] Book the room', '- [ ] Send the draft', '- [ ] Order chairs'] },
+    { note: 'projects/calls.md', heading: 'Log', lines: ['- 2026-12-06 Riya joined'] },
+  ] });
+  writeFileSync(at('projects/calls.md'), [
+    '# calls', '', '## Tasks', '',
+    '- [ ] Call Sam back (source: file a.txt 2026-12-05)',
+    '- [/] Book the room (source: file a.txt 2026-12-05)',
+    '- [x] Send the draft (source: file a.txt 2026-12-05) [completion:: 2026-12-06]',
+    '- [-] Order chairs (source: file a.txt 2026-12-05)', '',
+    '## Log', '', '- 2026-12-06 Riya joined (source: file a.txt 2026-12-05)', '',
+  ].join('\n'));
+  writeFileSync(at('inbox/b.txt'), 'b');
+  writeFileSync(at('inbox/c.txt'), 'c');
+  const r = apply({ files: [entry('b.txt'), entry('c.txt')] });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(readFileSync(at('projects/calls.md'), 'utf8'), [
+    '# calls', '', '## Tasks', '',
+    '- [ ] Call Sam back (source: file a.txt 2026-12-05)',
+    '- [/] Book the room (source: file a.txt 2026-12-05)',
+    '- [x] Send the draft (source: file a.txt 2026-12-05) [completion:: 2026-12-06]',
+    '- [-] Order chairs (source: file a.txt 2026-12-05)',
+    '- [ ] Call Sam (source: file b.txt 2026-12-06)',
+    '- [ ] Send the draft (source: file b.txt 2026-12-06)',
+    '- [ ] Order chairs (source: file b.txt 2026-12-06)', '',
+    '## Log', '', '- 2026-12-06 Riya joined (source: file a.txt 2026-12-05)', '',
+  ].join('\n'));
+});
+
 test('a plan with a bad entry after a good one changes nothing', () => {
   const { at, apply } = scratch(['wins']);
   writeFileSync(at('inbox/a.txt'), 'a');
@@ -370,6 +401,11 @@ test('a daily run whose weekly status would pass the limit moves no file', () =>
   // A section the user grew past the limit takes a run that adds nothing.
   writeFileSync(at(`daily/${day}.md`), `# ${day}\n\n## Weekly status\n\n${full.join('\n')}\n${win}\n`);
   assert.equal(apply({ files: [], weekly: [win] }).status, 0);
+  // A line the section or an earlier line of the run holds from another source adds nothing and counts toward no limit.
+  writeFileSync(at(`daily/${day}.md`), `# ${day}\n\n## Weekly status\n\n${full.slice(0, 19).join('\n')}\n`);
+  const again = apply({ files: [], weekly: ['- Win 3 (source: mail 2026-12-01 x)', '- Win 20 (source: chat)', '- Win 20 (source: mail 2026-12-02 y)'] });
+  assert.equal(again.status, 0, again.stderr);
+  assert.equal(readFileSync(at(`daily/${day}.md`), 'utf8').split('\n\n## Review')[0], `# ${day}\n\n## Weekly status\n\n${full.slice(0, 19).join('\n')}\n- Win 20 (source: chat)`);
 });
 
 test('a plan with weekly null writes no weekly status, and a people/ note names a person only while the crm pack is on', () => {

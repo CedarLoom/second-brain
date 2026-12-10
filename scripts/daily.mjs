@@ -266,9 +266,22 @@ function checkPlan(vault, plan, active, people) {
 // Whether a row put after these rows sits inside a code fence that never closes.
 const fenced = (rows) => levels([...rows, '']).at(-1) === null;
 
+// The source the script ends a line with; a source with parentheses, such as a link, is no suffix here.
+const SOURCE = / \(source: [^()]*\)$/;
+
+// Whether a top-level row holds the line, ticked or not: it only has to start with it, as Obsidian Tasks appends the
+// completion date when a task is ticked. The same text from another source counts while the row is open, doing or no
+// task, so a task closed before, such as done or cancelled, and planned again from a later source is added.
+function holds(row, line) {
+  const r = row.replace(/^- \[.\] /, '- [ ] ');
+  return r.startsWith(line) || (SOURCE.test(line) && /^- (\[[ /]\] |(?!\[.\] ))/.test(row) && r.startsWith(line.replace(SOURCE, ' (source: ')));
+}
+
+// The lines neither a row nor an earlier line of the list holds.
+const unheld = (rows, ls) => ls.reduce((kept, l) => ([...rows, ...kept].some((r) => holds(r, l)) ? kept : [...kept, l]), []);
+
 // Adds the lines at the end of the own text of the section the heading path names, such as ['## Meetings', '### 09:30 Sync'],
-// adding each missing heading at the end of its parent. A line already in that section, ticked or not, is not added again;
-// a row only has to start with it, as Obsidian Tasks appends the completion date when a task is ticked.
+// adding each missing heading at the end of its parent. A line the section holds is not added again.
 // Lines that would land inside a code fence that never closes are refused: no reader would see them as rows.
 function addLines(name, text, path, add) {
   const rows = (text.endsWith('\n') ? text : `${text}\n`).split('\n');
@@ -296,7 +309,7 @@ function addLines(name, text, path, add) {
     from = start + 1;
     to = end < 0 ? rows.length : end;
   }
-  const fresh = add.filter((l) => !rows.some((r, k) => k >= from && k < to && level[k] === 0 && r.replace(/^- \[.\] /, '- [ ] ').startsWith(l)));
+  const fresh = unheld(rows.filter((r, k) => k >= from && k < to && level[k] === 0), add);
   if (!fresh.length) return text;
   const sub = level.findIndex((l, k) => k >= from && l > 0);
   const end = back(sub < 0 || sub > to ? to : sub, from);
@@ -513,7 +526,7 @@ function review(vault, date, active, plan, healthLines) {
   return ['## Review\n', ...blocks.map(([title, ls]) => `### ${title}\n\n${(ls.length ? ls : ['- None']).join('\n')}\n`)].join('\n');
 }
 
-// The change that adds the weekly status to a note's text. A line already there is not added again, the section keeps to
+// The change that adds the weekly status to a note's text. A line the section holds is not added again, the section keeps to
 // the limit unless the user grew it, and "- None" only starts a section.
 function weeklyChange(name, ls) {
   return (text) => {
@@ -523,7 +536,7 @@ function weeklyChange(name, ls) {
     if (start < 0) return addLines(name, text, ['## Weekly status'], ls.length ? ls : ['- None']);
     const end = level.findIndex((l, k) => k > start && l > 0 && l <= 2);
     const held = rows.slice(start + 1, end < 0 ? rows.length : end).filter((r, k) => level[start + 1 + k] === 0 && r.startsWith('- '));
-    const count = held.length + ls.filter((l) => !held.some((r) => r.startsWith(l))).length;
+    const count = held.length + unheld(held, ls).length;
     if (count > WEEKLY_MAX && count > held.length) throw new Error(`${name} would hold ${count} weekly status lines: at most ${WEEKLY_MAX}, so it reads in five minutes`);
     return ls.length ? addLines(name, text, ['## Weekly status'], ls) : text;
   };

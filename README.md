@@ -283,6 +283,8 @@ A due date is written in the Dataview format of Obsidian Tasks; the review also 
 
 The run files each content once. It keeps a hash of each filed file's content, with its archived path, in `filed-hashes.txt` in the config folder. In UTF-8 text, line endings, a BOM, trailing blanks and Unicode normalization do not change the hash. An inbox file with a known hash, such as the same export saved twice or saved again under a new date, moves to its archive folder unread, whatever its name or folder. To file one again, delete the line of `filed-hashes.txt` that names the file it matches, the path after `same as` in the review, and move it back into `inbox/`. A line counts only while its archived file is in the vault, so a vault restored to before a run files that content again. An empty file has no hash.
 
+A line is not added where its section already holds its text with a source, its own or another: the row there keeps its source. A closed task, such as `- [x]` or `- [-]`, holds back only a line from its own source, so a task planned again from a later export is added. A weekly status line whose source is a link is held back only by the same line.
+
 The daily run fetches nothing: the inbox holds what you and your tools drop there. Files of other types stay in the inbox, and so do a file the run could not read, a sync conflict copy and the file it copies; the run reports how many are left.
 
 ### Health
