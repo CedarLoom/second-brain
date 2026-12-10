@@ -1,0 +1,1000 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Second brain</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Albert+Sans:ital,wght@0,100..900;1,100..900&amp;display=swap">
+<style>
+/* The brand tokens of brand/tokens.css in CedarLoom/cedarloom, inlined for this preview. */
+:root {
+  --cl-font-family:
+    "Albert Sans", "Albert Sans Fallback", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+    sans-serif;
+  --cl-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --cl-font-weight-display: 300;
+  --cl-font-weight-body: 400;
+  --cl-font-weight-strong: 600;
+  --cl-type-display-h1-font-size: 2.4rem;
+  --cl-type-display-h1-line-height: 1.25;
+  --cl-type-display-h1-font-weight: 300;
+  --cl-type-display-h1-letter-spacing: -0.02em;
+  --cl-type-h2-font-size: 1.75rem;
+  --cl-type-h3-font-size: 1.25rem;
+  --cl-type-lead-font-size: 1.125rem;
+  --cl-type-body-font-size: 1rem;
+  --cl-type-body-line-height: 1.7;
+  --cl-type-small-font-size: 0.875rem;
+  --cl-type-small-line-height: 1.5;
+  --cl-type-caption-font-size: 0.75rem;
+  --cl-type-caption-line-height: 1.4;
+  --cl-type-ui-h1-font-size: 1.5rem;
+  --cl-type-ui-h1-font-weight: 650;
+  --cl-type-ui-h2-font-size: 1.125rem;
+  --cl-type-ui-h2-font-weight: 600;
+  --cl-type-ui-h3-font-size: 1rem;
+  --cl-type-ui-h3-line-height: 1.35;
+  --cl-type-ui-h3-font-weight: 600;
+  --cl-type-ui-body-font-size: 0.9375rem;
+  --cl-type-ui-body-line-height: 1.55;
+  --cl-type-ui-small-font-size: 0.8125rem;
+  --cl-type-ui-small-line-height: 1.45;
+  --cl-type-code-font-size: 0.9em;
+  --cl-type-code-line-height: 1.45;
+  --cl-space-2xs: 0.25rem;
+  --cl-space-xs: 0.5rem;
+  --cl-space-sm: 0.625rem;
+  --cl-space-sm-md: 0.75rem;
+  --cl-space-md: 1rem;
+  --cl-space-lg: 1.25rem;
+  --cl-space-xl: 2rem;
+  --cl-space-2xl: 3.5rem;
+  --cl-space-3xl: 4.5rem;
+  --cl-radius-sm: 4px;
+  --cl-radius-md: 8px;
+  --cl-radius-lg: 12px;
+  --cl-size-target: 1.5rem;
+  --cl-size-target-coarse: 2.75rem;
+  --cl-size-measure: 38rem;
+  --cl-page: #ffffff;
+  --cl-surface: oklch(0.97 0.003 95);
+  --cl-raised: oklch(0.94 0.003 95);
+  --cl-line: oklch(0.88 0.004 250);
+  --cl-control-line: oklch(0.6 0.006 250);
+  --cl-ink: oklch(0.21 0.004 250);
+  --cl-ink-2: oklch(0.45 0.006 250);
+  --cl-accent: #2e5e4e;
+  --cl-accent-hover: #244b3e;
+  --cl-accent-soft: #e2e6e2;
+  --cl-on-accent: #ffffff;
+  --cl-accent-node: #a4472e;
+  --cl-focus: oklch(0.21 0.004 250);
+  --cl-danger: oklch(0.5 0.17 32);
+  --cl-danger-text: #c92a2a;
+  --cl-danger-fill: oklch(0.96 0.02 32);
+  --cl-warn-fill: #fff6db;
+  --cl-warn-line: oklch(0.62 0.12 85);
+  --cl-warn-text: #7a4f00;
+  --cl-shadow-raised: 0px 1px 2px 0px rgb(0 0 0 / 0.06), 0px 4px 12px 0px rgb(0 0 0 / 0.05);
+}
+
+/* The system scheme applies unless the page sets data-theme; a page with a theme toggle sets it. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --cl-page: oklch(0.16 0.004 250);
+    --cl-surface: oklch(0.19 0.004 250);
+    --cl-raised: oklch(0.23 0.004 250);
+    --cl-line: oklch(0.31 0.005 250);
+    --cl-control-line: oklch(0.56 0.006 250);
+    --cl-ink: oklch(0.96 0.003 95);
+    --cl-ink-2: oklch(0.78 0.005 250);
+    --cl-accent: #7fbfa6;
+    --cl-accent-hover: #9fd0bc;
+    --cl-accent-soft: #1d2524;
+    --cl-on-accent: oklch(0.16 0.004 250);
+    --cl-accent-node: #e08566;
+    --cl-focus: #7fbfa6;
+    --cl-danger: oklch(0.78 0.13 35);
+    --cl-danger-text: #ffa8a8;
+    --cl-danger-fill: oklch(0.24 0.035 32);
+    --cl-warn-fill: #1a1a12;
+    --cl-warn-line: oklch(0.55 0.1 92);
+    --cl-warn-text: #f5c518;
+    --cl-shadow-raised: 0px 1px 2px 0px rgb(0 0 0 / 0.3);
+  }
+}
+
+[data-theme="dark"] {
+  --cl-page: oklch(0.16 0.004 250);
+  --cl-surface: oklch(0.19 0.004 250);
+  --cl-raised: oklch(0.23 0.004 250);
+  --cl-line: oklch(0.31 0.005 250);
+  --cl-control-line: oklch(0.56 0.006 250);
+  --cl-ink: oklch(0.96 0.003 95);
+  --cl-ink-2: oklch(0.78 0.005 250);
+  --cl-accent: #7fbfa6;
+  --cl-accent-hover: #9fd0bc;
+  --cl-accent-soft: #1d2524;
+  --cl-on-accent: oklch(0.16 0.004 250);
+  --cl-accent-node: #e08566;
+  --cl-focus: #7fbfa6;
+  --cl-danger: oklch(0.78 0.13 35);
+  --cl-danger-text: #ffa8a8;
+  --cl-danger-fill: oklch(0.24 0.035 32);
+  --cl-warn-fill: #1a1a12;
+  --cl-warn-line: oklch(0.55 0.1 92);
+  --cl-warn-text: #f5c518;
+  --cl-shadow-raised: 0px 1px 2px 0px rgb(0 0 0 / 0.3);
+}
+</style>
+<style>
+/* Chart palette and success color: candidates for brand tokens. Checked with the dataviz palette validator
+   against the card surface (#ffffff light, #121416 dark): adjacent CVD dE >= 16.7, normal-vision dE >= 17.9,
+   every slot >= 3:1. Slots that share a chart (1-2-3, 1-5) also pass all-pairs; 1-3 is kept apart by a 2px gap. */
+:root {
+  color-scheme: light;
+  --bg: var(--cl-surface);
+  --card: var(--cl-page);
+  --chart-1: #1f8a66; --chart-2: #3a6fdc; --chart-3: #d0632b;
+  --chart-4: #b4479a; --chart-5: #a87f00; --chart-6: #6c5bd0;
+  --success: #1d7a45;
+  --success-fill: #e6f2ea;
+  --heat-0: oklch(0.94 0.003 95);
+  --grid: oklch(0.92 0.003 250);
+  --tab-ink: var(--cl-ink-2);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: var(--cl-page);
+    --card: var(--cl-surface);
+    --chart-1: #3fb08a; --chart-2: #6b95f0; --chart-3: #e07a45;
+    --chart-4: #d36bbd; --chart-5: #b89016; --chart-6: #9a88ee;
+    --success: #5cc98a;
+    --success-fill: oklch(0.25 0.04 150);
+    --heat-0: oklch(0.24 0.004 250);
+    --grid: oklch(0.26 0.004 250);
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: var(--cl-page);
+  --card: var(--cl-surface);
+  --chart-1: #3fb08a; --chart-2: #6b95f0; --chart-3: #e07a45;
+  --chart-4: #d36bbd; --chart-5: #b89016; --chart-6: #9a88ee;
+  --success: #5cc98a;
+  --success-fill: oklch(0.25 0.04 150);
+  --heat-0: oklch(0.24 0.004 250);
+  --grid: oklch(0.26 0.004 250);
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--cl-ink);
+  font-family: var(--cl-font-family); font-size: var(--cl-type-ui-body-font-size);
+  line-height: var(--cl-type-ui-body-line-height);
+  -webkit-font-smoothing: antialiased;
+}
+a { color: inherit; }
+:focus-visible { outline: 2px solid var(--cl-focus); outline-offset: 2px; border-radius: var(--cl-radius-sm); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.wrap { max-width: 1240px; margin: 0 auto; padding: 0 var(--cl-space-xl); }
+
+/* Header */
+header.top { position: sticky; top: 0; z-index: 10; background: color-mix(in oklch, var(--bg) 88%, transparent);
+  backdrop-filter: saturate(1.4) blur(10px); -webkit-backdrop-filter: saturate(1.4) blur(10px); border-bottom: 1px solid var(--cl-line); }
+.top-row { display: flex; align-items: center; gap: var(--cl-space-lg); min-height: 60px; }
+.brand { display: flex; align-items: center; gap: var(--cl-space-xs); font-weight: 650; letter-spacing: -0.01em; white-space: nowrap; }
+.brand-mark { width: 26px; height: 26px; border-radius: 7px; background: var(--cl-accent); color: var(--cl-on-accent); display: grid; place-items: center; }
+.tabs { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; flex: 1; align-self: stretch; }
+.tabs::-webkit-scrollbar { display: none; }
+.tab { appearance: none; border: 0; background: none; font: inherit; color: var(--tab-ink); padding: 0 var(--cl-space-sm-md);
+  cursor: pointer; position: relative; white-space: nowrap; font-weight: 500; display: flex; align-items: center; gap: 6px; }
+.tab:hover { color: var(--cl-ink); }
+.tab[aria-selected="true"] { color: var(--cl-ink); font-weight: 600; }
+.tab[aria-selected="true"]::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 2px; border-radius: 2px; background: var(--cl-accent); }
+.tab:focus-visible { outline-offset: -6px; }
+.tab .count { font-size: var(--cl-type-caption-font-size); font-weight: 600; background: var(--cl-raised); color: var(--cl-ink-2); border-radius: 999px; padding: 0 7px; line-height: 18px; font-variant-numeric: tabular-nums; }
+.tab[aria-selected="true"] .count { background: var(--cl-accent-soft); color: var(--cl-ink); }
+.icon-btn { appearance: none; flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 999px; border: 1px solid var(--cl-line); background: var(--card); color: var(--cl-ink-2); cursor: pointer; }
+.icon-btn:hover { color: var(--cl-ink); border-color: var(--cl-control-line); }
+.icon-btn .sun { display: none; }
+.is-dark .icon-btn .sun { display: block; }
+.is-dark .icon-btn .moon { display: none; }
+
+.seg { display: inline-flex; background: var(--cl-raised); border-radius: 999px; padding: 3px; gap: 2px; flex: none; }
+.seg label { position: relative; }
+.seg input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.seg span { display: block; padding: 4px 12px; border-radius: 999px; font-size: var(--cl-type-ui-small-font-size); font-weight: 500; color: var(--cl-ink-2); white-space: nowrap; }
+.seg input:checked + span { background: var(--card); color: var(--cl-ink); font-weight: 600; box-shadow: var(--cl-shadow-raised); }
+.seg input:focus-visible + span { outline: 2px solid var(--cl-focus); outline-offset: 1px; }
+.seg i { font-style: normal; }
+.seg .sm { display: none; }
+.seg-label { font-size: var(--cl-type-ui-small-font-size); color: var(--cl-ink-2); }
+
+main.wrap { padding-top: var(--cl-space-xl); padding-bottom: var(--cl-space-xl); }
+[role="tabpanel"][hidden] { display: none; }
+.panel.enter { animation: rise .28s ease-out; }
+@keyframes rise { from { opacity: 0; transform: translateY(4px); } }
+
+.page-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--cl-space-md); margin-bottom: var(--cl-space-lg); }
+.eyebrow { font-size: var(--cl-type-ui-small-font-size); color: var(--cl-ink-2); font-weight: 500; margin: 0 0 2px; }
+h1 { font-size: 2rem; font-weight: 300; letter-spacing: -0.02em; line-height: 1.2; margin: 0; }
+.lede { color: var(--cl-ink-2); margin: 6px 0 0; max-width: 60ch; }
+.lede b { color: var(--cl-ink); font-weight: 600; }
+h2 { font-size: var(--cl-type-ui-h2-font-size); font-weight: 600; margin: 0; letter-spacing: -0.005em; }
+h3 { font-size: var(--cl-type-ui-h3-font-size); font-weight: 600; margin: 0; line-height: var(--cl-type-ui-h3-line-height); }
+.sub { color: var(--cl-ink-2); font-size: var(--cl-type-ui-small-font-size); margin: 2px 0 0; }
+
+.card { background: var(--card); border: 1px solid var(--cl-line); border-radius: var(--cl-radius-lg); padding: var(--cl-space-lg); min-width: 0; }
+.card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--cl-space-md); margin-bottom: var(--cl-space-md); }
+.grid { display: grid; gap: var(--cl-space-md); }
+.g-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.g-home { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); align-items: start; }
+.stack { display: grid; gap: var(--cl-space-md); }
+
+/* Tiles */
+.tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); margin-bottom: var(--cl-space-md); }
+.tile { padding: 14px var(--cl-space-md) 12px; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "label label" "value spark" "note note"; column-gap: 10px; align-items: end; }
+.tile-label { grid-area: label; margin-bottom: 4px; }
+.tile-value { grid-area: value; }
+.tile-note { grid-area: note; margin-top: 4px; }
+.spark-wrap { grid-area: spark; justify-self: end; width: 100%; max-width: 96px; border-radius: var(--cl-radius-sm); cursor: help; }
+.tile-label { display: flex; align-items: center; gap: 6px; font-size: var(--cl-type-ui-small-font-size); color: var(--cl-ink-2); font-weight: 500; }
+.tile-label svg { flex: none; }
+.tile-value { font-size: 1.875rem; font-weight: 600; letter-spacing: -0.02em; line-height: 1; }
+.tile-note { font-size: var(--cl-type-caption-font-size); color: var(--cl-ink-2); min-height: 22px; display: flex; align-items: center; line-height: 1.3; }
+.tile.is-danger .tile-label { color: var(--cl-danger-text); }
+.spark { display: block; width: 100%; height: 30px; overflow: visible; }
+
+/* Chips */
+.chip { display: inline-flex; align-items: center; gap: 4px; font-size: var(--cl-type-caption-font-size); font-weight: 600; line-height: 1; padding: 4px 8px 4px 6px; border-radius: 999px; white-space: nowrap; }
+.chip svg { flex: none; }
+.chip-danger { background: var(--cl-danger-fill); color: var(--cl-danger-text); }
+.chip-warn { background: var(--cl-warn-fill); color: var(--cl-warn-text); box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--cl-warn-line) 45%, transparent); }
+.chip-ok { background: var(--success-fill); color: var(--success); }
+.chip-muted { background: var(--cl-raised); color: var(--cl-ink-2); font-weight: 500; padding-left: 8px; }
+.proj { display: inline-flex; align-items: center; gap: 5px; color: var(--cl-ink-2); font-size: var(--cl-type-ui-small-font-size); }
+.proj::before { content: ""; width: 6px; height: 6px; border-radius: 2px; background: var(--cl-control-line); }
+
+/* Needs attention */
+.att-group + .att-group { margin-top: var(--cl-space-md); }
+.att-group-head { display: flex; align-items: center; justify-content: space-between; font-size: var(--cl-type-caption-font-size); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--cl-ink-2); padding: 0 0 6px; border-bottom: 1px solid var(--cl-line); }
+.att { list-style: none; margin: 0; padding: 0; }
+.att li { border-bottom: 1px solid var(--cl-line); }
+.att li:last-child { border-bottom: 0; }
+.att-row { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto 16px; gap: var(--cl-space-sm-md); align-items: center; padding: 10px 6px; margin: 0 -6px; text-decoration: none; border-radius: var(--cl-radius-md); }
+a.att-row:hover { background: var(--cl-raised); }
+.att-row .go, .kcard .go { color: var(--cl-ink-2); transition: opacity .15s; display: grid; place-items: center; }
+a.att-row:hover .go, a.att-row:focus-visible .go { opacity: 1; color: var(--cl-ink); }
+.filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 var(--cl-space-md); }
+.fchip { appearance: none; font: inherit; font-size: var(--cl-type-ui-small-font-size); font-weight: 500; color: var(--cl-ink); background: var(--card); border: 1px solid var(--cl-line); border-radius: 999px; padding: 4px 12px; min-height: 30px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.fchip:hover { border-color: var(--cl-control-line); }
+.fchip span { color: var(--cl-ink-2); font-variant-numeric: tabular-nums; font-size: var(--cl-type-caption-font-size); }
+.fchip[aria-pressed="true"] { background: var(--cl-accent); border-color: var(--cl-accent); color: var(--cl-on-accent); }
+.fchip[aria-pressed="true"] span { color: var(--cl-on-accent); opacity: .85; }
+.att-ic { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; }
+.att-ic.danger { background: var(--cl-danger-fill); color: var(--cl-danger-text); }
+.att-ic.warn { background: var(--cl-warn-fill); color: var(--cl-warn-text); }
+.att-title { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.att-meta { font-size: var(--cl-type-ui-small-font-size); color: var(--cl-ink-2); display: flex; gap: 6px; align-items: center; white-space: nowrap; overflow: hidden; }
+.att-meta > span:last-child { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.att-late { text-align: right; font-size: var(--cl-type-ui-small-font-size); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.att-late small { display: block; font-weight: 400; color: var(--cl-ink-2); font-size: var(--cl-type-caption-font-size); }
+.more { appearance: none; border: 1px solid var(--cl-line); background: var(--card); color: var(--cl-ink); font: inherit; font-size: var(--cl-type-ui-small-font-size); font-weight: 500; padding: 6px 12px; border-radius: 999px; cursor: pointer; margin-top: var(--cl-space-xs); }
+.more:hover { background: var(--cl-raised); }
+
+/* Charts */
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: var(--cl-type-ui-small-font-size); color: var(--cl-ink-2); margin: 0 0 var(--cl-space-xs); padding: 0; list-style: none; }
+.legend li { display: inline-flex; align-items: center; gap: 6px; }
+.key { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.key.line { width: 14px; height: 2px; border-radius: 2px; }
+.chart { position: relative; height: 230px; }
+.chart.tall { height: 260px; }
+details.values { margin-top: var(--cl-space-sm-md); border-top: 1px solid var(--cl-line); padding-top: var(--cl-space-xs); }
+details.values summary { cursor: pointer; font-size: var(--cl-type-ui-small-font-size); color: var(--cl-ink-2); font-weight: 500; list-style: none; display: inline-flex; align-items: center; gap: 6px; padding: 2px 0; }
+details.values summary::-webkit-details-marker { display: none; }
+details.values summary::before { content: ""; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); transition: transform .15s; }
+details.values[open] summary::before { transform: rotate(45deg); }
+details.values summary:hover { color: var(--cl-ink); }
+.tbl-wrap { overflow-x: auto; margin-top: var(--cl-space-xs); }
+table { border-collapse: collapse; width: 100%; font-size: var(--cl-type-ui-small-font-size); font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 6px 10px 6px 0; border-bottom: 1px solid var(--cl-line); white-space: nowrap; }
+th { color: var(--cl-ink-2); font-weight: 500; }
+td.n, th.n { text-align: right; }
+
+/* Heatmap */
+.heat-scroll { overflow-x: auto; padding-bottom: 4px; }
+.heat { display: grid; gap: 3px; align-items: center; min-width: max-content; }
+.heat .who { font-size: var(--cl-type-ui-small-font-size); padding-right: 10px; box-shadow: 8px 0 8px -8px rgb(0 0 0 / .18); white-space: nowrap; position: sticky; left: 0; background: var(--card); z-index: 1; }
+.heat .wk { font-size: 0.6875rem; color: var(--cl-ink-2); white-space: nowrap; height: 16px; }
+.cell { width: 100%; height: 22px; border-radius: 4px; background: var(--heat-0); }
+.cell[data-v="1"] { background: color-mix(in srgb, var(--chart-1) 35%, var(--card)); }
+.cell[data-v="2"] { background: color-mix(in srgb, var(--chart-1) 62%, var(--card)); }
+.cell[data-v="3"] { background: var(--chart-1); }
+.cell[data-v="4"] { background: color-mix(in srgb, var(--chart-1) 60%, var(--cl-ink)); }
+.cell:hover { outline: 2px solid var(--cl-ink); outline-offset: 1px; }
+.heat-scale { display: flex; align-items: center; gap: 4px; font-size: var(--cl-type-caption-font-size); color: var(--cl-ink-2); margin-top: var(--cl-space-xs); }
+.heat-scale .cell { width: 12px; height: 12px; border-radius: 3px; }
+.heat .wk { overflow: visible; }
+.tip { position: fixed; z-index: 50; pointer-events: none; max-width: 260px; line-height: 1.45; background: var(--card); color: var(--cl-ink); border: 1px solid var(--cl-line); box-shadow: 0 6px 20px rgb(0 0 0 / .12); border-radius: var(--cl-radius-md); padding: 6px 10px; font-size: var(--cl-type-ui-small-font-size); opacity: 0; transition: opacity .1s; }
+.tip b { font-size: var(--cl-type-ui-body-font-size); }
+
+/* Boards */
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cl-space-xs) var(--cl-space-md); }
+.select { appearance: none; font: inherit; font-size: var(--cl-type-ui-small-font-size); color: var(--cl-ink); background: var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 10px center; border: 1px solid var(--cl-control-line); border-radius: var(--cl-radius-md); padding: 6px 30px 6px 10px; min-height: 34px; }
+.board-scroll { overflow-x: auto; scroll-snap-type: x proximity; margin: 0 calc(-1 * var(--cl-space-xl)); padding: 0 var(--cl-space-xl) var(--cl-space-xs); }
+.board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(260px, 1fr); gap: var(--cl-space-md); align-items: start; }
+.col { background: var(--cl-raised); background: color-mix(in oklch, var(--cl-raised) 55%, var(--bg)); border-radius: var(--cl-radius-lg); padding: var(--cl-space-sm-md); scroll-snap-align: start; min-width: 0; }
+.col-head { display: flex; align-items: center; gap: 8px; padding: 2px 4px var(--cl-space-sm-md); font-weight: 600; }
+.col-head .n { margin-left: auto; font-size: var(--cl-type-ui-small-font-size); font-weight: 600; color: var(--cl-ink-2); background: var(--card); border: 1px solid var(--cl-line); border-radius: 999px; padding: 0 8px; font-variant-numeric: tabular-nums; }
+.col-head small { font-weight: 400; color: var(--cl-ink-2); font-size: var(--cl-type-caption-font-size); }
+.col-body { display: grid; gap: var(--cl-space-xs); }
+.kcard { display: block; background: var(--card); border: 1px solid var(--cl-line); border-radius: var(--cl-radius-md); padding: var(--cl-space-sm-md); text-decoration: none; box-shadow: 0 1px 1px rgb(0 0 0 / .03); transition: border-color .15s, transform .15s, box-shadow .15s; }
+.kcard:hover { border-color: var(--cl-control-line); transform: translateY(-1px); box-shadow: var(--cl-shadow-raised); }
+.kcard:focus-visible { outline-offset: 1px; }
+.kcard.is-overdue { border-left: 3px solid var(--cl-danger); }
+.kcard-title { font-weight: 600; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.kcard-title .go { flex: none; }
+.kcard:hover .go, .kcard:focus-visible .go, .pcard:focus-within .go { opacity: 1; color: var(--cl-ink); }
+.pcard { position: relative; }
+.pcard .stretch { text-decoration: none; }
+.pcard .stretch::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.pcard .stretch:focus-visible { outline: none; }
+.pcard:has(.stretch:focus-visible) { outline: 2px solid var(--cl-focus); outline-offset: 1px; }
+.to-tasks { position: relative; z-index: 1; font-weight: 600; color: var(--cl-accent); text-decoration: none; display: inline-flex; align-items: center; gap: 3px; border-radius: var(--cl-radius-sm); }
+.to-tasks:hover { text-decoration: underline; text-underline-offset: 2px; }
+.kcard-text { font-weight: 500; }
+.kcard-meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; font-size: var(--cl-type-ui-small-font-size); color: var(--cl-ink-2); }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: 10px 0; }
+.stat { background: color-mix(in oklch, var(--cl-raised) 60%, var(--card)); border-radius: var(--cl-radius-sm); padding: 6px 8px; }
+.stat b { display: block; font-size: 1.125rem; font-weight: 600; line-height: 1.2; }
+.stat span { display: flex; align-items: center; gap: 3px; font-size: var(--cl-type-caption-font-size); color: var(--cl-ink-2); }
+.stat.is-danger b { color: var(--cl-danger-text); }
+.prog { height: 4px; border-radius: 4px; background: var(--heat-0); overflow: hidden; display: flex; margin-top: 4px; }
+.prog i { background: var(--chart-1); border-radius: 4px; }
+.kcard-foot { font-size: var(--cl-type-caption-font-size); color: var(--cl-ink-2); border-top: 1px solid var(--cl-line); padding-top: 8px; margin-top: 10px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 8px; }
+.kcard-foot span { white-space: nowrap; }
+.empty { text-align: center; color: var(--cl-ink-2); font-size: var(--cl-type-ui-small-font-size); padding: var(--cl-space-lg) var(--cl-space-sm-md); border: 1px dashed var(--cl-line); border-radius: var(--cl-radius-md); }
+.empty svg { display: block; margin: 0 auto 6px; opacity: .7; }
+.empty b { display: block; color: var(--cl-ink); font-weight: 600; }
+
+/* Review */
+.insights { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--cl-space-xs); }
+.insights li { display: grid; grid-template-columns: 24px 1fr; gap: 10px; align-items: start; padding: 10px 12px; border-radius: var(--cl-radius-md); background: color-mix(in oklch, var(--cl-raised) 45%, var(--card)); }
+.insights .ic { width: 24px; height: 24px; border-radius: 7px; display: grid; place-items: center; }
+.ic.ok { background: var(--success-fill); color: var(--success); }
+.ic.gap { background: var(--cl-warn-fill); color: var(--cl-warn-text); }
+.insights b { font-weight: 600; }
+.wins { list-style: none; padding: 0; margin: 0; }
+.wins li { display: grid; grid-template-columns: 64px minmax(0,1fr) auto; gap: 10px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--cl-line); font-size: var(--cl-type-ui-small-font-size); }
+.wins li:last-child { border-bottom: 0; }
+.wins time { color: var(--cl-ink-2); font-variant-numeric: tabular-nums; }
+
+/* Decisions */
+.dlog { list-style: none; margin: 0; padding: 0; position: relative; }
+.dlog li { display: grid; grid-template-columns: 92px 18px minmax(0, 1fr); gap: 10px; align-items: start; }
+.dlog time { text-align: right; color: var(--cl-ink-2); font-size: var(--cl-type-ui-small-font-size); padding-top: 13px; font-variant-numeric: tabular-nums; }
+.dlog .rail { position: relative; align-self: stretch; }
+.dlog .rail::before { content: ""; position: absolute; left: 8px; top: 0; bottom: 0; width: 2px; background: var(--cl-line); }
+.dlog li:first-child .rail::before { top: 18px; }
+.dlog li:last-child .rail::before { bottom: calc(100% - 18px); }
+.dlog .rail::after { content: ""; position: absolute; left: 4px; top: 14px; width: 10px; height: 10px; border-radius: 50%; background: var(--card); border: 2px solid var(--cl-accent); }
+.dlog .dcard { margin: 4px 0; padding: 10px 14px; }
+.dlog .dcard p { margin: 0; font-weight: 500; }
+.dlog li.sep .rail::after { display: none; }
+.month-sep { font-size: var(--cl-type-caption-font-size); font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--cl-ink-2); }
+
+.g-dec { grid-template-columns: minmax(0, 1fr) 300px; align-items: start; gap: var(--cl-space-xl); }
+.plist { list-style: none; margin: var(--cl-space-sm-md) 0 0; padding: 0; display: grid; gap: 2px; }
+.plist button { appearance: none; width: 100%; border: 0; background: none; font: inherit; color: var(--cl-ink); display: grid; grid-template-columns: 92px 1fr 24px; align-items: center; gap: 10px; padding: 7px 8px; margin: 0 -8px; border-radius: var(--cl-radius-md); cursor: pointer; text-align: left; font-size: var(--cl-type-ui-small-font-size); }
+.plist button:hover { background: var(--cl-raised); }
+.plist button[aria-pressed="true"] { background: var(--cl-accent-soft); font-weight: 600; }
+.plist b { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pbar { height: 6px; border-radius: 6px; background: var(--heat-0); overflow: hidden; }
+.pbar i { display: block; height: 100%; background: var(--chart-1); border-radius: 6px; }
+footer { color: var(--cl-ink-2); font-size: var(--cl-type-caption-font-size); text-align: center; padding: 0 0 var(--cl-space-xl); }
+
+@media (max-width: 1180px) { .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 900px) { .g-home, .g-2, .g-dec { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 640px) {
+  .wrap { padding: 0 var(--cl-space-md); }
+  .board-scroll { margin: 0 calc(-1 * var(--cl-space-md)); padding: 0 var(--cl-space-md) var(--cl-space-xs); }
+  .board { grid-auto-columns: 82%; }
+  .top-row { flex-wrap: wrap; gap: 0 var(--cl-space-md); min-height: 0; padding-top: 10px; }
+  .brand { flex: 1; }
+  .tiles .tile-value { font-size: 1.625rem; }
+  .att-row { grid-template-columns: 22px minmax(0, 1fr) auto 16px; align-items: start; }
+  .att-ic { width: 22px; height: 22px; border-radius: 6px; }
+  .att-ic svg { width: 14px; height: 14px; }
+  .att-title { white-space: normal; }
+  .att-meta { white-space: normal; flex-wrap: wrap; row-gap: 0; }
+  .tabs.fade-r { -webkit-mask-image: linear-gradient(to right, #000 85%, transparent); mask-image: linear-gradient(to right, #000 85%, transparent); }
+  .tabs.fade-l { -webkit-mask-image: linear-gradient(to left, #000 85%, transparent); mask-image: linear-gradient(to left, #000 85%, transparent); }
+  .tabs.fade-l.fade-r { -webkit-mask-image: linear-gradient(to right, transparent, #000 15%, #000 85%, transparent); mask-image: linear-gradient(to right, transparent, #000 15%, #000 85%, transparent); }
+  .tabs { order: 3; flex-basis: 100%; height: 44px; margin: 4px calc(-1 * var(--cl-space-md)) 0; padding: 0 var(--cl-space-xs); }
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  h1 { font-size: 1.6rem; }
+  main.wrap { padding-top: var(--cl-space-lg); }
+  .card { padding: var(--cl-space-md); }
+  .dlog li { grid-template-columns: 54px 18px minmax(0, 1fr); gap: 6px; }
+  .seg-label { display: none; }
+  .seg .lg { display: none; }
+  .seg .sm { display: inline; }
+  .seg span { padding: 4px 10px; }
+  .icon-btn { width: 44px; height: 44px; }
+  .seg span, .fchip, .more, .select, details.values summary { min-height: 44px; display: inline-flex; align-items: center; }
+  .to-tasks { min-height: 44px; padding: 0 10px; margin-right: -10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+@media (forced-colors: active) { .cell { border: 1px solid CanvasText; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap top-row">
+    <div class="brand"><span class="brand-mark" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M8 2.5v11M4 5.5c0-1.7 1.8-3 4-3s4 1.3 4 3M3 10.5c0 1.7 2.2 3 5 3s5-1.3 5-3M2.5 8h11"/></svg></span>Second brain</div>
+    <div class="tabs" role="tablist" aria-label="Views" id="tabs"></div>
+    <span class="seg-label" id="period-label">Period</span>
+    <div class="seg" role="radiogroup" aria-labelledby="period-label" id="period">
+      <label><input type="radio" name="period" value="30"><span>30<i class="lg"> days</i><i class="sm"> d</i></span></label>
+      <label><input type="radio" name="period" value="90" checked><span>90<i class="lg"> days</i><i class="sm"> d</i></span></label>
+      <label><input type="radio" name="period" value="365"><span>1<i class="lg"> year</i><i class="sm"> yr</i></span></label>
+    </div>
+    <button type="button" class="icon-btn" id="theme" aria-label="Switch to dark theme" title="Switch to dark theme"><svg class="moon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 9.6A5.8 5.8 0 0 1 6.4 2.5a5.8 5.8 0 1 0 7.1 7.1Z"/></svg><svg class="sun" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="2.8"/><path d="M8 1.5v1.3M8 13.2v1.3M1.5 8h1.3M13.2 8h1.3M3.4 3.4l.9.9M11.7 11.7l.9.9M3.4 12.6l.9-.9M11.7 4.3l.9-.9"/></svg></button>
+  </div>
+</header>
+
+<main class="wrap" id="main"></main>
+<footer class="wrap">Read only. Generated from your vault <span id="gen"></span>. Edit notes in Obsidian; the next run updates this page.</footer>
+<div class="tip" id="tip" role="tooltip"></div>
+
+<script type="application/json" id="data">{"today":"2026-12-10","people":[{"name":"Dana Fox","org":"Acme","relation":"peer"},{"name":"Kim Ng","org":"Initech","relation":null},{"name":"Lee Wu","org":"Acme","relation":"report"},{"name":"Riya Patel","org":"Globex","relation":"stakeholder"},{"name":"Sam Lee","org":"Acme","relation":"manager"}],"projects":[{"name":"analytics","status":"active","open":5,"overdue":3,"done":2,"last":"2026-12-03"},{"name":"billing","status":"active","open":6,"overdue":3,"done":1,"last":"2026-11-24"},{"name":"mobile","status":"done","open":4,"overdue":3,"done":3,"last":"2026-12-01"},{"name":"onboarding","status":"active","open":5,"overdue":4,"done":1,"last":"2026-12-10"},{"name":"pricing","status":"active","open":9,"overdue":7,"done":1,"last":"2026-12-06"},{"name":"search","status":"paused","open":5,"overdue":3,"done":2,"last":"2026-12-10"}],"decisions":[{"d":"2026-12-03","j":0,"t":"Decided approach 12 for analytics","s":null},{"d":"2026-12-03","j":1,"t":"Decided approach 12 for billing","s":null},{"d":"2026-11-21","j":1,"t":"Decided approach 11 for billing","s":null},{"d":"2026-10-05","j":4,"t":"Decided approach 10 for pricing","s":null},{"d":"2026-10-05","j":2,"t":"Decided approach 10 for mobile","s":null},{"d":"2026-09-11","j":4,"t":"Decided approach 9 for pricing","s":null},{"d":"2026-09-03","j":3,"t":"Decided approach 9 for onboarding","s":null},{"d":"2026-08-02","j":5,"t":"Decided approach 8 for search","s":null},{"d":"2026-07-23","j":3,"t":"Decided approach 7 for onboarding","s":null},{"d":"2026-07-23","j":0,"t":"Decided approach 7 for analytics","s":null},{"d":"2026-07-20","j":2,"t":"Decided approach 7 for mobile","s":null},{"d":"2026-07-02","j":5,"t":"Decided approach 7 for search","s":null}],"criteria":["Customer impact","Mentoring","Technical scope"],"kinds":["delivery","collaboration","docs","company","learned"],"audience":[4],"interactions":[{"p":0,"d":"2026-07-04","s":"log","j":-1},{"p":0,"d":"2026-07-09","s":"log","j":-1},{"p":0,"d":"2026-08-07","s":"log","j":-1},{"p":0,"d":"2026-08-01","s":"log","j":-1},{"p":0,"d":"2026-09-27","s":"log","j":-1},{"p":0,"d":"2026-09-21","s":"log","j":-1},{"p":0,"d":"2026-10-26","s":"log","j":-1},{"p":0,"d":"2026-10-09","s":"log","j":-1},{"p":0,"d":"2026-11-26","s":"log","j":-1},{"p":0,"d":"2026-11-09","s":"log","j":-1},{"p":0,"d":"2026-12-07","s":"log","j":-1},{"p":0,"d":"2026-12-06","s":"log","j":-1},{"p":1,"d":"2026-07-10","s":"log","j":-1},{"p":1,"d":"2026-07-21","s":"log","j":-1},{"p":1,"d":"2026-08-24","s":"log","j":-1},{"p":1,"d":"2026-08-12","s":"log","j":-1},{"p":1,"d":"2026-09-03","s":"log","j":-1},{"p":1,"d":"2026-09-20","s":"log","j":-1},{"p":1,"d":"2026-10-11","s":"log","j":-1},{"p":1,"d":"2026-10-22","s":"log","j":-1},{"p":1,"d":"2026-11-13","s":"log","j":-1},{"p":1,"d":"2026-11-17","s":"log","j":-1},{"p":1,"d":"2026-12-08","s":"log","j":-1},{"p":1,"d":"2026-12-06","s":"log","j":-1},{"p":2,"d":"2026-07-08","s":"log","j":-1},{"p":2,"d":"2026-07-16","s":"log","j":-1},{"p":2,"d":"2026-08-09","s":"log","j":-1},{"p":2,"d":"2026-08-03","s":"log","j":-1},{"p":2,"d":"2026-09-27","s":"log","j":-1},{"p":2,"d":"2026-09-18","s":"log","j":-1},{"p":2,"d":"2026-10-27","s":"log","j":-1},{"p":2,"d":"2026-10-10","s":"log","j":-1},{"p":2,"d":"2026-11-01","s":"log","j":-1},{"p":2,"d":"2026-11-10","s":"log","j":-1},{"p":2,"d":"2026-12-19","s":"log","j":-1},{"p":2,"d":"2026-12-23","s":"log","j":-1},{"p":3,"d":"2026-07-10","s":"log","j":-1},{"p":3,"d":"2026-07-26","s":"log","j":-1},{"p":3,"d":"2026-08-25","s":"log","j":-1},{"p":3,"d":"2026-08-02","s":"log","j":-1},{"p":3,"d":"2026-09-08","s":"log","j":-1},{"p":3,"d":"2026-09-17","s":"log","j":-1},{"p":3,"d":"2026-10-18","s":"log","j":-1},{"p":3,"d":"2026-10-12","s":"log","j":-1},{"p":3,"d":"2026-11-09","s":"log","j":-1},{"p":3,"d":"2026-11-25","s":"log","j":-1},{"p":3,"d":"2026-12-06","s":"log","j":-1},{"p":3,"d":"2026-12-27","s":"log","j":-1},{"p":4,"d":"2026-07-08","s":"log","j":-1},{"p":4,"d":"2026-07-10","s":"log","j":-1},{"p":4,"d":"2026-08-04","s":"log","j":-1},{"p":4,"d":"2026-08-24","s":"log","j":-1},{"p":4,"d":"2026-09-13","s":"log","j":-1},{"p":4,"d":"2026-09-16","s":"log","j":-1},{"p":4,"d":"2026-10-05","s":"log","j":-1},{"p":4,"d":"2026-10-03","s":"log","j":-1},{"p":4,"d":"2026-11-03","s":"log","j":-1},{"p":4,"d":"2026-11-01","s":"log","j":-1},{"p":4,"d":"2026-12-13","s":"log","j":-1},{"p":4,"d":"2026-12-18","s":"log","j":-1},{"p":4,"d":"2026-06-28","s":"seen","j":0},{"p":4,"d":"2026-09-20","s":"seen","j":0},{"p":4,"d":"2026-10-02","s":"seen","j":0},{"p":4,"d":"2026-11-22","s":"seen","j":1},{"p":4,"d":"2026-08-03","s":"seen","j":1},{"p":4,"d":"2026-07-07","s":"seen","j":1},{"p":4,"d":"2026-12-28","s":"seen","j":2},{"p":4,"d":"2026-08-23","s":"seen","j":2},{"p":4,"d":"2026-06-15","s":"seen","j":2},{"p":4,"d":"2026-08-01","s":"seen","j":3},{"p":4,"d":"2026-11-10","s":"seen","j":3},{"p":4,"d":"2026-12-05","s":"seen","j":3},{"p":4,"d":"2026-06-04","s":"seen","j":4},{"p":4,"d":"2026-08-13","s":"seen","j":4},{"p":4,"d":"2026-10-21","s":"seen","j":4},{"p":4,"d":"2026-06-20","s":"seen","j":5},{"p":4,"d":"2026-11-05","s":"seen","j":5},{"p":4,"d":"2026-07-02","s":"seen","j":5}],"wins":[{"d":"2026-06-28","k":0,"e":false,"c":1,"seen":[4],"j":0},{"d":"2026-09-20","k":0,"e":false,"c":0,"seen":[4],"j":0},{"d":"2026-10-02","k":0,"e":false,"c":1,"seen":[4],"j":0},{"d":"2026-11-22","k":0,"e":false,"c":0,"seen":[4],"j":1},{"d":"2026-08-03","k":0,"e":false,"c":1,"seen":[4],"j":1},{"d":"2026-07-07","k":0,"e":false,"c":2,"seen":[4],"j":1},{"d":"2026-12-03","k":0,"e":false,"c":0,"seen":[4],"j":2},{"d":"2026-08-23","k":0,"e":false,"c":2,"seen":[4],"j":2},{"d":"2026-06-15","k":0,"e":false,"c":2,"seen":[4],"j":2},{"d":"2026-08-01","k":0,"e":false,"c":1,"seen":[4],"j":3},{"d":"2026-11-10","k":0,"e":false,"c":1,"seen":[4],"j":3},{"d":"2026-12-05","k":0,"e":false,"c":2,"seen":[4],"j":3},{"d":"2026-06-04","k":0,"e":false,"c":2,"seen":[4],"j":4},{"d":"2026-08-13","k":0,"e":false,"c":2,"seen":[4],"j":4},{"d":"2026-10-21","k":0,"e":false,"c":2,"seen":[4],"j":4},{"d":"2026-06-20","k":0,"e":false,"c":2,"seen":[4],"j":5},{"d":"2026-11-05","k":0,"e":false,"c":2,"seen":[4],"j":5},{"d":"2026-07-02","k":0,"e":false,"c":2,"seen":[4],"j":5}],"commitments":[{"p":4,"dir":"owe","open":true,"due":"2026-12-19"},{"p":3,"dir":"wait","open":true,"due":"2026-12-01"},{"p":4,"dir":"owe","open":true,"due":"2026-12-19"},{"p":3,"dir":"wait","open":true,"due":"2026-12-05"},{"p":4,"dir":"owe","open":true,"due":"2026-12-13"},{"p":3,"dir":"wait","open":true,"due":"2026-12-04"},{"p":4,"dir":"owe","open":true,"due":"2026-12-19"},{"p":3,"dir":"wait","open":true,"due":"2026-12-01"},{"p":4,"dir":"owe","open":true,"due":"2026-12-11"},{"p":3,"dir":"wait","open":true,"due":"2026-12-04"},{"p":4,"dir":"owe","open":true,"due":"2026-12-11"},{"p":3,"dir":"wait","open":true,"due":"2026-12-07"}],"trend":[{"w":"2026-10-26","open":20,"done":0},{"w":"2026-11-02","open":21,"done":2},{"w":"2026-11-09","open":24,"done":6},{"w":"2026-11-16","open":27,"done":10},{"w":"2026-11-23","open":29,"done":14},{"w":"2026-12-07","open":34,"done":10}],"tasks":[{"project":"analytics","text":"Review item 0 for analytics","state":"open","due":"2026-12-26","overdue":false,"note":"projects/analytics.md"},{"project":"analytics","text":"Review item 1 for analytics","state":"open","due":"2026-11-18","overdue":true,"note":"projects/analytics.md"},{"project":"analytics","text":"Review item 2 for analytics","state":"open","due":"2026-11-06","overdue":true,"note":"projects/analytics.md"},{"project":"analytics","text":"Draft the 3 plan for analytics","state":"done","due":"2026-12-27","overdue":false,"note":"projects/analytics.md"},{"project":"analytics","text":"Review item 4 for analytics","state":"done","due":"2026-12-17","overdue":false,"note":"projects/analytics.md"},{"project":"analytics","text":"Send the analytics draft]]","state":"open","due":"2026-12-19","overdue":false,"note":"projects/analytics.md"},{"project":"analytics","text":"Pricing input]]","state":"open","due":"2026-12-01","overdue":true,"note":"projects/analytics.md"},{"project":"billing","text":"Draft the 0 plan for billing","state":"done","due":"2026-11-14","overdue":false,"note":"projects/billing.md"},{"project":"billing","text":"Draft the 1 plan for billing","state":"open","due":"2026-12-14","overdue":false,"note":"projects/billing.md"},{"project":"billing","text":"Draft the 2 plan for billing","state":"doing","due":"2026-11-08","overdue":true,"note":"projects/billing.md"},{"project":"billing","text":"Review item 3 for billing","state":"open","due":"2026-12-27","overdue":false,"note":"projects/billing.md"},{"project":"billing","text":"Review item 4 for billing","state":"doing","due":"2026-11-02","overdue":true,"note":"projects/billing.md"},{"project":"billing","text":"Send the billing draft]]","state":"doing","due":"2026-12-19","overdue":false,"note":"projects/billing.md"},{"project":"billing","text":"Pricing input]]","state":"open","due":"2026-12-05","overdue":true,"note":"projects/billing.md"},{"project":"mobile","text":"Review item 0 for mobile","state":"done","due":"2026-12-26","overdue":false,"note":"projects/mobile.md"},{"project":"mobile","text":"Draft the 1 plan for mobile","state":"done","due":"2026-12-27","overdue":false,"note":"projects/mobile.md"},{"project":"mobile","text":"Review item 2 for mobile","state":"open","due":"2026-11-21","overdue":true,"note":"projects/mobile.md"},{"project":"mobile","text":"Draft the 3 plan for mobile","state":"done","due":"2026-12-11","overdue":false,"note":"projects/mobile.md"},{"project":"mobile","text":"Draft the 4 plan for mobile","state":"doing","due":"2026-12-03","overdue":true,"note":"projects/mobile.md"},{"project":"mobile","text":"Send the mobile draft]]","state":"doing","due":"2026-12-13","overdue":false,"note":"projects/mobile.md"},{"project":"mobile","text":"Pricing input]]","state":"open","due":"2026-12-04","overdue":true,"note":"projects/mobile.md"},{"project":"onboarding","text":"Review item 0 for onboarding","state":"doing","due":"2026-11-27","overdue":true,"note":"projects/onboarding.md"},{"project":"onboarding","text":"Draft the 1 plan for onboarding","state":"doing","due":"2026-11-09","overdue":true,"note":"projects/onboarding.md"},{"project":"onboarding","text":"Draft the 2 plan for onboarding","state":"done","due":"2026-11-04","overdue":false,"note":"projects/onboarding.md"},{"project":"onboarding","text":"Draft the 3 plan for onboarding","state":"doing","due":"2026-11-10","overdue":true,"note":"projects/onboarding.md"},{"project":"onboarding","text":"Send the onboarding draft]]","state":"open","due":"2026-12-19","overdue":false,"note":"projects/onboarding.md"},{"project":"onboarding","text":"Pricing input]]","state":"open","due":"2026-12-01","overdue":true,"note":"projects/onboarding.md"},{"project":"pricing","text":"Review item 0 for pricing","state":"open","due":"2026-12-07","overdue":true,"note":"projects/pricing.md"},{"project":"pricing","text":"Review item 1 for pricing","state":"doing","due":"2026-12-14","overdue":false,"note":"projects/pricing.md"},{"project":"pricing","text":"Review item 2 for pricing","state":"open","due":"2026-11-08","overdue":true,"note":"projects/pricing.md"},{"project":"pricing","text":"Draft the 3 plan for pricing","state":"doing","due":"2026-12-08","overdue":true,"note":"projects/pricing.md"},{"project":"pricing","text":"Review item 4 for pricing","state":"done","due":"2026-12-27","overdue":false,"note":"projects/pricing.md"},{"project":"pricing","text":"Review item 5 for pricing","state":"open","due":"2026-12-07","overdue":true,"note":"projects/pricing.md"},{"project":"pricing","text":"Draft the 6 plan for pricing","state":"open","due":"2026-11-09","overdue":true,"note":"projects/pricing.md"},{"project":"pricing","text":"Draft the 7 plan for pricing","state":"open","due":"2026-11-17","overdue":true,"note":"projects/pricing.md"},{"project":"pricing","text":"Send the pricing draft]]","state":"open","due":"2026-12-11","overdue":false,"note":"projects/pricing.md"},{"project":"pricing","text":"Pricing input]]","state":"open","due":"2026-12-04","overdue":true,"note":"projects/pricing.md"},{"project":"search","text":"Draft the 0 plan for search","state":"doing","due":"2026-11-11","overdue":true,"note":"projects/search.md"},{"project":"search","text":"Review item 1 for search","state":"done","due":"2026-11-12","overdue":false,"note":"projects/search.md"},{"project":"search","text":"Draft the 2 plan for search","state":"open","due":"2026-12-06","overdue":true,"note":"projects/search.md"},{"project":"search","text":"Review item 3 for search","state":"open","due":"2026-12-10","overdue":false,"note":"projects/search.md"},{"project":"search","text":"Review item 4 for search","state":"done","due":"2026-11-15","overdue":false,"note":"projects/search.md"},{"project":"search","text":"Send the search draft]]","state":"open","due":"2026-12-11","overdue":false,"note":"projects/search.md"},{"project":"search","text":"Pricing input]]","state":"open","due":"2026-12-07","overdue":true,"note":"projects/search.md"}],"formatVersion":1}</script>
+<script src="../../vendor/chart.js/chart.umd.min.js"></script>
+<script>
+"use strict";
+const D = JSON.parse(document.getElementById("data").textContent);
+const VAULT = "/Users/you/Notes/second-brain"; // placeholder vault path
+const DAY = 864e5;
+const TODAY = new Date(D.today + "T00:00:00Z");
+const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const state = { tab: "home", period: 90, taskProject: "all", decProject: "all", showAllAtt: false, att: "all" };
+const TABS = [["home", "Home"], ["projects", "Projects"], ["tasks", "Tasks"], ["people", "People"], ["review", "Review"], ["decisions", "Decisions"]];
+const PERIOD_NAME = { 30: "last 30 days", 90: "last 90 days", 365: "last 12 months" };
+
+// ---------- helpers ----------
+const dt = s => new Date(s + "T00:00:00Z");
+const days = (a, b) => Math.round((b - a) / DAY);
+const ago = s => days(dt(s), TODAY);
+const fmt = (s, opt) => dt(s).toLocaleDateString("en-GB", Object.assign({ day: "numeric", month: "short", timeZone: "UTC" }, opt, dt(s).getUTCFullYear() !== TODAY.getUTCFullYear() ? { year: "numeric" } : {})).replace("Sept", "Sep");
+const iso = d => d.toISOString().slice(0, 10);
+const inPeriod = s => { const n = ago(s); return n >= 0 && n < state.period; };
+const weekStart = d => new Date(d - ((d.getUTCDay() + 6) % 7) * DAY);
+const plural = (n, w, p) => `${n} ${n === 1 ? w : (p || w + "s")}`;
+const clean = t => t.replace(/\[\[|\]\]/g, "").trim();
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const obsidian = note => "obsidian://open?path=" + encodeURIComponent(VAULT + "/" + note);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const h = (strings, ...vals) => strings.reduce((a, s, i) => a + s + (i < vals.length ? (vals[i] && typeof vals[i] === "object" && "__html" in vals[i] ? vals[i].__html : esc(vals[i] ?? "")) : ""), "");
+const raw = s => ({ __html: s });
+const lateText = n => n === 1 ? "1 day late" : `${n} days late`;
+
+const ICON = {
+  clock: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 4.8V8l2.2 1.4"/></svg>',
+  alert: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2 1.8 13h12.4L8 2Z"/><path d="M8 6.5v3M8 11.6v.1"/></svg>',
+  person: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="5.5" r="2.8"/><path d="M2.8 14c.6-2.6 2.7-4.2 5.2-4.2s4.6 1.6 5.2 4.2"/></svg>',
+  out: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5"/></svg>',
+  in: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 8H4M7.5 4.5 4 8l3.5 3.5"/></svg>',
+  check: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg>',
+  star: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="m8 2 1.8 3.8 4.1.5-3 2.8.8 4.1L8 11.2l-3.7 2 .8-4.1-3-2.8 4.1-.5L8 2Z"/></svg>',
+  list: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M6 4h7M6 8h7M6 12h7M3 4h.01M3 8h.01M3 12h.01"/></svg>',
+  play: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M6.8 5.6v4.8L10.4 8 6.8 5.6Z"/></svg>',
+  pause: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M6.6 5.8v4.4M9.4 5.8v4.4"/></svg>',
+  done: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="m5.6 8.2 1.7 1.7 3.2-3.6"/></svg>',
+  q: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M6.4 6.4a1.7 1.7 0 1 1 2.3 1.6c-.5.2-.7.6-.7 1.1M8 11.3v.1"/></svg>',
+  open: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="8" cy="8" r="6"/></svg>',
+  ext: '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3H3.5v9.5H13V10M9 3h4v4M13 3 7.5 8.5"/></svg>',
+  gap: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M8 3.5v5.5M8 12v.1"/></svg>',
+  inbox: '<svg width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" aria-hidden="true"><path d="M2 9.5 3.8 3.5h8.4L14 9.5V13H2V9.5Z"/><path d="M2 9.5h3.5l.8 1.5h3.4l.8-1.5H14"/></svg>',
+};
+const chip = (cls, icon, text) => `<span class="chip ${cls}">${ICON[icon] || ""}${esc(text)}</span>`;
+const empty = (title, text) => `<div class="empty">${ICON.inbox}<b>${esc(title)}</b>${esc(text)}</div>`;
+const valuesTable = (head, rows, caption) => `<details class="values"><summary>Show values</summary><div class="tbl-wrap"><table>${caption ? `<caption class="sr">${esc(caption)}</caption>` : ""}<thead><tr>${head.map((x, i) => `<th scope="col"${i ? ' class="n"' : ""}>${esc(x)}</th>`).join("")}</tr></thead><tbody>${rows.map(r => `<tr>${r.map((x, i) => i ? `<td class="n">${esc(x)}</td>` : `<th scope="row">${esc(x)}</th>`).join("")}</tr>`).join("")}</tbody></table></div></details>`;
+// kind: 1 line, 2 dashed line, 3 outlined bar, else solid bar
+const keyStyle = (color, kind) => kind === 2 ? `background:repeating-linear-gradient(90deg, var(${color}) 0 5px, transparent 5px 8px)` : kind === 3 ? `background:color-mix(in srgb, var(${color}) 18%, transparent);box-shadow:inset 0 0 0 1.5px var(${color})` : `background:var(${color})`;
+const legend = items => `<ul class="legend">${items.map(([name, color, kind]) => `<li><span class="key${kind === 1 || kind === 2 ? " line" : ""}" style="${keyStyle(color, kind)}"></span>${esc(name)}</li>`).join("")}</ul>`;
+
+// ---------- derived data ----------
+const openTasks = D.tasks.filter(t => t.state !== "done");
+const overdueTasks = openTasks.filter(t => t.overdue);
+const openCommits = D.commitments.filter(c => c.open);
+const lastContact = D.people.map((p, i) => {
+  const past = D.interactions.filter(x => x.p === i && x.d <= D.today).map(x => x.d).sort();
+  const last = past[past.length - 1];
+  return { i, name: p.name, org: p.org, relation: p.relation, last, days: last ? ago(last) : null };
+});
+const winsIn = () => D.wins.filter(w => inPeriod(w.d));
+
+// ---------- charts ----------
+let charts = [];
+const killCharts = () => { charts.forEach(c => c.destroy()); charts = []; };
+function chartBase() {
+  const ink2 = css("--cl-ink-2"), grid = css("--grid");
+  Chart.defaults.font.family = css("--cl-font-family");
+  Chart.defaults.font.size = 12;
+  Chart.defaults.color = ink2;
+  return {
+    responsive: true, maintainAspectRatio: false, animation: REDUCED ? false : { duration: 450 },
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        backgroundColor: css("--card"), titleColor: css("--cl-ink-2"), bodyColor: css("--cl-ink"),
+        borderColor: css("--cl-line"), borderWidth: 1, padding: 10, cornerRadius: 8, boxPadding: 4,
+        titleFont: { weight: "500", size: 12 }, bodyFont: { weight: "600", size: 13 }, usePointStyle: true,
+      },
+    },
+    scales: {
+      x: { grid: { color: grid, drawTicks: false }, border: { display: false }, ticks: { padding: 6 } },
+      y: { grid: { color: grid, drawTicks: false }, border: { display: false }, ticks: { padding: 8, precision: 0 }, beginAtZero: true },
+    },
+  };
+}
+const merge = (a, b) => { for (const k in b) a[k] = b[k] && typeof b[k] === "object" && !Array.isArray(b[k]) ? merge(a[k] || {}, b[k]) : b[k]; return a; };
+const mk = (id, cfg) => { const el = document.getElementById(id); if (el) charts.push(new Chart(el, cfg)); };
+// Stacked bars: round only the outer end of the top non-zero segment; a 2px card-colored gap between segments.
+const topIndex = (chart, i) => { let t = -1; chart.data.datasets.forEach((ds, k) => { if (ds.data[i] > 0 && chart.isDatasetVisible(k)) t = k; }); return t; };
+const stackStyle = horizontal => ({
+  borderRadius: c => topIndex(c.chart, c.dataIndex) === c.datasetIndex ? (horizontal ? { topRight: 4, bottomRight: 4 } : { topLeft: 4, topRight: 4 }) : 0,
+  borderSkipped: false,
+  borderWidth: c => topIndex(c.chart, c.dataIndex) === c.datasetIndex ? 0 : (horizontal ? { right: 2 } : { top: 2 }),
+  borderColor: css("--card"),
+  maxBarThickness: 22,
+});
+const crosshair = {
+  id: "crosshair",
+  afterDatasetsDraw(chart) {
+    const a = chart.tooltip && chart.tooltip.getActiveElements();
+    if (!a || !a.length) return;
+    const x = a[0].element.x, { top, bottom } = chart.chartArea, ctx = chart.ctx;
+    ctx.save(); ctx.strokeStyle = css("--cl-control-line"); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, bottom); ctx.stroke(); ctx.restore();
+  },
+};
+
+// ---------- sparkline ----------
+function spark(values, tipText, endColor = "--cl-accent") {
+  const w = 96, hgt = 30, pad = 4, n = values.length;
+  const nums = values.filter(v => v != null), max = Math.max(1, ...nums), min = Math.min(0, ...nums);
+  const X = i => pad + (i * (w - 2 * pad)) / Math.max(1, n - 1);
+  const Y = v => hgt - pad - ((v - min) * (hgt - 2 * pad)) / (max - min || 1);
+  let d = "", pen = false;
+  values.forEach((v, i) => { if (v == null) { pen = false; return; } d += `${pen ? "L" : "M"}${X(i).toFixed(1)},${Y(v).toFixed(1)}`; pen = true; });
+  const li = values.map((v, i) => v == null ? -1 : i).filter(i => i >= 0).pop();
+  const area = d ? `${d}L${X(li).toFixed(1)},${hgt - pad}L${X(values.findIndex(v => v != null)).toFixed(1)},${hgt - pad}Z` : "";
+  return `<svg class="spark" viewBox="0 0 ${w} ${hgt}" aria-hidden="true">
+    <path d="${area}" fill="var(--cl-ink-2)" opacity=".07"/>
+    <path d="${d}" fill="none" stroke="var(--cl-ink-2)" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" opacity=".7"/>
+    ${li != null ? `<circle cx="${X(li).toFixed(1)}" cy="${Y(values[li]).toFixed(1)}" r="3" fill="var(${endColor})" stroke="var(--card)" stroke-width="1.5"/>` : ""}
+  </svg>`.replace("<svg", `<span class="spark-wrap" tabindex="0" role="img" aria-label="${esc(tipText)}" data-tip-text="${esc(tipText)}"><svg`) + "</span>";
+}
+// Weekly buckets: count items whose date falls in each Monday-week, over `n` weeks ending `end` weeks after this one.
+function weekly(dates, n, endOffset = 0) {
+  const last = weekStart(TODAY).getTime() + endOffset * 7 * DAY;
+  const out = Array(n).fill(0);
+  dates.forEach(s => { const k = n - 1 - Math.round((last - weekStart(dt(s)).getTime()) / (7 * DAY)); if (k >= 0 && k < n) out[k]++; });
+  return out;
+}
+
+// ---------- views ----------
+function viewHome() {
+  const wins = winsIn();
+  const owe = openCommits.filter(c => c.dir === "owe"), wait = openCommits.filter(c => c.dir === "wait");
+  const lateC = openCommits.filter(c => c.due < D.today);
+  const waitLate = wait.filter(c => c.due < D.today).length;
+  const doing = D.tasks.filter(t => t.state === "doing");
+  const nextOwe = owe.map(c => c.due).sort()[0];
+  const trendOpen = D.trend.map(r => r.open);
+  // Overdue build-up: currently overdue tasks whose due date had passed by the end of each of the last 8 weeks.
+  const wk0 = weekStart(TODAY).getTime();
+  const overdueSpark = Array.from({ length: 8 }, (_, k) => { const end = Math.min(wk0 - (7 - k) * 7 * DAY + 7 * DAY, TODAY.getTime()); return overdueTasks.filter(t => dt(t.due).getTime() < end).length; });
+  const winWeeks = Math.max(4, Math.ceil(state.period / 7));
+  // The vault keeps no history of task states or commitments, so those sparklines count by due week; the tooltip says so.
+  const byDue = what => `${what} by due week, 8 weeks up to 2 weeks ahead. The vault keeps no history, so this is an estimate from due dates.`;
+  const tiles = [
+    { label: "Open tasks", icon: "list", value: openTasks.length, note: `${D.tasks.filter(t => t.state === "open").length} to do, ${doing.length} doing`, spark: spark(trendOpen, `Open tasks in the last ${trendOpen.length} weekly snapshots: ${trendOpen.join(", ")}.`) },
+    { label: "Doing", icon: "play", value: doing.length, note: `in ${new Set(doing.map(t => t.project)).size} projects`, spark: spark(weekly(doing.map(t => t.due), 8, 2), byDue("Tasks in progress")) },
+    { label: "Overdue", icon: "clock", value: overdueTasks.length, danger: true, note: `oldest due ${fmt(overdueTasks.map(t => t.due).sort()[0])}`, spark: spark(overdueSpark, "Tasks that are overdue today, counted by the week their due date passed, last 8 weeks.", "--cl-danger") },
+    { label: "I owe", icon: "out", value: owe.length, note: nextOwe ? `next due ${fmt(nextOwe)}` : "nothing promised", spark: spark(weekly(owe.map(c => c.due), 8, 2), byDue("Commitments you owe")) },
+    { label: "I wait for", icon: "in", value: wait.length, note: waitLate ? `${waitLate} past due` : "all on time", warn: waitLate > 0, spark: spark(weekly(wait.map(c => c.due), 8, 2), byDue("Commitments you wait for")) },
+    { label: "Wins", icon: "star", value: wins.length, note: PERIOD_NAME[state.period], spark: spark(weekly(wins.map(w => w.d), winWeeks), `Wins per week, last ${winWeeks} weeks.`) },
+  ];
+
+  // Needs attention
+  const items = [
+    ...overdueTasks.map(t => ({ due: t.due, html: h`<a class="att-row" href="${obsidian(t.note)}"><span class="att-ic danger">${raw(ICON.clock)}</span><span style="min-width:0"><span class="att-title" style="display:block">${clean(t.text)}</span><span class="att-meta"><span class="proj">${t.project}</span><span>· ${t.state === "doing" ? "Doing" : "To do"} · due ${fmt(t.due)}</span></span></span><span class="att-late">${lateText(ago(t.due))}<small>Overdue task</small></span><span class="go">${raw(ICON.ext)}</span></a>` , kind: "tasks" })),
+    ...lateC.map(c => { const p = D.people[c.p]; return { due: c.due, html: h`<a class="att-row" href="${obsidian("people/" + p.name + ".md")}"><span class="att-ic danger">${raw(c.dir === "owe" ? ICON.out : ICON.in)}</span><span style="min-width:0"><span class="att-title" style="display:block">${c.dir === "owe" ? "You owe " + p.name : p.name + " owes you"}</span><span class="att-meta"><span>${p.org}${p.relation ? " · " + p.relation : ""} · due ${fmt(c.due)}</span></span></span><span class="att-late">${lateText(ago(c.due))}<small>${c.dir === "owe" ? "I owe" : "I wait for"}</small></span><span class="go">${raw(ICON.ext)}</span></a>`, kind: "commitments" }; }),
+  ].sort((a, b) => a.due.localeCompare(b.due));
+  const quiet = lastContact.filter(p => p.days != null && p.days >= 14).sort((a, b) => b.days - a.days);
+  const nTask = items.filter(x => x.kind === "tasks").length, nCom = items.length - nTask;
+  const f = state.att, late = f === "all" ? items : items.filter(x => x.kind === f);
+  const LIMIT = 6, shown = state.showAllAtt ? late : late.slice(0, LIMIT);
+  const fchip = (id, name, n) => `<button type="button" class="fchip" data-act="att-f" data-f="${id}" aria-pressed="${f === id}">${name}<span>${n}</span></button>`;
+  const quietHtml = quiet.length ? `<ul class="att">${quiet.map(p => h`<li><a class="att-row" href="${obsidian("people/" + p.name + ".md")}"><span class="att-ic ${p.days >= 30 ? "danger" : "warn"}">${raw(ICON.person)}</span><span style="min-width:0"><span class="att-title" style="display:block">${p.name}</span><span class="att-meta"><span>${[p.relation, p.org].filter(Boolean).join(" · ")} · last contact ${fmt(p.last)}</span></span></span><span class="att-late">${p.days} days<small>${p.days >= 30 ? "Past 30 days" : "Past 14 days"}</small></span><span class="go">${raw(ICON.ext)}</span></a></li>`).join("")}</ul>`
+    : `<p class="sub" style="padding:10px 0">Everyone heard from you in the last 14 days.</p>`;
+
+  const lede = [];
+  if (overdueTasks.length) lede.push(`<b>${plural(overdueTasks.length, "overdue task")}</b>`);
+  if (lateC.length) lede.push(`<b>${plural(lateC.length, "late commitment")}</b>`);
+  if (quiet.length) lede.push(`<b>${plural(quiet.length, "person", "people")}</b> to get back to`);
+
+  return `
+  <div class="page-head"><div>
+    <p class="eyebrow">${esc(TODAY.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }))}</p>
+    <h1>Good morning</h1>
+    <p class="lede">${lede.length ? "Today: " + lede.join(", ") + "." : "Nothing is late. A good day to move something forward."}</p>
+  </div></div>
+  <section class="grid tiles" aria-label="Summary">
+    ${tiles.map(t => `<div class="card tile${t.danger ? " is-danger" : ""}">
+      <div class="tile-label">${ICON[t.icon]}${esc(t.label)}</div>
+      <div class="tile-value">${t.value}</div>
+      <div class="tile-note">${t.warn ? chip("chip-warn", "alert", t.note) : esc(t.note)}</div>
+      ${t.spark}</div>`).join("")}
+  </section>
+  <div class="grid g-home">
+    <section class="card" aria-labelledby="att-h">
+      <div class="card-head"><div><h2 id="att-h">Needs attention</h2><p class="sub">Oldest first. Select a row to open its note in Obsidian.</p></div></div>
+      <div class="filters" role="group" aria-label="Show">${fchip("all", "All", items.length + quiet.length)}${fchip("tasks", "Tasks", nTask)}${fchip("commitments", "Commitments", nCom)}${fchip("people", "People", quiet.length)}</div>
+      ${f !== "people" ? `<div class="att-group"><div class="att-group-head"><span>${f === "tasks" ? "Overdue tasks" : f === "commitments" ? "Late commitments" : "Overdue"}</span><span>${late.length}</span></div>
+        ${late.length ? `<ul class="att">${shown.map(x => `<li>${x.html}</li>`).join("")}</ul>` : empty("Nothing overdue", "Every item here is on time.")}
+        ${late.length > LIMIT ? `<button class="more" data-act="att" aria-expanded="${state.showAllAtt}">${state.showAllAtt ? "Show fewer" : `Show all ${late.length}`}</button>` : ""}
+      </div>` : ""}
+      ${f === "all" || f === "people" ? `<div class="att-group"><div class="att-group-head"><span>Not heard from</span><span>${quiet.length}</span></div>${quietHtml}</div>` : ""}
+    </section>
+    <div class="stack">
+      <section class="card" aria-labelledby="trend-h">
+        <div class="card-head"><div><h2 id="trend-h">Is work getting done?</h2><p class="sub">Open and done tasks per week</p></div></div>
+        ${legend([["Open", "--chart-2", 1], ["Done", "--chart-1", 2]])}
+        <div class="chart"><canvas id="c-trend" role="img" aria-label="Line chart of open and done tasks per week"></canvas></div>
+        <p class="sub" id="trend-note"></p>
+        ${valuesTable(["Week of", "Open", "Done"], trendRows().map(r => [fmt(r.w), r.open ?? "no snapshot", r.done ?? "no snapshot"]), "Open and done tasks per week")}
+      </section>
+      <section class="card" aria-labelledby="wins-h">
+        <div class="card-head"><div><h2 id="wins-h">Wins per month</h2><p class="sub">By review criterion, ${esc(PERIOD_NAME[state.period])}</p></div></div>
+        ${legend(D.criteria.map((c, i) => [c, `--chart-${i + 1}`]))}
+        <div class="chart"><canvas id="c-wins" role="img" aria-label="Stacked column chart of wins per month by criterion"></canvas></div>
+        ${valuesTable(["Month", ...D.criteria, "Total"], winsMonthly().map(m => [m.label, ...m.counts, m.counts.reduce((a, b) => a + b, 0)]), "Wins per month by criterion")}
+      </section>
+    </div>
+  </div>`;
+}
+function trendRows() {
+  // Weekly rows with a null where a week has no snapshot, clipped to the period.
+  const rows = [], first = dt(D.trend[0].w), last = dt(D.trend[D.trend.length - 1].w);
+  for (let t = first.getTime(); t <= last.getTime(); t += 7 * DAY) { const w = iso(new Date(t)); const r = D.trend.find(x => x.w === w); rows.push(r || { w, open: null, done: null }); }
+  return rows.filter(r => days(dt(r.w), TODAY) < state.period + 7);
+}
+function winsMonthly() {
+  const months = [], start = new Date(TODAY - (state.period - 1) * DAY);
+  for (let y = start.getUTCFullYear(), m = start.getUTCMonth(); y < TODAY.getUTCFullYear() || (y === TODAY.getUTCFullYear() && m <= TODAY.getUTCMonth()); m++, m > 11 && (m = 0, y++)) {
+    const key = `${y}-${String(m + 1).padStart(2, "0")}`;
+    months.push({ key, label: new Date(Date.UTC(y, m, 1)).toLocaleDateString("en-US", { month: "short", timeZone: "UTC" }) + (y !== TODAY.getUTCFullYear() ? " " + y : ""), counts: D.criteria.map(() => 0) });
+  }
+  winsIn().forEach(w => { const m = months.find(x => x.key === w.d.slice(0, 7)); if (m) m.counts[w.c]++; });
+  return months;
+}
+function chartsHome() {
+  const rows = trendRows(), base = chartBase();
+  const gap = rows.find(r => r.open == null);
+  document.getElementById("trend-note").textContent = gap ? `No snapshot for the week of ${fmt(gap.w)}; the lines break there.` : "";
+  const line = (label, key, color, dash) => ({ label, borderDash: dash ? [6, 4] : [], data: rows.map(r => r[key]), borderColor: css(color), backgroundColor: css(color), borderWidth: 2, pointRadius: rows.map((_, i) => i === rows.length - 1 ? 4 : 0), pointHoverRadius: 5, pointBorderColor: css("--card"), pointBorderWidth: 2, tension: 0.25, spanGaps: false });
+  // Value at the end of each line, in text ink beside the colored end dot.
+  const ends = { id: "ends", afterDatasetsDraw(chart) {
+    const { ctx } = chart; ctx.save(); ctx.font = `600 12px ${css("--cl-font-family")}`; ctx.fillStyle = css("--cl-ink"); ctx.textBaseline = "middle";
+    chart.data.datasets.forEach((ds, k) => { const i = ds.data.length - 1, pt = chart.getDatasetMeta(k).data[i]; if (ds.data[i] == null || !pt) return; ctx.fillText(`${ds.data[i]} ${ds.label.toLowerCase()}`, pt.x + 9, pt.y); });
+    ctx.restore(); } };
+  mk("c-trend", { type: "line", plugins: [crosshair, ends], data: { labels: rows.map(r => fmt(r.w)), datasets: [line("Open", "open", "--chart-2"), line("Done", "done", "--chart-1", true)] },
+    options: merge(base, { interaction: { mode: "index", intersect: false }, scales: { x: { grid: { display: false }, ticks: { maxRotation: 0, autoSkipPadding: 10 } } }, layout: { padding: { right: 62, top: 6 } } }) });
+  const ms = winsMonthly();
+  mk("c-wins", { type: "bar", data: { labels: ms.map(m => m.label), datasets: D.criteria.map((c, i) => Object.assign({ label: c, data: ms.map(m => m.counts[i]), backgroundColor: css(`--chart-${i + 1}`) }, stackStyle(false))) },
+    options: merge(chartBase(), { interaction: { mode: "index", intersect: false }, scales: { x: { stacked: true, grid: { display: false }, ticks: { maxRotation: 0, autoSkipPadding: 6 } }, y: { stacked: true, ticks: { stepSize: 1 } } },
+      plugins: { tooltip: { filter: i => i.raw > 0 } } }) });
+}
+
+const STATUS = { active: ["Active", "play"], paused: ["Paused", "pause"], done: ["Done", "done"] };
+function viewProjects() {
+  const cols = ["active", "paused", "done"]; D.projects.forEach(p => { if (!cols.includes(p.status || "unknown")) cols.push(p.status || "unknown"); });
+  if (!cols.includes("unknown")) cols.push("unknown");
+  const wins = winsIn(), decs = D.decisions.filter(x => inPeriod(x.d));
+  const card = (p, j) => {
+    const w = wins.filter(x => x.j === j).length, total = p.open + p.done, dc = decs.filter(x => x.j === j).length;
+    return h`<article class="kcard pcard">
+      <div class="kcard-title"><a class="stretch" href="${obsidian("projects/" + p.name + ".md")}" aria-label="${p.name}: ${p.open} open, ${p.overdue} overdue, ${w} wins in the ${PERIOD_NAME[state.period]}. Open note in Obsidian">${p.name}</a><span class="go">${raw(ICON.ext)}</span></div>
+      <div class="stats">
+        <div class="stat"><b>${p.open}</b><span>open</span></div>
+        <div class="stat${p.overdue ? " is-danger" : ""}"><b>${p.overdue}</b><span>${raw(p.overdue ? ICON.clock : "")}overdue</span></div>
+        <div class="stat"><b>${w}</b><span>${w === 1 ? "win" : "wins"}</span></div>
+      </div>
+      <div class="kcard-meta" style="justify-content:space-between"><span>${p.done} of ${total} tasks done</span><a class="to-tasks" href="#tasks" data-act="proj-tasks" data-p="${p.name}" aria-label="Show ${p.name} tasks">Tasks<span aria-hidden="true">→</span></a></div>
+      <div class="prog" aria-hidden="true"><i style="width:${total ? (p.done / total) * 100 : 0}%"></i></div>
+      <div class="kcard-foot"><span>Last entry ${fmt(p.last)}, ${ago(p.last) === 0 ? "today" : plural(ago(p.last), "day") + " ago"}</span>${raw(dc ? `<span>${plural(dc, "decision")}</span>` : "")}</div>
+    </article>`;
+  };
+  return `
+  <div class="page-head"><div><p class="eyebrow">${D.projects.length} projects · wins and decisions in the ${esc(PERIOD_NAME[state.period])}</p><h1>Projects</h1></div></div>
+  <div class="board-scroll" tabindex="-1"><div class="board" role="list">
+    ${cols.map(s => { const ps = D.projects.map((p, j) => [p, j]).filter(([p]) => (p.status || "unknown") === s).sort((a, b) => b[0].overdue - a[0].overdue);
+      const [name, icon] = STATUS[s] || [s === "unknown" ? "No status" : s[0].toUpperCase() + s.slice(1), "q"];
+      return `<section class="col" role="listitem" aria-label="${esc(name)}, ${ps.length}"><div class="col-head">${ICON[icon]}<span>${esc(name)}</span><span class="n">${ps.length}</span></div>
+        <div class="col-body">${ps.length ? ps.map(([p, j]) => card(p, j)).join("") : empty("No projects here", s === "unknown" ? "Projects whose note has no status land in this column." : "Nothing in this state.")}</div></section>`; }).join("")}
+  </div></div>`;
+}
+
+function viewTasks() {
+  const sel = state.taskProject, ts = D.tasks.filter(t => sel === "all" || t.project === sel);
+  const doneSince = iso(new Date(TODAY - (state.period - 1) * DAY));
+  const cols = [["open", "To do", "open"], ["doing", "Doing", "play"], ["done", "Done", "done"]];
+  const card = t => h`<a class="kcard${t.overdue ? " is-overdue" : ""}" href="${obsidian(t.note)}">
+      <div class="kcard-title"><span class="kcard-text">${clean(t.text)}</span><span class="go">${raw(ICON.ext)}</span></div>
+      <div class="kcard-meta">${raw(t.overdue ? chip("chip-danger", "clock", lateText(ago(t.due))) : "")}<span class="proj">${t.project}</span><span>${t.state === "done" && dt(t.due) < TODAY ? "was due" : "due"} ${fmt(t.due)}</span></div></a>`;
+  const opts = ["all", ...D.projects.map(p => p.name)].map(p => `<option value="${esc(p)}"${p === sel ? " selected" : ""}>${p === "all" ? "All projects" : esc(p)}</option>`).join("");
+  const nOver = ts.filter(t => t.overdue).length;
+  return `
+  <div class="page-head"><div><p class="eyebrow">${ts.filter(t => t.state !== "done").length} open${nOver ? `, ${nOver} overdue` : ""}</p><h1>Tasks</h1></div>
+    <div class="toolbar"><label class="seg-label" for="task-proj" style="display:inline">Project</label><select class="select" id="task-proj" data-act="task-proj">${opts}</select></div></div>
+  <div class="board-scroll"><div class="board" role="list">
+    ${cols.map(([s, name, icon]) => {
+      let list = ts.filter(t => t.state === s);
+      let hidden = 0;
+      if (s === "done") { const all = list.length; list = list.filter(t => t.due >= doneSince); hidden = all - list.length; }
+      list.sort((a, b) => (b.overdue - a.overdue) || a.due.localeCompare(b.due));
+      return `<section class="col" role="listitem" aria-label="${name}, ${list.length}"><div class="col-head">${ICON[icon]}<span>${name}</span>${s === "done" ? `<small>due since ${esc(fmt(doneSince))}</small>` : ""}<span class="n">${list.length}</span></div>
+        <div class="col-body">${list.length ? list.map(card).join("") : empty(s === "done" ? "Nothing done in this period" : "Clear", s === "done" ? "Try a longer period." : "No tasks in this column.")}
+        ${hidden ? `<p class="sub" style="text-align:center;margin:4px 0">${plural(hidden, "older task")} outside the period</p>` : ""}</div></section>`; }).join("")}
+  </div></div>`;
+}
+
+function peopleData() {
+  const ints = D.interactions.filter(x => inPeriod(x.d));
+  const sources = ["log", "meeting", "owe", "wait", "seen"];
+  const bySrc = D.people.map((_, i) => sources.map(s => ints.filter(x => x.p === i && x.s === s).length));
+  const used = sources.map((s, k) => [s, k]).filter(([, k]) => bySrc.some(r => r[k] > 0));
+  const start = weekStart(new Date(TODAY - (state.period - 1) * DAY)).getTime();
+  const weeks = []; for (let t = start; t <= TODAY.getTime(); t += 7 * DAY) weeks.push(t);
+  const heat = D.people.map((_, i) => weeks.map(w => ints.filter(x => x.p === i && weekStart(dt(x.d)).getTime() === w).length));
+  return { sources, bySrc, used, weeks, heat };
+}
+const SRC_NAME = { log: "Log entry", meeting: "Meeting", owe: "I owe", wait: "I wait for", seen: "Saw a win" };
+function viewPeople() {
+  const { sources, bySrc, used, weeks, heat } = peopleData();
+  const lc = [...lastContact].sort((a, b) => (b.days ?? 999) - (a.days ?? 999));
+  const level = v => v === 0 ? 0 : v === 1 ? 1 : v === 2 ? 2 : v <= 4 ? 3 : 4;
+  const dayLbl = w => fmt(iso(new Date(w)));
+  const every = weeks.length > 20 ? 4 : weeks.length > 8 ? 2 : 1;
+  return `
+  <div class="page-head"><div><p class="eyebrow">${D.people.length} people · interactions in the ${esc(PERIOD_NAME[state.period])}</p><h1>People</h1></div></div>
+  <div class="grid g-2">
+    <section class="card" aria-labelledby="dsl-h">
+      <div class="card-head"><div><h2 id="dsl-h">Days since last contact</h2><p class="sub">Lines at 14 and 30 days. Not affected by the period.</p></div></div>
+      <div class="chart"><canvas id="c-dsl" role="img" aria-label="Bar chart of days since last contact per person"></canvas></div>
+      ${valuesTable(["Person", "Last contact", "Days", "Status"], lc.map(p => [p.name, p.last ? fmt(p.last) : "never", p.days ?? "", p.days >= 30 ? "Past 30 days" : p.days >= 14 ? "Past 14 days" : "Recent"]), "Days since last contact")}
+    </section>
+    <section class="card" aria-labelledby="src-h">
+      <div class="card-head"><div><h2 id="src-h">Interactions by source</h2><p class="sub">Per person, ${esc(PERIOD_NAME[state.period])}</p></div></div>
+      ${used.length ? legend(used.map(([s, k]) => [SRC_NAME[s], `--chart-${k + 1}`])) + `<div class="chart"><canvas id="c-src" role="img" aria-label="Stacked bar chart of interactions per person by source"></canvas></div>` : empty("No interactions", "Nothing logged in this period.")}
+      ${valuesTable(["Person", ...used.map(([s]) => SRC_NAME[s]), "Total"], D.people.map((p, i) => [p.name, ...used.map(([, k]) => bySrc[i][k]), bySrc[i].reduce((a, b) => a + b, 0)]), "Interactions per person by source")}
+    </section>
+  </div>
+  <section class="card" style="margin-top:var(--cl-space-md)" aria-labelledby="heat-h">
+    <div class="card-head"><div><h2 id="heat-h">Contact per week</h2><p class="sub">Interactions per person and week, ${esc(PERIOD_NAME[state.period])}. Stronger color means more.</p></div></div>
+    <div class="heat-scroll" tabindex="0" aria-label="Contact heatmap, scrolls sideways">
+      <div class="heat" style="grid-template-columns:auto repeat(${weeks.length}, minmax(${weeks.length > 30 ? "16px" : weeks.length > 14 ? "22px" : "36px"}, 1fr))" aria-hidden="true">
+        <span class="who"></span>${weeks.map((w, k) => `<span class="wk">${k % every === 0 ? esc(dayLbl(w)) : ""}</span>`).join("")}
+        ${D.people.map((p, i) => `<span class="who">${esc(p.name)}</span>${heat[i].map((v, k) => `<span class="cell" data-v="${level(v)}" data-tip="${esc(p.name)}|${v}|week of ${esc(dayLbl(weeks[k]))}"></span>`).join("")}`).join("")}
+      </div>
+    </div>
+    <div class="heat-scale" aria-hidden="true"><span>None</span><span class="cell" data-v="0"></span><span class="cell" data-v="1"></span><span class="cell" data-v="2"></span><span class="cell" data-v="3"></span><span class="cell" data-v="4"></span><span>5+</span></div>
+    ${valuesTable(["Person", ...weeks.map(dayLbl)], D.people.map((p, i) => [p.name, ...heat[i]]), "Interactions per person and week")}
+  </section>`;
+}
+function chartsPeople() {
+  const lc = [...lastContact].sort((a, b) => (b.days ?? 999) - (a.days ?? 999));
+  const warn = css("--cl-warn-line"), danger = css("--cl-danger");
+  const thresholds = {
+    id: "thresholds",
+    afterDatasetsDraw(chart) {
+      const { ctx, chartArea: a, scales: { x } } = chart;
+      [[14, warn, "14 d"], [30, danger, "30 d"]].forEach(([v, c, t]) => {
+        const px = x.getPixelForValue(v); if (px > a.right) return;
+        ctx.save(); ctx.strokeStyle = c; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(px, a.top - 4); ctx.lineTo(px, a.bottom); ctx.stroke();
+        ctx.fillStyle = css("--cl-ink-2"); ctx.font = `500 11px ${css("--cl-font-family")}`; ctx.textAlign = "center"; ctx.fillText(t, px, a.top - 8); ctx.restore();
+      });
+    },
+  };
+  const endLabels = {
+    id: "endLabels",
+    afterDatasetsDraw(chart) {
+      const { ctx } = chart; ctx.save(); ctx.font = `600 12px ${css("--cl-font-family")}`; ctx.fillStyle = css("--cl-ink"); ctx.textBaseline = "middle";
+      chart.getDatasetMeta(0).data.forEach((bar, i) => { const p = lc[i]; ctx.fillText(`${p.days} d${p.days >= 30 ? "  ▲ past 30" : p.days >= 14 ? "  ▲ past 14" : ""}`, bar.x + 6, bar.y); });
+      ctx.restore();
+    },
+  };
+  const max = Math.max(40, ...lc.map(p => p.days || 0)) + 10;
+  mk("c-dsl", { type: "bar", plugins: [thresholds, endLabels], data: { labels: lc.map(p => p.name), datasets: [{ label: "Days since last contact", data: lc.map(p => p.days),
+      backgroundColor: lc.map(p => p.days >= 30 ? danger : p.days >= 14 ? warn : css("--chart-2")), borderRadius: { topRight: 4, bottomRight: 4 }, borderSkipped: "start", maxBarThickness: 20 }] },
+    options: merge(chartBase(), { indexAxis: "y", layout: { padding: { top: 18, right: 4 } }, scales: { x: { max, ticks: { stepSize: 10 } }, y: { grid: { display: false }, beginAtZero: false } },
+      plugins: { tooltip: { callbacks: { label: c => ` ${c.raw} days since ${fmt(lc[c.dataIndex].last)}` } } } }) });
+  const { bySrc, used } = peopleData();
+  if (used.length) mk("c-src", { type: "bar", data: { labels: D.people.map(p => p.name), datasets: used.map(([s, k]) => Object.assign({ label: SRC_NAME[s], data: bySrc.map(r => r[k]), backgroundColor: css(`--chart-${k + 1}`) }, stackStyle(true))) },
+    options: merge(chartBase(), { indexAxis: "y", interaction: { mode: "index", intersect: false }, scales: { x: { stacked: true }, y: { stacked: true, grid: { display: false }, beginAtZero: false } }, plugins: { tooltip: { filter: i => i.raw > 0 } } }) });
+}
+
+function viewReview() {
+  const wins = winsIn(), aud = D.audience.map(i => D.people[i]);
+  const per = D.criteria.map((c, i) => ({ c, i, with: wins.filter(w => w.c === i && w.e).length, without: wins.filter(w => w.c === i && !w.e).length }));
+  per.forEach(p => p.total = p.with + p.without);
+  const sorted = [...per].sort((a, b) => b.total - a.total);
+  const strengths = [], gaps = [];
+  if (wins.length) {
+    const tops = sorted.filter(p => p.total === sorted[0].total), names = tops.map(p => `<b>${esc(p.c)}</b>`).join(" and ");
+    const projs = new Set(wins.filter(w => tops.some(t => t.i === w.c)).map(w => w.j)).size;
+    strengths.push(tops.length > 1 ? `${names} lead with ${plural(tops[0].total, "win")} each, across ${plural(projs, "project")}.` : `${names} is your strongest criterion: ${plural(tops[0].total, "win")} across ${plural(projs, "project")}.`);
+    const byProj = D.projects.map((p, j) => [p.name, wins.filter(w => w.j === j).length]).sort((a, b) => b[1] - a[1]);
+    if (byProj[0][1] >= 3 && byProj[0][1] > byProj[1][1]) strengths.push(`Most wins came from <b>${esc(byProj[0][0])}</b> (${byProj[0][1]}), which shows depth on one project.`);
+    else if (new Set(wins.map(w => w.j)).size >= 4) strengths.push(`Your wins spread over <b>${new Set(wins.map(w => w.j)).size} projects</b>, which shows range.`);
+    const seen = wins.filter(w => w.seen.some(s => D.audience.includes(s))).length;
+    if (aud.length && seen === wins.length) strengths.push(`Every win has been seen by <b>${esc(aud.map(a => a.name).join(", "))}</b>, your review audience.`);
+    else if (aud.length) gaps.push(`<b>${wins.length - seen}</b> wins have not been seen by ${esc(aud.map(a => a.name).join(", "))} yet.`);
+    const withE = wins.filter(w => w.e).length;
+    if (withE === 0) gaps.push(`None of your ${wins.length} wins has a <b>measured effect</b>. Add a number to the strongest ones before the review.`);
+    else if (withE / wins.length < 0.5) gaps.push(`Only ${withE} of ${wins.length} wins have a <b>measured effect</b>.`);
+    else strengths.push(`${withE} of ${wins.length} wins have a measured effect.`);
+    per.filter(p => p.total === 0).forEach(p => gaps.push(`No wins for <b>${esc(p.c)}</b> in the ${esc(PERIOD_NAME[state.period])}.`));
+    const low = sorted.filter(p => p.total > 0 && p.total < sorted[0].total / 2);
+    low.forEach(p => gaps.push(`<b>${esc(p.c)}</b> has only ${plural(p.total, "win")}, the thinnest evidence of your criteria.`));
+  } else gaps.push(`No wins logged in the ${esc(PERIOD_NAME[state.period])}. Try a longer period, or log a win in today's note.`);
+  const insight = (cls, icon, s) => `<li><span class="ic ${cls}">${ICON[icon]}</span><span>${s}</span></li>`;
+  const list = [...wins].sort((a, b) => b.d.localeCompare(a.d));
+  return `
+  <div class="page-head"><div><p class="eyebrow">Next review${aud.length ? " with " + esc(aud.map(a => `${a.name}${a.relation ? ` (${a.relation})` : ""}`).join(", ")) : ""}</p><h1>What you bring</h1>
+    <p class="lede"><b>${plural(wins.length, "win")}</b> in the ${esc(PERIOD_NAME[state.period])}, across ${plural(new Set(wins.map(w => w.j)).size, "project")}.</p></div></div>
+  <div class="grid g-2">
+    <section class="card" aria-labelledby="crit-h">
+      <div class="card-head"><div><h2 id="crit-h">Wins per criterion</h2><p class="sub">With and without a measured effect</p></div></div>
+      ${legend([["With measured effect", "--chart-1"], ["Without effect", "--chart-1", 3]])}
+      <div class="chart" style="height:180px"><canvas id="c-crit" role="img" aria-label="Stacked bar chart of wins per criterion with and without measured effect"></canvas></div>
+      ${valuesTable(["Criterion", "With effect", "Without", "Total"], per.map(p => [p.c, p.with, p.without, p.total]), "Wins per criterion")}
+    </section>
+    <section class="card" aria-labelledby="sg-h">
+      <div class="card-head"><div><h2 id="sg-h">Strengths and gaps</h2><p class="sub">Read from your wins; check them before you use them</p></div></div>
+      <ul class="insights">${strengths.map(s => insight("ok", "check", s)).join("")}${gaps.map(s => insight("gap", "gap", s)).join("")}</ul>
+    </section>
+  </div>
+  <section class="card" style="margin-top:var(--cl-space-md)" aria-labelledby="ev-h">
+    <div class="card-head"><div><h2 id="ev-h">Evidence</h2><p class="sub">Every win in the period, newest first</p></div><span class="chip chip-muted">${list.length}</span></div>
+    ${list.length ? `<ul class="wins">${list.map(w => h`<li><time datetime="${w.d}">${fmt(w.d)}</time><span><b style="font-weight:600">${D.criteria[w.c]}</b> <span class="sub" style="display:inline">· ${D.kinds[w.k]}${w.j >= 0 ? " · " + D.projects[w.j].name : ""}</span></span>${raw(w.e ? chip("chip-ok", "check", "Effect measured") : chip("chip-muted", "", "No effect yet"))}</li>`).join("")}</ul>` : empty("No wins in this period", "Try a longer period.")}
+  </section>`;
+}
+function chartsReview() {
+  const wins = winsIn();
+  const per = D.criteria.map((c, i) => [wins.filter(w => w.c === i && w.e).length, wins.filter(w => w.c === i && !w.e).length]);
+  mk("c-crit", { type: "bar", data: { labels: D.criteria, datasets: [["With measured effect", 0, "--chart-1", false], ["Without effect", 1, "--chart-1", true]].map(([l, k, c, outline]) => Object.assign({ label: l, data: per.map(p => p[k]), backgroundColor: outline ? css(c) + "40" : css(c) }, stackStyle(true), outline ? { borderColor: css(c), borderWidth: 1.5 } : {})) },
+    options: merge(chartBase(), { indexAxis: "y", interaction: { mode: "index", intersect: false }, scales: { x: { stacked: true, ticks: { stepSize: 1 } }, y: { stacked: true, grid: { display: false }, beginAtZero: false } }, plugins: { tooltip: { filter: i => i.raw > 0 } } }) });
+}
+
+function viewDecisions() {
+  const sel = state.decProject;
+  const list = D.decisions.filter(x => inPeriod(x.d) && (sel === "all" || D.projects[x.j]?.name === sel)).sort((a, b) => b.d.localeCompare(a.d));
+  const opts = ["all", ...D.projects.map(p => p.name)].map(p => `<option value="${esc(p)}"${p === sel ? " selected" : ""}>${p === "all" ? "All projects" : esc(p)}</option>`).join("");
+  let lastMonth = "";
+  const rows = list.map(x => {
+    const m = dt(x.d).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+    const sep = m !== lastMonth ? `<li class="sep" aria-hidden="true"><span></span><span class="rail"></span><span class="month-sep" style="padding:14px 0 2px">${esc(m)}</span></li>` : "";
+    lastMonth = m;
+    const p = D.projects[x.j];
+    return sep + h`<li><time datetime="${x.d}">${fmt(x.d)}</time><span class="rail"></span><div class="card dcard"><p>${x.t}</p><div class="kcard-meta" style="margin-top:6px">${raw(p ? `<span class="proj">${esc(p.name)}</span>` : "")}${x.s ? x.s : ""}</div></div></li>`;
+  }).join("");
+  return `
+  <div class="page-head"><div><p class="eyebrow">${plural(list.length, "decision")} in the ${esc(PERIOD_NAME[state.period])}</p><h1>Decisions</h1></div>
+    <div class="toolbar"><label class="seg-label" for="dec-proj" style="display:inline">Project</label><select class="select" id="dec-proj" data-act="dec-proj">${opts}</select></div></div>
+  <div class="grid g-dec">
+    <div>${list.length ? `<ol class="dlog">${rows}</ol>` : empty("No decisions", "Nothing decided in this period for this project. Try a longer period.")}</div>
+    <aside class="card" aria-labelledby="dp-h"><h2 id="dp-h">By project</h2><p class="sub">${esc(PERIOD_NAME[state.period])}; select one to filter</p>
+      <ul class="plist">${D.projects.map(p => { const n = D.decisions.filter(x => inPeriod(x.d) && D.projects[x.j]?.name === p.name).length;
+        return `<li><button type="button" data-act="dec-pick" data-p="${esc(p.name)}" aria-pressed="${sel === p.name}"><span>${esc(p.name)}</span><span class="pbar"><i style="width:${(n / Math.max(1, ...D.projects.map(q => D.decisions.filter(x => inPeriod(x.d) && D.projects[x.j]?.name === q.name).length))) * 100}%"></i></span><b>${n}</b></button></li>`; }).join("")}</ul>
+      ${sel !== "all" ? `<button type="button" class="more" data-act="dec-pick" data-p="all">Show all projects</button>` : ""}
+    </aside>
+  </div>`;
+}
+
+const VIEWS = { home: [viewHome, chartsHome], projects: [viewProjects], tasks: [viewTasks], people: [viewPeople, chartsPeople], review: [viewReview, chartsReview], decisions: [viewDecisions] };
+
+// ---------- shell ----------
+const tabsEl = document.getElementById("tabs"), main = document.getElementById("main");
+// Each badge counts what its tab lists; the title and screen-reader text say what is counted.
+const tabCount = id => ({
+  projects: [D.projects.length, "projects"],
+  tasks: [openTasks.length, "open tasks"],
+  decisions: [D.decisions.filter(x => inPeriod(x.d)).length, `decisions in the ${PERIOD_NAME[state.period]}`],
+})[id];
+function renderTabs() {
+  tabsEl.innerHTML = TABS.map(([id, name]) => { const c = tabCount(id);
+    return `<button class="tab" role="tab" id="tab-${id}" aria-controls="panel" data-tab="${id}"${c ? ` title="${c[0]} ${esc(c[1])}"` : ""}>${name}${c ? `<span class="count" aria-hidden="true">${c[0]}</span><span class="sr">, ${c[0]} ${esc(c[1])}</span>` : ""}</button>`; }).join("");
+}
+document.getElementById("gen").textContent = "on " + fmt(D.today, { year: "numeric" });
+
+// Fade the tab strip only on a side where more tabs hide.
+const fadeTabs = () => { tabsEl.classList.toggle("fade-l", tabsEl.scrollLeft > 4); tabsEl.classList.toggle("fade-r", tabsEl.scrollLeft + tabsEl.clientWidth < tabsEl.scrollWidth - 4); };
+tabsEl.addEventListener("scroll", fadeTabs, { passive: true });
+addEventListener("resize", fadeTabs);
+function render(focusTab, enter) {
+  killCharts();
+  renderTabs();
+  syncTheme();
+  tabsEl.querySelectorAll(".tab").forEach(b => { const on = b.dataset.tab === state.tab; b.setAttribute("aria-selected", on); b.tabIndex = on ? 0 : -1; });
+  tabsEl.querySelector(`[data-tab="${state.tab}"]`).scrollIntoView({ inline: "nearest", block: "nearest" });
+  fadeTabs();
+  const [view, charts] = VIEWS[state.tab];
+  const y = scrollY;
+  main.innerHTML = `<div class="panel${enter ? " enter" : ""}" role="tabpanel" id="panel" aria-labelledby="tab-${state.tab}">${view()}</div>`;
+  if (charts) charts();
+  main.querySelectorAll(".heat-scroll").forEach(el => { el.scrollLeft = el.scrollWidth; }); // newest weeks first in view
+  if (focusTab) tabsEl.querySelector(`[data-tab="${state.tab}"]`).focus(); else scrollTo(0, y);
+}
+function setTab(id, focus) { state.tab = id; try { history.replaceState(null, "", "#" + id); } catch (e) {} render(focus, true); if (!focus) scrollTo(0, 0); }
+tabsEl.addEventListener("click", e => { const b = e.target.closest(".tab"); if (b) setTab(b.dataset.tab); });
+tabsEl.addEventListener("keydown", e => {
+  const ids = TABS.map(t => t[0]), i = ids.indexOf(state.tab);
+  const k = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: ids.length - 1 }[e.key];
+  if (k === undefined) return; e.preventDefault(); setTab(ids[(k + ids.length) % ids.length], true);
+});
+document.getElementById("period").addEventListener("change", e => { state.period = +e.target.value; render(); });
+main.addEventListener("change", e => {
+  if (e.target.dataset.act === "task-proj") { state.taskProject = e.target.value; render(); document.getElementById("task-proj").focus(); }
+  if (e.target.dataset.act === "dec-proj") { state.decProject = e.target.value; render(); document.getElementById("dec-proj").focus(); }
+});
+main.addEventListener("click", e => { const a = e.target.closest("[data-act=proj-tasks]"); if (a) { e.preventDefault(); state.taskProject = a.dataset.p; setTab("tasks"); document.getElementById("task-proj").focus(); } });
+main.addEventListener("click", e => { const d = e.target.closest("[data-act=dec-pick]"); if (d) { state.decProject = state.decProject === d.dataset.p ? "all" : d.dataset.p; render(); (main.querySelector(`[data-act=dec-pick][data-p="${CSS.escape(d.dataset.p)}"]`) || document.getElementById("dec-proj")).focus(); } });
+main.addEventListener("click", e => { const b = e.target.closest("[data-act=att-f]"); if (b) { state.att = b.dataset.f; state.showAllAtt = false; render(); main.querySelector(`[data-act=att-f][data-f="${state.att}"]`).focus(); } });
+main.addEventListener("click", e => { const b = e.target.closest("[data-act=att]"); if (b) { state.showAllAtt = !state.showAllAtt; render(); main.querySelector("[data-act=att]").focus(); } });
+// Heatmap tooltip
+const tip = document.getElementById("tip");
+function showTip(c) {
+  if (!c) { tip.style.opacity = 0; return; }
+  if (c.dataset.tipText) tip.textContent = c.dataset.tipText;
+  else { const [who, v, wk] = c.dataset.tip.split("|"); tip.innerHTML = `<b>${esc(v)}</b> ${+v === 1 ? "interaction" : "interactions"}<br><span style="color:var(--cl-ink-2)">${esc(who)}, ${esc(wk)}</span>`; }
+  const r = c.getBoundingClientRect(); tip.style.opacity = 1;
+  tip.style.left = Math.min(innerWidth - tip.offsetWidth - 8, Math.max(8, r.left + r.width / 2 - tip.offsetWidth / 2)) + "px";
+  tip.style.top = (r.top - tip.offsetHeight - 8 < 8 ? r.bottom + 8 : r.top - tip.offsetHeight - 8) + "px";
+}
+const TIP = ".cell[data-tip], [data-tip-text]";
+main.addEventListener("pointermove", e => showTip(e.target.closest(TIP)));
+main.addEventListener("pointerleave", () => showTip(null));
+main.addEventListener("focusin", e => showTip(e.target.closest(TIP)));
+main.addEventListener("focusout", () => showTip(null));
+addEventListener("scroll", () => showTip(null), { passive: true });
+const darkMQ = matchMedia("(prefers-color-scheme: dark)");
+const isDark = () => { const t = document.documentElement.dataset.theme; return t ? t === "dark" : darkMQ.matches; };
+function syncTheme() {
+  const dark = isDark(), b = document.getElementById("theme"), label = `Switch to ${dark ? "light" : "dark"} theme`;
+  document.documentElement.classList.toggle("is-dark", dark); b.setAttribute("aria-label", label); b.title = label;
+}
+document.getElementById("theme").addEventListener("click", () => {
+  const next = isDark() ? "light" : "dark";
+  document.documentElement.dataset.theme = next; // the observer below re-renders
+  try { localStorage.setItem("sb-theme", next); } catch (e) {}
+});
+darkMQ.addEventListener("change", () => render());
+new MutationObserver(() => render()).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+
+try { const t = localStorage.getItem("sb-theme"); if (!document.documentElement.dataset.theme && (t === "light" || t === "dark")) document.documentElement.dataset.theme = t; } catch (e) {}
+const fromHash = location.hash.slice(1);
+state.period = +(document.querySelector("#period input:checked") || { value: 90 }).value; // browsers restore the radio on reload
+if (VIEWS[fromHash]) state.tab = fromHash;
+render();
+addEventListener("hashchange", () => { const id = location.hash.slice(1); if (VIEWS[id] && id !== state.tab) setTab(id); });
+</script>
+</body>
+</html>
