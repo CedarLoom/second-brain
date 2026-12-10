@@ -542,7 +542,7 @@ function chartBase() {
     },
   };
 }
-const merge = (a, b) => { for (const k in b) a[k] = b[k] && typeof b[k] === "object" && !Array.isArray(b[k]) ? merge(a[k] || {}, b[k]) : b[k]; return a; };
+const merge = (a, b) => { for (const k of Object.keys(b)) { if (k === "__proto__" || k === "constructor" || k === "prototype") continue; a[k] = b[k] && typeof b[k] === "object" && !Array.isArray(b[k]) ? merge(a[k] || {}, b[k]) : b[k]; } return a; };
 const mk = (id, cfg) => { const el = document.getElementById(id); if (el) charts.push(new Chart(el, cfg)); };
 // Stacked bars: round only the outer end of the top non-zero segment; a 2px card-colored gap between segments.
 const topIndex = (chart, i) => { let t = -1; chart.data.datasets.forEach((ds, k) => { if (ds.data[i] > 0 && chart.isDatasetVisible(k)) t = k; }); return t; };
@@ -768,7 +768,7 @@ function peopleData() {
 }
 const SRC_NAME = { log: "Log entry", meeting: "Meeting", owe: "I owe", wait: "I wait for", seen: "Saw a win" };
 function viewPeople() {
-  const { sources, bySrc, used, weeks, heat } = peopleData();
+  const { bySrc, used, weeks, heat } = peopleData();
   const lc = [...lastContact].sort((a, b) => (b.days ?? 999) - (a.days ?? 999));
   const level = v => v === 0 ? 0 : v === 1 ? 1 : v === 2 ? 2 : v <= 4 ? 3 : 4;
   const dayLbl = w => fmt(iso(new Date(w)));
