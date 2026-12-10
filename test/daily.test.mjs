@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, closeSync, cpSync, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, test } from 'vitest';
@@ -697,15 +697,7 @@ test('a file whose content was filed before, or that another file of the run hol
   const hashes = join(home, '.config/second-brain/filed-hashes.txt');
   writeFileSync(at('inbox/export-2026-12-01.txt'), 'Call Sam.\r\nBook the room.  \r\n\r\n');
   assert.equal(apply({ files: [{ file: 'export-2026-12-01.txt', source: 'file export-2026-12-01.txt 2026-12-01' }] }).status, 0);
-  // One descriptor for the mode and the text, so both come from the same file.
-  const fd = openSync(hashes);
-  let first;
-  try {
-    assert.equal(fstatSync(fd).mode & 0o777, 0o600);
-    first = readFileSync(fd, 'utf8');
-  } finally {
-    closeSync(fd);
-  }
+  const first = readFileSync(hashes, 'utf8');
   assert.equal(first, `0873c09be91b342a9d3c83fc554ef5e6f7a90b87aba618ab79f9d027067d1bd7\tarchive/${day}/export-2026-12-01.txt\n`);
   // A store the user saved with a BOM and without its last newline keeps its row, and the next row starts its own.
   writeFileSync(hashes, `\uFEFF${first.trimEnd()}`);
@@ -760,6 +752,7 @@ test('a file whose content was filed before, or that another file of the run hol
   assert.deepEqual(readdirSync(at('inbox')).sort(), ['contract.pdf', 'm1.msg', 'm2.msg', 'n1.txt', 'n2.txt', 'web-shop']);
   assert.equal(readdirSync(join(home, '.config/second-brain')).includes('filed-hashes.txt'), true);
   assert.equal(existsSync(at('filed-hashes.txt')), false);
+  assert.equal(statSync(hashes).mode & 0o777, 0o600);
 });
 
 test('the duplicates list goes on past an unreadable file, leaves out sync conflict copies and their originals, and names the first stored row', () => {
