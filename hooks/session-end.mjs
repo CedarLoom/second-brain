@@ -12,8 +12,16 @@ const agent = process.argv[2] ?? 'claude-code';
 const antigravity = agent === 'antigravity';
 
 // Whether the path is the folder or lies below it, with symlinks resolved, so a link out of the folder counts as outside.
+// A listed folder that no longer resolves holds no session; the session's own folder must resolve.
 const inside = (dir, path) => {
-  const up = relative(realPath(dir), realPath(path));
+  const real = realPath(path);
+  let root;
+  try {
+    root = realPath(dir);
+  } catch {
+    return false;
+  }
+  const up = relative(root, real);
   return up.split(sep)[0] !== '..' && !isAbsolute(up);
 };
 

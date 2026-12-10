@@ -297,6 +297,17 @@ test('with sessions allow only a session whose every folder lies in a listed fol
   assert.deepEqual(readdirSync(join(home, '.config/second-brain/antigravity')), ['c1']);
 });
 
+test('a listed folder that no longer resolves leaves the others in force', () => {
+  const home = brainWith({ allow: ['~/stale/project', '~/work'] });
+  // stale is a file, so stale/project fails to resolve with ENOTDIR.
+  writeFileSync(join(home, 'stale'), '');
+  for (const [id, cwd] of [['a1', join(home, 'work/web')], ['a2', join(home, 'other')]]) {
+    const r = run(endHook, ['codex'], home, {}, endEvent(id, cwd));
+    assert.equal(r.status, 0, r.stderr);
+  }
+  assert.deepEqual(readdirSync(join(home, 'brain/inbox')).map((f) => f.replace(/^session-[\dT-]+Z-/, '')), ['codex-a1.json']);
+});
+
 test('a sessions value other than off or a list of absolute folders stops the end hook before it writes', () => {
   for (const sessions of ['on', [], {}, null, { allow: '/w' }, { allow: [1] }, { allow: ['work/web'] }, { allow: [''] }, { allow: ['/w'], deny: ['/x'] }]) {
     const home = brainWith(sessions);
