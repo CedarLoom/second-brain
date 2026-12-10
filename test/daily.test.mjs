@@ -89,7 +89,7 @@ test('two mails and a session pointer give project notes, a meeting, a fix, arch
   writeFileSync(at(`archive/${day}/billing.eml`), 'an older mail');
   const billing = [
     '# billing', '', 'The new billing page.', '', '```md', '~~~', '## Tasks', '- [ ] Example [due:: 2020-01-03]', '```', '',
-    '## Tasks', '', '- [ ] My own task [due:: 2999-01-01]', '', '### Later', '', '- [ ] Someday', '',
+    '## Tasks', '', '- [ ] My own task [due:: 2999-01-01]', '', '### Later', '', '- [/] Someday [due:: 2020-01-01]', '',
     '## Log', '', '- [ ] Stray box [due:: 2020-01-01]', '',
   ];
   writeFileSync(at('projects/billing.md'), billing.join('\n'));
@@ -103,7 +103,7 @@ test('two mails and a session pointer give project notes, a meeting, a fix, arch
     '# billing', '', 'The new billing page.', '', '```md', '~~~', '## Tasks', '- [ ] Example [due:: 2020-01-03]', '```', '',
     '## Tasks', '', '- [ ] My own task [due:: 2999-01-01]',
     '- [ ] Send the billing draft to Riya [due:: 2020-01-02] (source: mail 2026-12-05 "Billing draft")', '',
-    '### Later', '', '- [ ] Someday', '',
+    '### Later', '', '- [/] Someday [due:: 2020-01-01]', '',
     '## Log', '', '- [ ] Stray box [due:: 2020-01-01]',
     '- 2026-12-06 Riya may need staging access (source: mail 2026-12-06 "Staging access")', '',
     '## Wins', '', '- Billing draft done [kind:: delivery] (source: mail 2026-12-05 "Billing draft")', '',
@@ -124,7 +124,9 @@ test('two mails and a session pointer give project notes, a meeting, a fix, arch
 
   const review = [
     '## Review', '',
-    '### Tasks', '', '- Overdue 2020-01-02: Send the billing draft to Riya (source: [billing](<../projects/billing.md>))', '',
+    '### Tasks', '',
+    '- Overdue 2020-01-01: Someday (source: [billing](<../projects/billing.md>))',
+    '- Overdue 2020-01-02: Send the billing draft to Riya (source: [billing](<../projects/billing.md>))', '',
     '### Wins', '', '- Billing draft done (source: [billing](<../projects/billing.md>))', '',
     '### Focus', '', '- None', '',
     '### Visibility chances', '', '- None', '',
@@ -137,9 +139,9 @@ test('two mails and a session pointer give project notes, a meeting, a fix, arch
   const daily = '"inbox-processed":0,"inbox-old":0,"conflict-copy":0,"front-matter-broken":0,"front-matter-missing":0,"front-matter-value":0,"duplicate":0,"alias-twice":0,"person-unknown":0,"links":0';
   const health = [
     '', '### Health', '',
-    '- Moved: orphan 4 (was 0), task-overdue 2 (was 0).',
+    '- Moved: orphan 4 (was 0), task-overdue 3 (was 0).',
     '- Not checked: people in owe, wait and people (crm pack off).',
-    `<!-- health {"counts":{${daily},"link-unresolved":0,"orphan":4,"project-stale":0,"task-undated":0,"task-overdue":2,"task-twice":0,"note-long":0,"person-quiet":0}} -->`, '',
+    `<!-- health {"counts":{${daily},"link-unresolved":0,"orphan":4,"project-stale":0,"task-undated":0,"task-overdue":3,"task-twice":0,"note-long":0,"person-quiet":0}} -->`, '',
   ].join('\n');
   const ok = `\n### Health\n\n- Ok: 8 notes checked, inbox 2 files, nothing for you.\n<!-- health {"counts":{${daily}}} -->\n`;
   assert.equal(readFileSync(at(`daily/${day}.md`), 'utf8'), `# ${day}\n\n${review}${health}`);
@@ -377,6 +379,20 @@ test('a plan with weekly null writes no weekly status, and a people/ note names 
   const text = readFileSync(at(`daily/${today()}.md`), 'utf8');
   assert.doesNotMatch(text, /Weekly status/);
   assert.match(text, /### Visibility chances\n\n- Show the billing page to Sam/);
+});
+
+test('in roles mode a plan files into the note of a group label and refuses a people/ note of a person', () => {
+  const { home, at, apply } = scratch(['crm']);
+  const file = join(home, '.config/second-brain/config.json');
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), people: 'roles' }));
+  writeFileSync(at('inbox/a.txt'), 'a');
+  const plan = (note) => ({ files: [{ file: 'a.txt', source: 'file a.txt 2026-12-06', add: [{ note, heading: 'Log', lines: ['- 2026-12-06 Asked for the price list'] }] }] });
+  const r = apply(plan('people/Sam Lee.md'));
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /people is "roles", so a people\/ note is one of team, management, customer side, other org: people\/Sam Lee\.md/);
+  assert.ok(!existsSync(at('people/Sam Lee.md')));
+  assert.equal(apply(plan('people/customer side.md')).status, 0);
+  assert.equal(readFileSync(at('people/customer side.md'), 'utf8'), '# customer side\n\n## Log\n\n- 2026-12-06 Asked for the price list (source: file a.txt 2026-12-06)\n');
 });
 
 test('an empty weekly status says none', () => {

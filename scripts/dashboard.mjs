@@ -3,14 +3,17 @@
 //   node scripts/dashboard.mjs          read the vault, write $SECOND_BRAIN_HOME/dashboard.html with mode 0600, append the day's
 //                                       task counts to $SECOND_BRAIN_HOME/tasks.csv, print the page's path
 //   node scripts/dashboard.mjs --json   print the data the page embeds as JSON and write no file
-// The page holds names, dates, counts, the fixed values of fields and the text of each decision: no log, task or win
-// text, and no aliases or mail addresses outside a decision's text. It inlines the libraries of vendor/ and
-// scripts/dashboard-page.js, allows only them by hash and loads nothing.
+// While the config's dashboard is "off", both write and print nothing but that. While its people is "roles", the page
+// counts only the group labels of GROUPS, so no person name reaches it outside a decision's or task's text, and drops the
+// per-person views.
+// The page holds names, dates, counts, the fixed values of fields and the text of each decision and of each task line in
+// a project note: no log or win text, and no aliases or mail addresses outside a decision's or task's text. It inlines
+// the libraries of vendor/ and scripts/dashboard-page.js, allows only them by hash and loads nothing.
 import { createHash } from 'node:crypto';
 import { appendFileSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { configPath, DUE, homeDir, isDate, levels, loadConfig, localDate, uncomment } from './vault.mjs';
+import { configPath, DUE, GROUPS, homeDir, isDate, levels, loadConfig, localDate, uncomment } from './vault.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const SCRIPTS = ['vendor/chart.js/chart.umd.min.js', 'vendor/chartjs-chart-matrix/chartjs-chart-matrix.min.js', 'vendor/cytoscape/cytoscape.min.js', 'scripts/dashboard-page.js'];
@@ -18,11 +21,15 @@ const KINDS = ['delivery', 'collaboration', 'docs', 'company', 'learned'];
 const RELATIONS = ['manager', 'report', 'peer', 'stakeholder', 'external'];
 const STATUSES = ['active', 'paused', 'done'];
 const DECISION_STATUSES = ['accepted', 'superseded'];
+// A task line's state by its checkbox. Doing, "- [/]", counts as open in every count, on a commitment line too.
+const TASK_STATES = { ' ': 'open', '/': 'doing', x: 'done', X: 'done' };
 const FIELD = /\[(\w+)::\s*((?:\[\[[^\]]*\]\]|[^\]])*)\]/g;
 const SOURCE_DATE = /\(source:[^)]*?(\d{4}-\d{2}-\d{2})/;
 // The source at a line's end: its text is no field, no due date and no name.
 const SOURCE = /\s*\(source:.*$/;
 const FRONT = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/;
+// A line's text as the page shows it: no fields, and a [[link]] as its target, not its display text.
+const plain = (text) => text.replace(FIELD, '').replace(/\[\[([^\]|]*)(?:\|[^\]]*)?\]\]/g, '$1').replace(/\s+/g, ' ').trim();
 
 // The .md notes of a vault folder; a missing folder has none. The dashboard creates nothing in the vault.
 function notes(vault, dir) {
@@ -97,7 +104,7 @@ function fields(row) {
 }
 
 // Reads the vault into the page data: indexes into people, projects and criteria, dates, sources, counts and decisions.
-function collect(vault, today) {
+function collect(vault, today, roles) {
   const people = [];
   const byKey = new Map();
   // Each name and alias as written, for the meetings.
@@ -108,10 +115,13 @@ function collect(vault, today) {
     people.push({ name, ...extra });
     return people.length - 1;
   };
+  if (roles) GROUPS.forEach((g) => addPerson(g));
   // A known person by name or alias, else a new person by the name in the value. A mail address is never a name.
   const person = (raw) => {
     const whole = clean(raw);
     if (byKey.has(key(whole))) return byKey.get(key(whole));
+    // In roles mode only a label or a group note's alias, so no person is added.
+    if (roles) return byKey.get(key(nameOf(raw))) ?? -1;
     const n = nameOf(raw);
     if (!n) return -1;
     return byKey.get(key(n)) ?? (n.includes('@') ? -1 : addPerson(n));
@@ -125,18 +135,20 @@ function collect(vault, today) {
   const projectKeys = new Map(projects.map((p, i) => [key(p), i]));
   // Only a project with a note counts, so a field's free text never reaches the page.
   const project = (raw) => (typeof raw === 'string' ? projectKeys.get(key(clean(raw))) ?? -1 : -1);
-  // Per project note: its status, the due dates of its open tasks and its last dated line's date.
+  // Per project note: its status and its last dated line's date.
   const state = projectNotes.map((n) => {
     const status = frontMatter(n.text).status;
-    return { status: STATUSES.includes(status) ? status : null, tasks: [], done: 0, last: null };
+    return { status: STATUSES.includes(status) ? status : null, last: null };
   });
   const decisions = [];
+  // The task lines of project notes only, so no task of a people note reaches the page.
+  const tasks = [];
 
   const interactions = [];
   const contact = (p, d, s, j) => p >= 0 && isDate(d) && interactions.push({ p, d, s, j });
 
-  // People notes first, so their aliases resolve the names in fields and meetings.
-  const peopleNotes = notes(vault, 'people').filter((n) => !n.name.includes('@'));
+  // People notes first, so their aliases resolve the names in fields and meetings. In roles mode only the group notes.
+  const peopleNotes = notes(vault, 'people').filter((n) => !n.name.includes('@') && (!roles || byKey.has(key(n.name))));
   const aliases = [];
   for (const n of peopleNotes) {
     const fm = frontMatter(n.text);
@@ -207,17 +219,16 @@ function collect(vault, today) {
           const decided = [row.match(SOURCE_DATE)?.[1], lead].find(isDate);
           // Its text drops the fields, a [[link]]'s display text, and the leading date when that date is the decision's.
           if (h2 === 'Decisions') {
-            const text = own.slice(2).replace(FIELD, '').replace(/\[\[([^\]|]*)(?:\|[^\]]*)?\]\]/g, '$1');
-            const t = (lead && lead === decided ? text.slice(lead.length) : text).replace(/\s+/g, ' ').trim();
+            const text = own.slice(2);
+            const t = plain(lead && lead === decided ? text.slice(lead.length) : text);
             decisions.push({ d: decided ?? null, j: noteProject, t, s: DECISION_STATUSES.includes(f.status?.toLowerCase()) ? f.status.toLowerCase() : null });
           }
-          if (h2 === 'Tasks' && item[1] === ' ') {
+          if (h2 === 'Tasks' && TASK_STATES[item[1]]) {
             const m = own.match(DUE);
-            const t = { due: [m?.[1], m?.[2]].find(isDate) ?? null };
-            s.tasks.push(t);
-            open.push(t);
+            const t = { j: noteProject, text: plain(own.replace(/^- \[.\] /, '').replace(DUE, ' ')), state: TASK_STATES[item[1]], due: [m?.[1], m?.[2]].find(isDate) ?? null, note: `projects/${n.name}.md` };
+            tasks.push(t);
+            if (t.state !== 'done') open.push(t);
           }
-          if (h2 === 'Tasks' && (item[1] === 'x' || item[1] === 'X')) s.done++;
         }
         for (const dir of ['owe', 'wait']) {
           if (!f[dir]) continue;
@@ -225,7 +236,7 @@ function collect(vault, today) {
             contact(p, date, dir, j);
             if (item[1] === undefined) continue;
             const m = own.match(DUE);
-            const c = { p, dir, open: item[1] === ' ', due: [m?.[1], m?.[2]].find(isDate) ?? null };
+            const c = { p, dir, open: ['open', 'doing'].includes(TASK_STATES[item[1]]), due: [m?.[1], m?.[2]].find(isDate) ?? null };
             commitments.push(c);
             if (c.open) open.push(c);
           }
@@ -240,8 +251,9 @@ function collect(vault, today) {
   }
 
   // A meeting names a person by name or alias as a whole word, as written, so an alias such as "May" misses "we may".
+  // A label is a common word, so in roles mode it matches in any case, as "Management" starting a sentence.
   // An alias stays out of the page.
-  const names = spelled.map(([k, p]) => [new RegExp(`(?<![\\p{L}\\p{N}_])${k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}_])`, 'u'), p]);
+  const names = spelled.map(([k, p]) => [new RegExp(`(?<![\\p{L}\\p{N}_])${k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}_])`, roles ? 'iu' : 'u'), p]);
   for (const m of meetings) {
     const text = m.text.join('\n').normalize('NFC');
     const j = project(fields(text).project);
@@ -250,10 +262,13 @@ function collect(vault, today) {
 
   return {
     today,
+    roles,
     people: people.map(({ name, org = null, relation = null }) => ({ name, org, relation })),
     projects: projects.map((name, j) => {
-      const { status, tasks, done, last } = state[j];
-      return { name, status, open: tasks.length, overdue: tasks.filter((t) => t.due && t.due < today).length, done, last };
+      const { status, last } = state[j];
+      const own = tasks.filter((t) => t.j === j);
+      const open = own.filter((t) => t.state !== 'done');
+      return { name, status, open: open.length, overdue: open.filter((t) => t.due && t.due < today).length, done: own.length - open.length, last };
     }),
     // Newest first and undated last. A note appends new lines, so one date and the undated keep the notes' order reversed.
     decisions: decisions.reverse().sort((a, b) => (b.d ?? '').localeCompare(a.d ?? '')),
@@ -263,6 +278,7 @@ function collect(vault, today) {
     interactions,
     wins,
     commitments,
+    tasks: tasks.map((t) => ({ ...t, overdue: t.state !== 'done' && Boolean(t.due) && t.due < today })),
   };
 }
 
@@ -330,12 +346,13 @@ function main(args) {
   if (args.length > Number(json)) throw new Error('usage: dashboard.mjs [--json]');
   const config = loadConfig();
   if (!config) throw new Error(`no config at ${configPath()}; set up the vault first`);
+  if (config.dashboard === 'off') return `dashboard off in ${configPath()}: nothing written`;
   // The native real paths, in the case stored on disk, so ~/Brain on a case-insensitive volume is still the vault ~/brain.
   const home = realpathSync.native(homeDir());
   const up = relative(realpathSync.native(config.vault), home);
   if (up.split(sep)[0] !== '..' && !isAbsolute(up)) throw new Error(`the config folder ${home} lies in the vault; the dashboard is written outside the vault only`);
   const today = localDate();
-  const data = collect(config.vault, today);
+  const data = collect(config.vault, today, config.people === 'roles');
   // Done tasks carry no date, so the trend comes from the counts each run appends; --json shows today's row unwritten.
   const history = join(home, 'tasks.csv');
   const csv = read(history);

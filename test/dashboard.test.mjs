@@ -25,12 +25,13 @@ function scratch() {
   return { home, run, write };
 }
 
-// Free text the page must not carry: log, win, effect, meeting, audience, task and field text, an alias and a mail address.
-const PLANTED = ['PLANTED-STATUS', 'PLANTED-DSTATUS', 'PLANTED-TASK', 'PLANTED-AUDIENCE', 'PLANTED-ROLE', 'PLANTED-LINKNOTE', 'PLANTED-DASH', 'PLANTED-SUBJECT', 'PLANTED-OWE', 'PLANTED-FENCE', 'PLANTED-LOG', 'PLANTED-WIN', 'PLANTED-EFFECT', 'PLANTED-MEETING', 'Sammy', 'sam@example.com', 'ops@example.com'];
+// Free text the page must not carry: log, win, effect, meeting, audience and field text, a source, a task of a people note,
+// an alias and a mail address.
+const PLANTED = ['PLANTED-STATUS', 'PLANTED-DSTATUS', 'PLANTED-TASKFIELD', 'PLANTED-TASKSOURCE', 'PLANTED-PEOPLETASK', 'PLANTED-AUDIENCE', 'PLANTED-ROLE', 'PLANTED-LINKNOTE', 'PLANTED-DASH', 'PLANTED-SUBJECT', 'PLANTED-OWE', 'PLANTED-FENCE', 'PLANTED-LOG', 'PLANTED-WIN', 'PLANTED-EFFECT', 'PLANTED-MEETING', 'Sammy', 'sam@example.com', 'ops@example.com'];
 
 function fixture(write) {
   // Aliases as a flow list, a quoted alias keeps its comma; "May" is also an everyday word.
-  write('people/Sam Lee.md', '---\naliases: [Sammy, "Lee, Sam", sam@example.com]\norg: Acme\nrelation: manager\n---\n\n## Working with\n\n## Log\n- 2026-12-01 PLANTED-LOG review [project:: [[billing]]] (source: chat)\n');
+  write('people/Sam Lee.md', '---\naliases: [Sammy, "Lee, Sam", sam@example.com]\norg: Acme\nrelation: manager\n---\n\n## Working with\n\n## Log\n- 2026-12-01 PLANTED-LOG review [project:: [[billing]]] (source: chat)\n\n## Tasks\n- [ ] PLANTED-PEOPLETASK [due:: 2026-11-01]\n');
   write('people/Riya Patel.md', '---\naliases:\n  - Riya\n  - May\norg: Globex\nrelation: stakeholder\n---\n\n## Log\n- 2026-11-15 Asked for pricing (source: chat "[project:: billing]")\n');
   // A project note named with a mail address stays off the page.
   write('projects/ops@example.com.md', '# ops\n');
@@ -70,7 +71,8 @@ function fixture(write) {
       '  - moved to 2026-12-31 (source: chat 2026-11-02)',
       '- [ ] Talk [owe:: the finance team about the PLANTED-OWE plan] (source: chat 2026-11-05)',
       // A comma inside a link is part of the name.
-      '- [ ] Intro [owe:: [[Doe, Jane]]] (source: chat 2026-11-07)',
+      // A commitment in progress is open.
+      '- [/] Intro [owe:: [[Doe, Jane]]] (source: chat 2026-11-07)',
       '',
       '## Decisions',
       // A status in another case still counts; markup stays text; a link shows its target, not its alias.
@@ -92,8 +94,10 @@ function fixture(write) {
       '- 2099-01-01 Planned the launch (source: chat)',
       '',
       '## Tasks',
-      '- [ ] Fix the PLANTED-TASK cart [due:: 2026-11-10] (source: chat 2026-11-02)',
-      '- [ ] Ship coupons \u{1F4C5} 2026-11-12 (source: chat)',
+      // A task's text drops its fields and source and shows a link's target, not its alias.
+      '- [ ] Fix the cart for [[Sam Lee|Sammy]] [due:: 2026-11-10] [kind:: PLANTED-TASKFIELD] (source: chat PLANTED-TASKSOURCE 2026-11-02)',
+      // A task in progress counts as open.
+      '- [/] Ship coupons \u{1F4C5} 2026-11-12 (source: chat)',
       '- [ ] Move the CI [due:: 2026-11-11] (source: chat 2026-11-03)',
       '  - moved to 2099-01-01 (source: chat 2026-11-04)',
       // A due date in the source is not the task's.
@@ -184,6 +188,14 @@ test('the dashboard embeds the counts and decisions of the vault and none of its
     { p: 6, dir: 'owe', open: true, due: '2026-12-31' },
     { p: 7, dir: 'owe', open: true, due: null },
   ]);
+  const task = (text, state, due, overdue) => ({ j: 1, text, state, due, overdue, note: 'projects/web-shop.md' });
+  assert.deepEqual(data.tasks, [
+    task('Fix the cart for Sam Lee', 'open', '2026-11-10', true),
+    task('Ship coupons', 'doing', '2026-11-12', true),
+    task('Move the CI', 'open', '2099-01-01', false),
+    task('Plan the launch', 'open', null, false),
+    task('Old task', 'done', '2026-10-01', false),
+  ]);
 });
 
 test('--json prints the data the page embeds and writes no file', () => {
@@ -269,4 +281,53 @@ test('the page allows only its own inline scripts, by hash, and loads nothing', 
   assert.equal(scripts.length, 4);
   assert.equal(csp.split('; ')[1], `script-src ${scripts.join(' ')}`);
   assert.doesNotMatch(html, /<script[^>]*\ssrc=|<link\b/);
+});
+
+test('in roles mode the page counts only the group labels and holds no person name', () => {
+  const { home, run, write } = scratch();
+  const file = join(home, 'config/config.json');
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), people: 'roles' }));
+  // Notes from before the switch still name people.
+  write('people/Sam Lee.md', '---\norg: Acme\nrelation: manager\n---\n\n## Log\n- 2026-12-01 Review [project:: billing] (source: chat)\n');
+  write('people/customer side.md', '## Log\n- 2026-12-02 Asked for a discount [project:: billing] (source: chat)\n');
+  write('goals.md', '# Goals\n\n## Audience\n- Riya Patel\n- management: cares about costs\n');
+  write(
+    'projects/billing.md',
+    '# billing\n\n## Commitments\n- [ ] Send the review [owe:: [[Riya Patel]]] [due:: 2026-12-01] (source: chat 2026-11-20)\n- [ ] Price list [owe:: customer side] (source: chat 2026-11-21)\n- [ ] Budget [wait:: Management] (source: chat 2026-11-22)\n\n## Wins\n- 2026-12-03 Shipped [kind:: delivery] [seen:: Riya Patel, team] (source: chat)\n',
+  );
+  write('daily/2026-12-04.md', '# 2026-12-04\n\n## Meetings\n\n### 09:00 1:1 with Sam Lee\n- Team agreed with Sam Lee [project:: billing] (source: chat)\n');
+  const r = run('dashboard.mjs', ['--json']);
+  assert.equal(r.status, 0, r.stderr);
+  for (const planted of ['Sam', 'Lee', 'Riya', 'Patel', 'Acme']) assert.ok(!r.stdout.includes(planted), planted);
+  const data = JSON.parse(r.stdout);
+  assert.equal(data.roles, true);
+  assert.deepEqual(data.people, ['team', 'management', 'customer side', 'other org'].map((name) => ({ name, org: null, relation: null })));
+  assert.deepEqual(data.audience, [1]);
+  assert.deepEqual(data.commitments, [
+    { p: 2, dir: 'owe', open: true, due: null },
+    { p: 1, dir: 'wait', open: true, due: null },
+  ]);
+  assert.deepEqual(data.interactions, [
+    { p: 2, d: '2026-12-02', s: 'log', j: 0 },
+    { p: 2, d: '2026-11-21', s: 'owe', j: 0 },
+    { p: 1, d: '2026-11-22', s: 'wait', j: 0 },
+    { p: 0, d: '2026-12-03', s: 'seen', j: 0 },
+    { p: 0, d: '2026-12-04', s: 'meeting', j: 0 },
+  ]);
+  assert.equal(run('dashboard.mjs').status, 0);
+  const html = readFileSync(join(home, 'config/dashboard.html'), 'utf8');
+  for (const planted of ['Sam Lee', 'Riya', 'Patel', 'Acme']) assert.ok(!html.includes(planted), planted);
+});
+
+test('with the dashboard off, neither run writes or prints the data', () => {
+  const { home, run, write } = scratch();
+  fixture(write);
+  const file = join(home, 'config/config.json');
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), dashboard: 'off' }));
+  for (const args of [[], ['--json']]) {
+    const r = run('dashboard.mjs', args);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout, `dashboard off in ${file}: nothing written\n`);
+  }
+  assert.deepEqual(readdirSync(join(home, 'config')), ['config.json']);
 });

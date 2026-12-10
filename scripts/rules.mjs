@@ -1,35 +1,39 @@
 #!/usr/bin/env node
 // The user's rules in rules.md, applied to the vault. Each rule sits under its own heading; a line `Skip: <text>`
 // in a rule names text that marks a file the rule forbids (case-insensitive, in the file's name or content; an inbox file's
-// name includes its folder, such as web-shop/notes.txt).
-//   node scripts/rules.mjs screen                  move inbox files a rule forbids to inbox/skipped/, log each, print the log lines
+// name includes its folder, such as web-shop/notes.txt). A line `Skip line: <text>` names text that marks the lines a rule
+// forbids: the screen files a .txt or .md file without them and skips any other file, or one with the text in its name, whole.
+//   node scripts/rules.mjs screen                  move inbox files a rule forbids to inbox/skipped/, log each, print the log lines;
+//                                                  for dropped lines, file a copy without them in the original's place
 //   node scripts/rules.mjs skip <file> <heading>   the same for one inbox file, under the rule with that heading
 // The inbox files are those inboxFiles lists: the top of inbox/ and one level of subfolders, such as inbox/web-shop/.
 //   node scripts/rules.mjs audit                   print the notes that may break a rule, with the rule's heading, and each note
 //                                                  line that may hold a secret, with its line number and the secret's kind
-import { appendFileSync, existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { isUtf8 } from 'node:buffer';
+import { appendFileSync, existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { configuredVault, isSkipped, localDate, moveInto } from './vault.mjs';
+import { configuredVault, isSkipped, localDate, moveInto, writeNew } from './vault.mjs';
 
 export function readRules(vault) {
   const rules = [];
   let heading = null;
   for (const line of readFileSync(join(vault, 'rules.md'), 'utf8').split(/\r?\n/)) {
     const h = line.match(/^#{1,6}\s+(.*\S)/);
-    if (h) rules.push({ heading: (heading = h[1]), terms: [] });
-    const skip = line.match(/^Skip:\s*(.*\S)/i);
-    if (skip && heading) rules.at(-1).terms.push(skip[1].toLowerCase());
+    if (h) rules.push({ heading: (heading = h[1]), terms: [], lineTerms: [] });
+    const skip = line.match(/^Skip( line)?:\s*(.*\S)/i);
+    if (skip && heading) rules.at(-1)[skip[1] ? 'lineTerms' : 'terms'].push(skip[2].toLowerCase());
   }
   return rules;
 }
 
+// The first rule with a term of the given kinds (terms, lineTerms) in the name or content.
 // The name is the file's name, or for an inbox file its path in inbox/, so a rule also matches the project folder it sits in.
 // shortcut: reads files as UTF-8, so only plain-text content matches; in .msg (UTF-16), .docx, .pdf and other binary formats only the
 // name does, and the daily run's agent judges the content by the rules it has in context. Decode per format if that matters.
-const ruleFor = (rules, name, content) => {
+const ruleFor = (rules, name, content, kinds = ['terms', 'lineTerms']) => {
   const text = `${name}\n${content}`.toLowerCase();
-  return rules.find((r) => r.terms.some((t) => text.includes(t)));
+  return rules.find((r) => kinds.some((k) => r[k].some((t) => text.includes(t))));
 };
 
 // Likely secrets, by kind. A finding names the kind, never the match. Every quantified class excludes the character that
@@ -65,30 +69,65 @@ export function inboxFiles(vault) {
   ];
 }
 
-// Moves the file out of the inbox's way without overwriting anything, and logs the date, its stored name and the rule, never its content.
-export function skip(vault, file, heading) {
+// Logs a file moved to inbox/skipped/: the date, its stored name, the rule and the given fields, never its content.
+function log(vault, dest, ...fields) {
+  const line = [localDate(), basename(dest).replace(/[\t\r\n]/g, ' '), ...fields].join('\t');
+  appendFileSync(join(vault, 'skipped.log'), line + '\n');
+  return line;
+}
+
+// Moves an inbox file to inbox/skipped/ without overwriting anything and returns its new path; any other file is refused.
+function moveSkipped(vault, file) {
   const inbox = realpathSync(join(vault, 'inbox'));
   const src = resolve(file);
   // The real folder, so a file reached through a symlinked folder counts as outside the inbox. macOS ignores Unicode
   // normalization in names, so the path matches a listed one in any normalization; a symlink beside it on Linux stays refused.
   const rel = existsSync(src) && lstatSync(src).isFile() ? relative(inbox, join(realpathSync(dirname(src)), basename(src))).split(sep).join('/').normalize('NFC') : null;
   if (!rel || !inboxFiles(vault).some((f) => f.normalize('NFC') === rel)) throw new Error(`not a file in ${inbox} or one of its folders: ${file}`);
+  return moveInto(src, join(inbox, 'skipped'));
+}
+
+// Moves the file out of the inbox's way and logs it.
+export function skip(vault, file, heading) {
   if (!readRules(vault).some((r) => r.heading === heading)) throw new Error(`no rule with the heading "${heading}" in ${join(vault, 'rules.md')}`);
-  const dest = moveInto(src, join(inbox, 'skipped'));
-  const line = `${localDate()}\t${basename(dest).replace(/[\t\r\n]/g, ' ')}\t${heading}`;
-  appendFileSync(join(vault, 'skipped.log'), line + '\n');
+  return log(vault, moveSkipped(vault, file), heading);
+}
+
+// Moves the file to inbox/skipped/ and files in its place a copy, with its mode and times, without the lines that hold a
+// Skip line term; logs their count, never their text. The log comes first, so a failed copy leaves the original logged.
+// A file that changed since it was read stays skipped whole: a copy of the read bytes would miss its new lines.
+function dropLines(vault, src, buf, rules, heading) {
+  const dest = moveSkipped(vault, src);
+  if (!readFileSync(dest).equals(buf)) return log(vault, dest, heading);
+  const terms = rules.flatMap((r) => r.lineTerms);
+  const lines = buf.toString('utf8').split(/(?<=\n)/);
+  const kept = lines.filter((l) => !terms.some((t) => l.toLowerCase().includes(t)));
+  const line = log(vault, dest, heading, `dropped lines: ${lines.length - kept.length}`);
+  try {
+    writeNew(src, kept.join(''), statSync(dest));
+  } catch (e) {
+    throw new Error(`the original is in inbox/skipped/ as ${basename(dest)} and logged, but its copy was not written: ${e.message}`);
+  }
   return line;
 }
 
-// The files inboxFiles lists. An unreadable file is reported and the screen goes on; an unreadable folder stops it.
+// The files inboxFiles lists. A Skip term anywhere skips the file whole; so does a Skip line term in its name, or in a file
+// other than valid UTF-8 .txt or .md: mail wraps a sentence over lines, JSON breaks, a session pointer stands for a whole
+// transcript and binary formats corrupt. An unreadable file is reported and the screen goes on; an unreadable folder stops it.
 export function screen(vault) {
   const rules = readRules(vault);
   const inbox = join(vault, 'inbox');
   return inboxFiles(vault)
     .flatMap((name) => {
       try {
-        const rule = ruleFor(rules, name, readFileSync(join(inbox, name), 'utf8'));
-        return rule ? [skip(vault, join(inbox, name), rule.heading)] : [];
+        const path = join(inbox, name);
+        const buf = readFileSync(path);
+        const content = buf.toString('utf8');
+        const plain = /\.(txt|md)$/i.test(name) && isUtf8(buf);
+        const rule = ruleFor(rules, name, content, ['terms']) ?? ruleFor(rules, name, plain ? '' : content, ['lineTerms']);
+        if (rule) return [skip(vault, path, rule.heading)];
+        const lineRule = ruleFor(rules, '', content, ['lineTerms']);
+        return lineRule ? [dropLines(vault, path, buf, rules, lineRule.heading)] : [];
       } catch (err) {
         console.error(`second-brain: ${name} not screened: ${err.message}`);
         process.exitCode = 1;

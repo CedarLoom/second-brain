@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'vitest';
@@ -179,6 +179,62 @@ test('audit names the note, line and kind of each likely secret, never the secre
     const out = r.stdout + r.stderr;
     for (const v of Object.values(s)) for (let k = 0; k + 8 <= v.length; k++) assert.ok(!out.includes(v.slice(k, k + 8)), `output holds part of ${v}`);
     assert.deepEqual(tree(at('')), before);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('a Skip line rule files a .txt or .md copy without the matching lines and skips other matching files whole', () => {
+  const home = mkdtempSync(join(tmpdir(), 'second-brain-'));
+  try {
+    const run = (file, args) => spawnSync(process.execPath, [file, ...args], { env: { PATH: process.env.PATH, HOME: home }, encoding: 'utf8' });
+    assert.equal(run(vaultScript, ['init', '--vault', '~/brain']).status, 0);
+    const at = (p) => join(home, 'brain', p);
+    // The Skip line rules come first, so a Skip term must win by its kind, not by its place.
+    writeFileSync(at('rules.md'), '# Rules\n\n## No salaries\nSkip line: salary\n\n## No acme\nSkip line: ACME-merger\nSkip line: #board\n\n## No payroll\nSkip: #payroll\n');
+    const exported = '﻿Header\r\nThe Salary list\r\nlunch plan\r\nacme-merger call\nfrom #board\nlast line';
+    writeFileSync(at('inbox/export.txt'), exported);
+    chmodSync(at('inbox/export.txt'), 0o660);
+    utimesSync(at('inbox/export.txt'), 1700000000, 1700000000);
+    mkdirSync(at('inbox/skipped'));
+    writeFileSync(at('inbox/skipped/export.txt'), 'older\n');
+    writeFileSync(at('inbox/both.md'), 'salary\nfrom #payroll\n');
+    writeFileSync(at('inbox/salary-notes.txt'), 'nothing\n');
+    mkdirSync(at('inbox/web-shop'));
+    writeFileSync(at('inbox/web-shop/mail.eml'), 'Subject: salary\n\nhello\n');
+    writeFileSync(at('inbox/session.json'), '{\n  "session_id": "s1",\n  "transcript_path": "/t.jsonl",\n  "project": "acme-merger"\n}\n');
+    writeFileSync(at('inbox/blob.txt'), Buffer.from([0xff, 0xfe, 0x0a, ...Buffer.from('salary\nrest\n')]));
+    writeFileSync(at('inbox/plan.txt'), 'the plan\n');
+    writeFileSync(at('research/r.md'), 'the salary talk\n');
+
+    const r = run(rulesScript, ['screen']);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stderr, '');
+    assert.match(r.stdout, /^(\d{4}-\d{2}-\d{2}\t[^\n]+\n){6}$/);
+    assert.deepEqual(r.stdout.split('\n').filter(Boolean).map((l) => l.split('\t').slice(1).join('\t')).sort(), [
+      'blob.txt\tNo salaries',
+      'both.md\tNo payroll',
+      'export-1.txt\tNo salaries\tdropped lines: 3',
+      'mail.eml\tNo salaries',
+      'salary-notes.txt\tNo salaries',
+      'session.json\tNo acme',
+    ]);
+    const log = readFileSync(at('skipped.log'), 'utf8');
+    assert.equal(log, r.stdout);
+    for (const text of ['Salary list', 'acme-merger call', '#board', 'lunch']) assert.ok(!log.includes(text), text);
+
+    assert.equal(readFileSync(at('inbox/export.txt'), 'utf8'), '﻿Header\r\nlunch plan\r\nlast line');
+    const copy = statSync(at('inbox/export.txt'));
+    assert.equal(copy.mode & 0o777, 0o660);
+    assert.equal(copy.mtimeMs, 1700000000000);
+    assert.equal(readFileSync(at('inbox/skipped/export-1.txt'), 'utf8'), exported);
+    assert.deepEqual(readdirSync(at('inbox/skipped')).sort(), ['blob.txt', 'both.md', 'export-1.txt', 'export.txt', 'mail.eml', 'salary-notes.txt', 'session.json']);
+    assert.ok(existsSync(at('inbox/plan.txt')));
+    assert.deepEqual(readdirSync(at('inbox/web-shop')), []);
+
+    // The copy holds no term, so the next screen leaves it.
+    assert.equal(run(rulesScript, ['screen']).stdout, '');
+    assert.equal(run(rulesScript, ['audit']).stdout, 'research/r.md\tNo salaries\n');
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
