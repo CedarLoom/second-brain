@@ -4,6 +4,10 @@ The vault is a plain folder of Markdown files, so [Obsidian](https://obsidian.md
 
 ## Open the vault
 
+Round 6 of brain-setup (`full`, or picked on a rerun) does this for you. It checks for Obsidian and, when it is missing, shows the install command and runs it only after your yes, never with sudo: `brew install --cask obsidian` on macOS, the Flathub app `md.obsidian.Obsidian` as a user install on Linux. On Windows it gives the [download link](https://obsidian.md/download). Then it opens the vault through `obsidian://open` when Obsidian already lists it, else Obsidian's vault list (`obsidian://choose-vault`), where you take step 1 below. It reads Obsidian's vault list and never writes Obsidian's files.
+
+By hand:
+
 1. In Obsidian, choose **Open folder as vault** and pick the vault folder, the `vault` of your `config.json`, by default `~/second-brain`.
 2. Obsidian adds its settings folder `.obsidian/` to the vault. The plugin's scripts skip folders that start with a dot, so they leave it alone.
 

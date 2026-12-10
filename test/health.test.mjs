@@ -34,7 +34,7 @@ function scratch(config = {}) {
     const r = run('health.mjs');
     assert.equal(r.status, 0, r.stderr);
     const [json, summary, ...more] = r.stdout.split('\n');
-    assert.deepEqual(more, ['']);
+    assert.match(more.join('\n'), /^Optional tool obsidian: [^\n]+\n$/);
     return { ...JSON.parse(json), summary };
   };
   return { home, vault, at, write, run, health };

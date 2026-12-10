@@ -1,6 +1,6 @@
 ---
 name: brain-setup
-description: Set up or change your second brain. A basic setup asks only for the vault folder and switches on the default template packs; `full` runs every round: the vault folder, the template packs and their setup, your employer's rules and review criteria, and your rules.
+description: Set up or change your second brain. A basic setup asks only for the vault folder and switches on the default template packs; `full` runs every round: the vault folder, the template packs and their setup, your employer's rules and review criteria, your rules, and Obsidian as the vault's editor.
 disable-model-invocation: true
 ---
 
@@ -8,21 +8,21 @@ disable-model-invocation: true
 
 Ask the user one round at a time: send the round's questions, wait for the answers, write the round's result, then start the next round. Keep the user's words. Where an answer is unclear, ask again.
 
-The plugin root is two folders above this skill's folder. The scripts are `<plugin root>/scripts/vault.mjs` and `<plugin root>/scripts/rules.mjs`.
+The plugin root is two folders above this skill's folder. The scripts are `<plugin root>/scripts/vault.mjs`, `<plugin root>/scripts/rules.mjs` and `<plugin root>/scripts/tools.mjs`.
 
 This skill writes no person note and no goal itself. A pack's `## Setup` writes those: the work log pack's fills `goals.md`, and person notes come only from the `crm` pack's, while that pack is on.
 
 ## Basic and full
 
-The user may add `full` to the command. On a first setup, `full` runs rounds 1 to 5. On a first setup without `full`, run the basic setup:
+The user may add `full` to the command. On a first setup, `full` runs rounds 1 to 6. On a first setup without `full`, run the basic setup:
 
 1. Run round 1.
 2. Run `node vault.mjs templates`. For each pack it lists as off whose `<plugin root>/templates/<id>.md` front matter has `setup: on`, run `node vault.mjs templates add <id>`. On an error, show it and stop.
-3. Run no further round. In the report, name the rounds `full` adds, which a rerun of brain-setup offers: round 2 to choose other packs, round 3 for the packs' setup, round 4 for the employer, round 5 for the user's rules.
+3. Run no further round. In the report, name the rounds `full` adds, which a rerun of brain-setup offers: round 2 to choose other packs, round 3 for the packs' setup, round 4 for the employer, round 5 for the user's rules, round 6 for Obsidian.
 
 ## Rerun
 
-A rerun is a setup where the session start context names the vault, or where round 1 already ran in this session. On a rerun, with or without `full`, skip round 1 and ask which of rounds 2 to 5 to run: templates, pack setup, employer, rules. Run only those. Change only what those rounds write; every other note and config key keeps its value. When the user picks round 2 but not round 3, the packs round 2 switches on get their setup right after it; the setup of a pack already on runs only in round 3.
+A rerun is a setup where the session start context names the vault, or where round 1 already ran in this session. On a rerun, with or without `full`, skip round 1 and ask which of rounds 2 to 6 to run: templates, pack setup, employer, rules, Obsidian. Run only those. Change only what those rounds write; every other note and config key keeps its value. When the user picks round 2 but not round 3, the packs round 2 switches on get their setup right after it; the setup of a pack already on runs only in round 3.
 
 ## 1. Vault folder
 
@@ -73,6 +73,17 @@ Skip: #payroll
 On a rerun, show every part of `rules.md` but `## Employer rules`, and change only what the user asks.
 
 Done when the user confirms their rules. Then run `node rules.mjs audit` and show its lines: the notes that may break a rule, each with its rule. Move or delete nothing.
+
+## 6. Obsidian
+
+Obsidian is the recommended editor for the vault, and optional: the vault stays plain Markdown.
+
+1. Run `node tools.mjs`. It prints one optional tool per line: id, `present`, `missing` or `unknown`, the install command or download link, and the purpose, separated by tabs. On an error, show it and stop.
+2. When the `obsidian` line says `missing`, tell the user its purpose, show its install command as printed, and ask whether to run it. Only after a yes, run `node tools.mjs install obsidian --yes`. Without a yes, install nothing and end the round. Run the install only through this script: never change the command or add sudo. On an error, show it with the download link and end the round.
+3. When it says `unknown`, as on Windows, give the download link and end the round.
+4. When Obsidian is present or installed, run `node tools.mjs obsidian` and tell the user what it printed. It opens the vault in Obsidian when Obsidian already lists it. Otherwise it opens Obsidian's vault list: there the user chooses **Open folder as vault** and picks the vault folder. On an error, show it and name that same step.
+
+Done when Obsidian opened, or the user declined the install.
 
 ## Report
 

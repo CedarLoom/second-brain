@@ -192,8 +192,9 @@ On a first setup, add `full` to the command (`/second-brain:brain-setup full`, `
 3. The setup of each pack you chose, in the config's order. The `worklog` pack asks for your goals with their target dates and the people who should see your work, written to `goals.md`. Person notes come only from the setup of the `crm` pack.
 4. Your employer's documents, read by the employer skill: the rules that bear on the vault go into `rules.md` under `## Employer rules`, your review criteria into `goals.md` under `## Review criteria`. You may skip this round.
 5. Your personal rules, pasted or as a file path, kept in your words in `rules.md` under `## Your rules`.
+6. Obsidian, the recommended editor: see [the vault](#the-vault).
 
-Run it again to change your packs, their setup, employer rules and criteria, or your rules: it skips the vault folder and asks which of rounds 2 to 5 to run. It changes only that part and leaves your other notes as they are. Every session loads `rules.md` and `goals.md`, so each skill works by your rules and toward your goals.
+Run it again to change your packs, their setup, employer rules and criteria, or your rules, or to set up Obsidian: it skips the vault folder and asks which of rounds 2 to 6 to run. It changes only that part and leaves your other notes as they are. Every session loads `rules.md` and `goals.md`, so each skill works by your rules and toward your goals.
 
 ## Rules
 
@@ -236,13 +237,15 @@ At each session start the plugin creates the folders and files that are missing 
 
 [Obsidian](https://obsidian.md/) is the recommended editor: open the vault folder as an Obsidian vault to browse and edit it. The vault stays plain Markdown that any editor opens, and the plugin ships no editor of its own; its one built-in view is the [dashboard](#dashboard). [Open the vault in Obsidian](docs/obsidian.md) shows the plugins and views for its tasks, commitments, people and projects.
 
+Round 6 of brain-setup checks for Obsidian. When it is missing, the round shows the install command and runs it only after your yes, without sudo: the Homebrew cask on macOS, Flatpak on Linux, and the download link on Windows. Then it opens the vault in Obsidian, or Obsidian's vault list when Obsidian does not know the vault yet; there you choose **Open folder as vault** and pick the vault folder. It reads Obsidian's own files and never writes them. `scripts/tools.json` lists the optional tools with their purpose and, per platform, how to detect, install and verify each; `node scripts/tools.mjs` shows whether each is present.
+
 On macOS the vault may not be under `~/Desktop` or `~/Documents`. macOS privacy protection blocks scheduled jobs in those folders, so they could not read or write the vault.
 
 ## Commands
 
 | Claude Code | Codex | Antigravity | Does |
 |---|---|---|---|
-| `/second-brain:brain-setup [full]` | `$brain-setup [full]` | `/brain-setup [full]` | Sets up or changes your second brain. The basic setup asks only for the vault folder and switches on the default packs; `full` runs every round: the vault folder, the packs and their setup, your employer's rules and review criteria, and your rules |
+| `/second-brain:brain-setup [full]` | `$brain-setup [full]` | `/brain-setup [full]` | Sets up or changes your second brain. The basic setup asks only for the vault folder and switches on the default packs; `full` runs every round: the vault folder, the packs and their setup, your employer's rules and review criteria, your rules, and Obsidian |
 | `/second-brain:employer` | `$employer` | `/employer` | Reads the company documents you name (file, URL or pasted text) and notes, with sources, the employer rules in `rules.md` and your review criteria in `goals.md`. A rerun shows what changed and writes after your yes |
 | `/second-brain:dig <question>` | `$dig <question>` | `/dig <question>` | Researches the question and writes `research/<date>-<slug>.md` with its sources, linked from the project note. A question about an error gets `research/fix-<slug>.md`, titled with the error text: the cause, the fix and the sources |
 | `/second-brain:ask <question>` | `$ask <question>` | `/ask <question>` | Answers the question from the vault alone, citing the note and line behind each claim, or says that the vault holds no answer |
@@ -276,7 +279,7 @@ The plugin fetches nothing: the inbox holds what you and your tools drop there. 
 
 ### Health
 
-Before the review, the run checks the vault for decay with `scripts/health.mjs`, without a model. You can run it yourself: `node scripts/health.mjs` prints the findings as JSON and one summary line, and changes nothing.
+Before the review, the run checks the vault for decay with `scripts/health.mjs`, without a model. You can run it yourself: `node scripts/health.mjs` prints the findings as JSON and one summary line, and changes nothing. It then prints one line per optional tool, such as `Optional tool obsidian: missing, install with: brew install --cask obsidian`: information, not a finding.
 
 - Every run: sync conflict copies (Syncthing `.sync-conflict-`, Dropbox and Nextcloud `conflicted copy`, Obsidian Sync `Conflicted copy`, each right before the extension or a counter such as ` (1)`) with the note each belongs to, outside `archive/` and `inbox/skipped/`, old inbox files, front matter with missing keys, values outside the core's lists, an unquoted `[[link]]` or a broken block, duplicate people and projects, an alias on two notes, a person in `owe`, `wait` or `people` with no person note (while `crm` is on), and the count of unresolved links.
 - First run of the week, also: the unresolved links, the five oldest orphans in `people/`, `projects/`, `research/` and `poc/`, `active` projects with no dated line, open tasks long undated or long overdue, the same open task twice, and long notes.
