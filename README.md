@@ -278,7 +278,7 @@ The plugin fetches nothing: the inbox holds what you and your tools drop there. 
 
 Before the review, the run checks the vault for decay with `scripts/health.mjs`, without a model. You can run it yourself: `node scripts/health.mjs` prints the findings as JSON and one summary line, and changes nothing.
 
-- Every run: old inbox files, front matter with missing keys, values outside the core's lists or a broken block, duplicate people and projects, an alias on two notes, a person in `owe`, `wait` or `people` with no person note (while `crm` is on), and the count of unresolved links.
+- Every run: old inbox files, front matter with missing keys, values outside the core's lists, an unquoted `[[link]]` or a broken block, duplicate people and projects, an alias on two notes, a person in `owe`, `wait` or `people` with no person note (while `crm` is on), and the count of unresolved links.
 - First run of the week, also: the unresolved links, the five oldest orphans in `people/`, `projects/`, `research/` and `poc/`, `active` projects with no dated line, open tasks long undated or long overdue, the same open task twice, and long notes.
 - First run of the month, also: people with no `## Log` line for a long time.
 

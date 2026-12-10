@@ -503,6 +503,29 @@ test('a later run of the week asks three questions, an answer no is never asked 
   assert.equal(readFileSync(at('people/Sam Lee.md'), 'utf8'), '# Sam Lee\n\nWorks on billing.\n');
 });
 
+test('a yes quotes the links of a front matter key, its Done line adds no link, and undo restores the note', () => {
+  const { at, run } = scratch();
+  // A comment row and a blank row inside the block list; the body repeats the unquoted row, which stays as it is.
+  const note = '---\npeople:\n  # met at [[Offsite]]\n  - [[Kim]] # c\n\n  - "[[Riya]]"\n---\n# demo\n\n  - [[Kim]] # c\n';
+  writeFileSync(at('research/demo.md'), note);
+  const health = () => JSON.parse(run('health.mjs', []).stdout.split('\n')[0]);
+  const unresolved = (r) => r.findings.filter((f) => f.check === 'link-unresolved').map((f) => `${f.path} ${f.detail}`);
+  const before = health();
+  assert.deepEqual(unresolved(before), ['research/demo.md Offsite', 'research/demo.md Kim', 'research/demo.md Riya']);
+
+  const yes = run('daily.mjs', ['answer', 'H-f80db2e3', 'yes']);
+  assert.equal(yes.status, 0, yes.stderr);
+  assert.equal(readFileSync(at('research/demo.md'), 'utf8'), '---\npeople:\n  # met at [[Offsite]]\n  - "[[Kim]]" # c\n\n  - "[[Riya]]"\n---\n# demo\n\n  - [[Kim]] # c\n');
+  assert.match(readFileSync(at(`daily/${today()}.md`), 'utf8'), /\n- Done H-f80db2e3: changed "people:\\n {2}# met at \[\[Offsite\]\]\\n {2}- \[\[Kim\]\] # c\\n\\n {2}- \\"\[\[Riya\]\]\\"" to /);
+  // The Done line holds [[Kim]], [[Offsite]] and [[Riya]]: undo data, so neither a new unresolved link nor a higher count.
+  const after = health();
+  assert.deepEqual(unresolved(after), unresolved(before));
+  assert.equal(after.counts.links, before.counts.links);
+
+  assert.equal(run('daily.mjs', ['undo', 'H-f80db2e3']).status, 0);
+  assert.equal(readFileSync(at('research/demo.md'), 'utf8'), note);
+});
+
 test('a daily note that ends inside an open code fence takes no answer and no review, and nothing changes', () => {
   const { at, apply, run } = scratch();
   const day = today();
