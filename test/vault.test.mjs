@@ -357,6 +357,27 @@ test('an offline value other than true or false stops ensure --online', () => {
   }
 });
 
+test('the hook names roles mode only while people is roles', () => {
+  const home = brainWith(undefined);
+  const event = JSON.stringify({ hook_event_name: 'SessionStart' });
+  const context = () => JSON.parse(run(hook, [], home, {}, event).stdout).hookSpecificOutput.additionalContext;
+  assert.doesNotMatch(context(), /people: roles/);
+  const file = join(home, '.config/second-brain/config.json');
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), people: 'roles' }));
+  assert.ok(context().includes('second-brain people: roles. Write each person as a group label, by People modes in the core file; never a name.'), context());
+});
+
+test('a people value other than names or roles, or a dashboard value other than on or off, stops the scripts', () => {
+  for (const [key, value, error] of [['people', 'Roles', /people must be "names" or "roles"/], ['people', null, /people must be/], ['dashboard', false, /dashboard must be "on" or "off"/], ['dashboard', null, /dashboard must be/]]) {
+    const home = brainWith(undefined);
+    const file = join(home, '.config/second-brain/config.json');
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), [key]: value }));
+    const r = run(script, ['ensure'], home);
+    assert.equal(r.status, 1, key);
+    assert.match(r.stderr, error);
+  }
+});
+
 test('init --offline writes offline in the new config, and sets it in an existing one', () => {
   const home = scratch();
   const file = join(home, '.config/second-brain/config.json');
