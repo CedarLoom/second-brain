@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // The daily run. The agent reads inbox/ and its folders and writes a plan; this script applies it and writes the review.
-//   node scripts/daily.mjs apply <plan.json>   add the plan's lines to the notes, each ending with its source, move each planned
+//   node scripts/daily.mjs apply <plan.json>   add the plan's lines to the notes, each ending with its source, add each new project
+//                                              note's Tasks embed to Home.md under `## Tasks by project`, move each planned
 //                                              file to archive/<date>/, a file of inbox/<folder>/ to archive/<date>/<folder>/,
 //                                              write the weekly status, run the Health step, then append the review to daily/<date>.md
 //   node scripts/daily.mjs weekly <plan.json>  write only the weekly status of a plan that holds only "weekly"
@@ -334,7 +335,8 @@ function writeAll(path, flags, text) {
   }
 }
 
-// Changes the note at the vault path: a new note starts as fresh. Returns whether it wrote. An existing note is replaced in
+// Changes the note at the vault path: a new note starts as fresh. Returns 'created' for a new note, true for a replaced
+// one, false when nothing changed. An existing note is replaced in
 // one step, and only while it still holds the text the new one was built from; a note edited meanwhile stays as it is.
 function update(vault, name, fresh, change, file) {
   const note = join(vault, name);
@@ -349,7 +351,7 @@ function update(vault, name, fresh, change, file) {
     } catch (e) {
       throw e.code === 'EEXIST' ? changed : e;
     }
-    return true;
+    return 'created';
   }
   // The copy carries the note's mode.
   // shortcut: the replaced note loses its creation time and extended attributes (macOS Finder tags), which Node cannot copy; write in place with a backup if notes carry them.
@@ -374,6 +376,52 @@ function archiveDir(vault, date, folder) {
   return dir;
 }
 
+// The change that adds the Tasks embed of a project to the `## Tasks by project` section of Home.md, before the first
+// project heading whose name sorts after it. A missing note, a note without the section or with a heading of the project stays as it is.
+function homeChange(name) {
+  const heading = `### [[projects/${name}|${name}]]`;
+  // A project heading by its wikilink or Markdown link target, with or without projects/ and .md; any other heading by its text.
+  const key = (row) => {
+    const body = row.trim().replace(/^###\s+/, '');
+    const [, wiki, angled, bare] = body.match(/^\[\[(?:projects\/)?([^|\]#^]*?)(?:\.md)?(?:\]\]|[|#^])|^\[[^\]]*\]\((?:<(?:projects\/)?([^>#]*?)(?:\.md)?[>#]|(?:projects\/)?([^)#\s]*?)(?:\.md)?[)#\s])/) ?? [];
+    const path = angled ?? bare;
+    let target = wiki ?? path ?? body;
+    // A Markdown link's path is URL-encoded; a malformed escape leaves the path as written.
+    if (path !== undefined) try { target = decodeURIComponent(path); } catch {}
+    return target.normalize('NFC');
+  };
+  return (text) => {
+    if (text === null) return null;
+    const rows = (text.endsWith('\n') ? text : `${text}\n`).split('\n');
+    rows.pop();
+    const level = levels(rows);
+    const start = rows.findIndex((r, k) => level[k] === 2 && r.trim() === '## Tasks by project');
+    if (start < 0) return text;
+    const end = level.findIndex((l, k) => k > start && l > 0 && l <= 2);
+    const subs = [...rows.keys()].filter((k) => k > start && (end < 0 || k < end) && level[k] === 3);
+    const own = name.normalize('NFC');
+    if (subs.some((k) => key(rows[k]) === own)) return text;
+    // A heading's key drops .md, so a name ending in it would pose as another project.
+    if (/[[\]#^|]/.test(name) || name.endsWith('.md')) throw new Error(`${name} holds a character a link cannot carry, or ends in .md: rename the note, then add its entry by hand`);
+    // Before the next project, else after the section's last text row.
+    let at = subs.find((k) => key(rows[k]).localeCompare(own, 'en') > 0) ?? (end < 0 ? rows.length : end);
+    while (!subs.includes(at) && !rows[at - 1].trim()) at--;
+    if (fenced(rows.slice(0, at))) throw new Error('the embed would land inside a code fence that never closes; close it');
+    rows.splice(at, 0, ...(rows[at - 1].trim() ? [''] : []), heading, '', `![[projects/${name}#Tasks]]`, ...(at < rows.length && rows[at].trim() ? [''] : []));
+    return `${rows.join('\n')}\n`;
+  };
+}
+
+// Adds a new project note's Tasks embed to Home.md. A failure is printed and the run goes on: the embed is a view of the note.
+function homeEntry(vault, note) {
+  const name = note.slice('projects/'.length, -3);
+  try {
+    if (update(vault, 'Home.md', null, homeChange(name))) console.log(`Tasks embed of ${note} in Home.md`);
+  } catch (e) {
+    console.error(`second-brain: no Tasks embed of ${note} in Home.md: ${e.message}`);
+  }
+}
+
 // Each file's lines are written before it moves, and printed once written and once moved: a run that stops halfway leaves
 // the rest in inbox/, never a file without its lines, and names a file whose lines are written but which did not move.
 // A filed file's hash is stored once it moved, so a rerun of a file that stayed is no duplicate. Duplicates move last,
@@ -388,7 +436,10 @@ function apply(vault, files, date) {
         if (!t.startsWith(w.fresh)) throw new Error(`${note} exists with other text; ${file} stayed in inbox/`);
         return t;
       }, text);
-      if (update(vault, note, mine[0].fresh, change, file)) console.log(`added ${file} to ${note}`);
+      // shortcut: a stop between the new note and its Home.md entry leaves the entry out; the user adds it by hand.
+      const wrote = update(vault, note, mine[0].fresh, change, file);
+      if (wrote) console.log(`added ${file} to ${note}`);
+      if (wrote === 'created' && note.startsWith('projects/')) homeEntry(vault, note);
     }
     const dest = relative(vault, moveInto(path, dir)).split(sep).join('/');
     console.log(`archived ${file} to ${dest}${duplicate ? ' (duplicate)' : ''}`);
