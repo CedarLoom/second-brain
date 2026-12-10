@@ -25,8 +25,8 @@ function scratch() {
   return { home, run, write };
 }
 
-// Free text the page must not carry: log, win, effect, meeting, audience, task, decision and field text, an alias and a mail address.
-const PLANTED = ['PLANTED-STATUS', 'PLANTED-TASK', 'PLANTED-DECISION', 'PLANTED-AUDIENCE', 'PLANTED-ROLE', 'PLANTED-LINKNOTE', 'PLANTED-DASH', 'PLANTED-SUBJECT', 'PLANTED-OWE', 'PLANTED-FENCE', 'PLANTED-LOG', 'PLANTED-WIN', 'PLANTED-EFFECT', 'PLANTED-MEETING', 'Sammy', 'sam@example.com', 'ops@example.com'];
+// Free text the page must not carry: log, win, effect, meeting, audience, task and field text, an alias and a mail address.
+const PLANTED = ['PLANTED-STATUS', 'PLANTED-DSTATUS', 'PLANTED-TASK', 'PLANTED-AUDIENCE', 'PLANTED-ROLE', 'PLANTED-LINKNOTE', 'PLANTED-DASH', 'PLANTED-SUBJECT', 'PLANTED-OWE', 'PLANTED-FENCE', 'PLANTED-LOG', 'PLANTED-WIN', 'PLANTED-EFFECT', 'PLANTED-MEETING', 'Sammy', 'sam@example.com', 'ops@example.com'];
 
 function fixture(write) {
   // Aliases as a flow list, a quoted alias keeps its comma; "May" is also an everyday word.
@@ -72,6 +72,10 @@ function fixture(write) {
       // A comma inside a link is part of the name.
       '- [ ] Intro [owe:: [[Doe, Jane]]] (source: chat 2026-11-07)',
       '',
+      '## Decisions',
+      // A status in another case still counts; markup stays text; a link shows its target, not its alias.
+      '- Drop the <b>old</b> invoices with [[Sam Lee|Sammy]] [status:: Superseded] (source: chat 2026-11-20)',
+      '',
     ].join('\n'),
   );
   write(
@@ -98,7 +102,8 @@ function fixture(write) {
       '',
       '## Decisions',
       '- 2026-12-02 Keep the PLANTED-DECISION checkout [status:: accepted] (source: chat)',
-      '- Use the card provider [status:: accepted] (source: chat 2026-10-15)',
+      // A status outside the core's values stays off the page.
+      '- Use the card provider [status:: PLANTED-DSTATUS] (source: chat 2026-10-15)',
       '- Undated [status:: superseded] (source: chat)',
       // A decision is dated by its source, not by the date it names.
       '- 2099-03-01 is the cut-over date [status:: accepted] (source: chat 2026-11-20)',
@@ -112,7 +117,7 @@ function fixture(write) {
   );
 }
 
-test('the dashboard embeds the counts of the vault and none of its free text, aliases or mail addresses', () => {
+test('the dashboard embeds the counts and decisions of the vault and none of its other free text, aliases or mail addresses', () => {
   const { home, run, write } = scratch();
   fixture(write);
   const r = run('dashboard.mjs');
@@ -125,6 +130,7 @@ test('the dashboard embeds the counts of the vault and none of its free text, al
   const html = readFileSync(fd, 'utf8');
   closeSync(fd);
   for (const text of PLANTED) assert.ok(!html.includes(text), `the page carries ${text}`);
+  assert.ok(!html.includes('<b>old'), 'decision text can end the data script');
 
   const data = JSON.parse(html.match(/<script type="application\/json" id="data">(.*?)<\/script>/s)[1]);
   const plain = (name) => ({ name, org: null, relation: null });
@@ -139,8 +145,16 @@ test('the dashboard embeds the counts of the vault and none of its free text, al
     plain('Doe, Jane'),
   ]);
   assert.deepEqual(data.projects, [
-    { name: 'billing', status: null, open: 0, overdue: 0, decisions: [], last: '2026-11-25' },
-    { name: 'web-shop', status: 'active', open: 4, overdue: 2, decisions: ['2026-12-02', '2026-10-15', '2026-11-20'], last: '2026-12-05' },
+    { name: 'billing', status: null, open: 0, overdue: 0, last: '2026-11-25' },
+    { name: 'web-shop', status: 'active', open: 4, overdue: 2, last: '2026-12-05' },
+  ]);
+  // Newest first, one date in the notes' order reversed, undated last.
+  assert.deepEqual(data.decisions, [
+    { d: '2026-12-02', j: 1, t: 'Keep the PLANTED-DECISION checkout', s: 'accepted' },
+    { d: '2026-11-20', j: 1, t: '2099-03-01 is the cut-over date', s: 'accepted' },
+    { d: '2026-11-20', j: 0, t: 'Drop the <b>old</b> invoices with Sam Lee', s: 'superseded' },
+    { d: '2026-10-15', j: 1, t: 'Use the card provider', s: null },
+    { d: null, j: 1, t: 'Undated', s: 'superseded' },
   ]);
   assert.deepEqual(data.criteria, ['Customer impact (IC)', 'Mentoring', 'Technical scope']);
   assert.deepEqual(data.audience, [0, 2, 3, 4]);
