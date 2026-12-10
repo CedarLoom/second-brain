@@ -8,7 +8,7 @@ It is one plugin for Claude Code, Codex and Antigravity. It installs alone and n
 
 ## Use cases
 
-Each case names the template it needs. The core is always on. Switch a pack on with the templates skill (`/second-brain:templates`); brain-setup will offer the packs once [#25](https://github.com/CedarLoom/second-brain/issues/25) ships. A planned case names the issue that delivers it.
+Each case names the template it needs. The core is always on. Switch a pack on with the templates skill (`/second-brain:templates`); brain-setup switches on the default packs, and its full setup offers the others.
 
 `rules.md` is where you forbid content in every case: `## Employer rules` holds what the employer skill noted from your company documents, `## Your rules` your own rules in your words. See [Rules](#rules).
 
@@ -17,11 +17,11 @@ Each case names the template it needs. The core is always on. Switch a pack on w
 | Work log and wins | `worklog` | Available |
 | People notes | `crm`, off until you agree | Available |
 | Commitments | `commitments` | Available |
-| Meeting prep and follow-up | core, plus `crm` for 1:1 prep | Planned |
-| Decision log | core | Planned |
+| Meeting prep and follow-up | core, plus `crm` for 1:1 prep | Available |
+| Decision log | core | Available |
 | Where was I | `where` | Available |
 | Weekly status draft | core | Available |
-| Fix journal | core | Planned |
+| Fix journal | core | Available |
 
 ### Work log and wins
 
@@ -35,7 +35,7 @@ The agent adds a win under `## Wins` in `projects/billing-page.md`, or in `daily
 - 2026-12-09 Shipped the new billing page [kind:: delivery] [effect:: support tickets down a third] [seen:: Riya Patel] [criterion:: Customer impact] (source: chat)
 ```
 
-Later, "/second-brain:ask what did I ship this half?" lists the wins of the half, each with its note. The weekly review lists the week's wins, asks for the effect of older wins and names goals without a recent win. "Brag document for 2026" builds one in the reply and stores it nowhere. [CedarLoom/track-record#13](https://github.com/CedarLoom/track-record/issues/13) (planned) turns the wins into candidate entries.
+Later, "/second-brain:ask what did I ship this half?" lists the wins of the half, each with its note. The weekly review lists the week's wins, asks for the effect of older wins and names goals without a recent win. "Brag document for 2026" builds one in the reply and stores it nowhere. [CedarLoom/track-record#13](https://github.com/CedarLoom/track-record/issues/13) turns the wins into candidate entries.
 
 Forbid in `rules.md` (`## Employer rules` or `## Your rules`): for example, revenue figures in a win.
 
@@ -84,7 +84,7 @@ Forbid in `rules.md` (`## Employer rules` or `## Your rules`): for example, comm
 
 ### Meeting prep and follow-up
 
-Core meetings, plus the 1:1 prep of the `crm` pack. Planned: [#4](https://github.com/CedarLoom/second-brain/issues/4), [#23](https://github.com/CedarLoom/second-brain/issues/23).
+Core meetings, plus the 1:1 prep of the `crm` pack.
 
 You drop the meeting notes into `inbox/` and run `/second-brain:daily`. The agent writes `### 10:00 Billing sync` under `## Meetings` in `daily/<date>.md` with the outcome, and files the action items as tasks or commitments in the project note. With `crm` on, it adds what you learned about each person to `people/`.
 
@@ -94,7 +94,7 @@ Forbid in `rules.md` (`## Employer rules` or `## Your rules`): for example, note
 
 ### Decision log
 
-Core. Planned: [#4](https://github.com/CedarLoom/second-brain/issues/4), [#23](https://github.com/CedarLoom/second-brain/issues/23).
+Core.
 
 You say: "We decided to keep the old checkout until March. Log it."
 
@@ -104,13 +104,13 @@ The agent adds one line under `## Decisions` in `projects/billing-page.md`:
 - Keep the old checkout until March [status:: accepted] (source: chat)
 ```
 
-Later, "/second-brain:ask why do we keep the old checkout?" answers with that line and its source. A newer decision marks the old one `superseded` and keeps it.
+Later, "/second-brain:ask why do we keep the old checkout?" answers with that line and its source. When you log a newer decision that replaces it, the agent asks, and after your yes marks the old line `superseded` and keeps it. A line you wrote yourself stays as it is.
 
 Forbid in `rules.md` (`## Employer rules` or `## Your rules`): for example, board decisions before they are announced.
 
 ### Where was I
 
-Template `where`. It reads the [session pointers](#session-pointers) and writes nothing.
+Template `where`, from [#64](https://github.com/CedarLoom/second-brain/issues/64). It reads the [session pointers](#session-pointers) and writes nothing.
 
 You say: "/second-brain:ask where was I on the billing page?"
 
@@ -138,7 +138,7 @@ Forbid in `rules.md` (`## Employer rules` or `## Your rules`): for example, name
 
 ### Fix journal
 
-Core. Planned: [#4](https://github.com/CedarLoom/second-brain/issues/4), with the dig skill.
+Core, with the dig skill.
 
 You fix `npm ERR! code EINTEGRITY` in a coding session, or ask `/second-brain:dig why does npm ci fail with EINTEGRITY?`. The daily run reads the session pointer, or dig its research, and writes `research/fix-npm-eintegrity.md`, titled with the exact error text: the cause, the fix and the source.
 
@@ -220,7 +220,7 @@ The vault is a plain folder of Markdown files:
 | `projects/` | One note per project; its tasks as [Obsidian Tasks](https://publish.obsidian.md/tasks/) lines, such as `- [ ] Send the draft` |
 | `people/` | One note per person you work with |
 | `daily/` | One note per day, with the daily review |
-| `research/` | Research notes |
+| `research/` | Research notes and fixes |
 | `poc/` | Proofs of concept |
 | `goals.md` | Your goals, who should see your work, and your review criteria |
 | `rules.md` | Your employer's rules and your own for what may go into the vault |
@@ -234,7 +234,7 @@ The daily run reads the top of `inbox/` and each folder one level down, but not 
 
 At each session start the plugin creates the folders and files that are missing in the vault. It never overwrites or deletes a file there. When the vault folder itself is missing, for example moved or on a drive that is not mounted, it creates nothing and tells the agent instead.
 
-[Obsidian](https://obsidian.md/) is optional: open the vault folder as an Obsidian vault to browse it.
+[Obsidian](https://obsidian.md/) is the recommended editor: open the vault folder as an Obsidian vault to browse and edit it. The vault stays plain Markdown that any editor opens, and the plugin ships no editor of its own; its one built-in view is the [dashboard](#dashboard). [Open the vault in Obsidian](docs/obsidian.md) shows the plugins and views for its tasks, commitments, people and projects.
 
 On macOS the vault may not be under `~/Desktop` or `~/Documents`. macOS privacy protection blocks scheduled jobs in those folders, so they could not read or write the vault.
 
@@ -244,7 +244,7 @@ On macOS the vault may not be under `~/Desktop` or `~/Documents`. macOS privacy 
 |---|---|---|---|
 | `/second-brain:brain-setup [full]` | `$brain-setup [full]` | `/brain-setup [full]` | Sets up or changes your second brain. The basic setup asks only for the vault folder and switches on the default packs; `full` runs every round: the vault folder, the packs and their setup, your employer's rules and review criteria, and your rules |
 | `/second-brain:employer` | `$employer` | `/employer` | Reads the company documents you name (file, URL or pasted text) and notes, with sources, the employer rules in `rules.md` and your review criteria in `goals.md`. A rerun shows what changed and writes after your yes |
-| `/second-brain:dig <question>` | `$dig <question>` | `/dig <question>` | Researches the question and writes `research/<date>-<slug>.md` with its sources, linked from the project note |
+| `/second-brain:dig <question>` | `$dig <question>` | `/dig <question>` | Researches the question and writes `research/<date>-<slug>.md` with its sources, linked from the project note. A question about an error gets `research/fix-<slug>.md`, titled with the error text: the cause, the fix and the sources |
 | `/second-brain:ask <question>` | `$ask <question>` | `/ask <question>` | Answers the question from the vault alone, citing the note and line behind each claim, or says that the vault holds no answer |
 | `/second-brain:poc <idea>` | `$poc <idea>` | `/poc <idea>` | Builds a small proof of concept in `poc/<slug>/`. When [CedarLoom](https://github.com/CedarLoom/cedarloom) is installed and you name a repository, it files one issue there instead |
 | `/second-brain:ingest`, or "ingest this" | `$ingest`, or "ingest this" | `/ingest`, or "ingest this" | Copies the item you hand over, a file or pasted text, into `inbox/<project>/` or `inbox/general/` and says which; the daily run files it |
@@ -272,17 +272,17 @@ A due date is written in the Dataview format of Obsidian Tasks; the review also 
 - `### Possible rule conflicts`: each note that may break a rule in `rules.md`, with the rule, and each note line that may hold a secret, with the secret's kind.
 - `### Health`: what the hygiene check found, done and asks.
 
-The plugin fetches nothing: the inbox holds what you and your tools drop there. Files of other types stay in the inbox, and so does a file the run could not read; the run reports how many are left.
+The plugin fetches nothing: the inbox holds what you and your tools drop there. Files of other types stay in the inbox, and so do a file the run could not read, a sync conflict copy and the file it copies; the run reports how many are left.
 
 ### Health
 
 Before the review, the run checks the vault for decay with `scripts/health.mjs`, without a model. You can run it yourself: `node scripts/health.mjs` prints the findings as JSON and one summary line, and changes nothing.
 
-- Every run: old inbox files, front matter with missing keys, values outside the core's lists, an unquoted `[[link]]` or a broken block, duplicate people and projects, an alias on two notes, a person in `owe`, `wait` or `people` with no person note (while `crm` is on), and the count of unresolved links.
+- Every run: sync conflict copies (Syncthing `.sync-conflict-`, Dropbox and Nextcloud `conflicted copy`, Obsidian Sync `Conflicted copy`, each right before the extension or a counter such as ` (1)`) with the note each belongs to, outside `archive/` and `inbox/skipped/`, old inbox files, front matter with missing keys, values outside the core's lists, an unquoted `[[link]]` or a broken block, duplicate people and projects, an alias on two notes, a person in `owe`, `wait` or `people` with no person note (while `crm` is on), and the count of unresolved links.
 - First run of the week, also: the unresolved links, the five oldest orphans in `people/`, `projects/`, `research/` and `poc/`, `active` projects with no dated line, open tasks long undated or long overdue, the same open task twice, and long notes.
 - First run of the month, also: people with no `## Log` line for a long time.
 
-The run makes two fixes on its own: it moves an inbox file that a note already names as its source, and that came into the inbox before that note last changed, to `archive/<date>/` (a file of `inbox/<folder>/` to `archive/<date>/<folder>/`), and it inserts a missing `date` in a daily note or `project` in a project note as one line. Every other fix is a question. Each finding has an id such as `H-1a2b3c4d`, and `### Health` lists each change with its undo data:
+The run makes two fixes on its own: it moves an inbox file that a note already names as its source, and that came into the inbox before that note last changed, to `archive/<date>/` (a file of `inbox/<folder>/` to `archive/<date>/<folder>/`), and it inserts a missing `date` in a daily note or `project` in a project note as one line. Every other fix is a question. A conflict copy gets neither: merge the two versions yourself. Each finding has an id such as `H-1a2b3c4d`, and `### Health` lists each change with its undo data:
 
 ```markdown
 ### Health
@@ -415,6 +415,19 @@ alias claude-private='SECOND_BRAIN_HOME="$HOME/.config/second-brain-private" cla
 ```
 
 In a `claude-private` session, the agent sets up and uses the second vault. Sessions started without the variable keep using the first one.
+
+## Backups and sync
+
+The vault is the only copy of your notes, and the daily run changes it every day while nobody watches. Back it up with version history, so you can restore a note as it was before a run: for example a git repository of the vault folder that you commit to every day, or your system backup, such as Time Machine on macOS. A git repository in the vault folder shares the notes' disk: push it to a private remote, or keep another copy off the device. A sync service alone is no backup: it copies a deleted or broken note to every device.
+
+The vault holds notes on people and content from your employer. Keep its backup in a private repository or encrypt it, and follow your employer's rules on where their content may go.
+
+Sync the vault with one sync service only, and schedule the daily run on one machine only, as [Open the vault in Obsidian](docs/obsidian.md#while-obsidian-is-open) explains. Two machines that run it on one synced vault both file and move the same inbox files.
+
+These files stay on each machine and never go into the vault, its sync or its repository:
+
+- The config folder (`$SECOND_BRAIN_HOME`), with `config.json`, `dashboard.html` and the daily plan `daily-plan.json`. Each machine has its own config folder; keep it outside the vault.
+- The session transcripts that the [session pointers](#session-pointers) name. They stay where the agent saved them, such as `~/.claude/projects/`. A pointer holds only the path, so on another machine it names a file that is not there.
 
 ## Your responsibility
 
