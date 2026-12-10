@@ -15,7 +15,7 @@ The scripts are in `<plugin root>/scripts/`, where the plugin root is two folder
 2. List the project notes: the `.md` files in the vault's `projects/`. A project's name is its file name without `.md`. A note named `general.md` or `skipped.md`, in any case, or starting with a dot is never a match.
 3. Pick the folder for each file, and one for each folder the user hands over, from what the user says and the folder's name; read none of a folder's files:
    - The project the user names, when it has a note.
-   - Else the project whose name, or whose `repos` or `keywords` in its front matter, a handed file's name or text, or a folder's name, names. Read only the handed files, the folders' names and the notes' front matter for this.
+   - Else the project whose name, or whose `repos`, `keywords` or `refs` in its front matter, a handed file's name or text, or a folder's name, names. Read only the handed files, the folders' names and the notes' front matter for this.
    - Two or more projects fit: ask the user once which one, listing them and `general`; one question covers every item with an open choice. When nobody answers, take `general`.
    - No project fits: `general`. Never create a project note or a folder for a project without a note.
 4. Save them. The script copies a file and never moves, changes or overwrites one; a taken name gets `-1`, `-2` and so on:

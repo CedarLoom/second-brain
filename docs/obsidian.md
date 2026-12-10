@@ -47,6 +47,8 @@ Embed a view in any note with `![[Projects.base]]`, which shows the first view, 
 
 The round also writes `Home.md` at the top of the vault when it is missing, from [obsidian/Home.md](../obsidian/Home.md). It needs no community plugin: it embeds the status cards of `Projects.base` and lists, with core Search, the open tasks of `projects/` and `daily/`, the commitments you owe (`[owe::]`) and those you wait for (`[wait::]`). The open tasks include the commitments. A `Home.md` you already had is kept: copy the `query` blocks from the linked file into it.
 
+Under `## Tasks by project`, `Home.md` embeds the `## Tasks` section of each project note, with checkboxes you can tick there. An embed shows the tasks once its note has a `## Tasks` section. When the daily run creates a project note, it adds the note's link as a `###` heading and its embed, `![[projects/<name>#Tasks]]`, in name order. It adds each project once and changes nothing else in `Home.md`. A `Home.md` without the `## Tasks by project` heading stays as it is: add the heading to get the embeds of the projects created from then on. A project created before that gets no entry: add its two lines by hand. A name with one of the characters `[ ] # ^ |`, or one that ends in `.md`, gets none, as no link can carry it: rename the note, then add its two lines by hand.
+
 `Home.md` has no front matter, so the Health check of the daily run does not ask for the keys of a vault note. Keep it that way when you edit it. The `query` blocks need the core Search plugin, which Obsidian switches on by default.
 
 ## Open tasks and commitments with Dataview
@@ -88,13 +90,13 @@ SORT due ASC
 
 Ticking a task in the result ticks it in its note.
 
-Open tasks past their due date. A commitment you moved to a later date keeps its first `due` and gets a `moved to <date>` sub-line, so this query leaves it out; the daily review lists it by its moved date. A task with any mark other than a space in its box, such as `[-]` for cancelled or `[/]` for in progress, counts as closed:
+Open tasks past their due date. A commitment you moved to a later date keeps its first `due` and gets a `moved to <date>` sub-line, so this query leaves it out; the daily review lists it by its moved date. A task in progress, `[/]`, counts as open. A task with any other mark in its box, such as `[-]` for cancelled, counts as closed:
 
 ````markdown
 ```dataview
 TASK
 FROM "projects" OR "daily"
-WHERE !checked AND due AND due < date(today) AND !any(children, (c) => startswith(c.text, "moved to "))
+WHERE (status = " " OR status = "/") AND due AND due < date(today) AND !any(children, (c) => startswith(c.text, "moved to "))
 SORT due ASC
 ```
 ````
@@ -128,7 +130,7 @@ SORT key[1] DESC, key[0] ASC
 
 ## Hide the inbox and the archive
 
-`inbox/` holds raw files waiting for the daily run, and `archive/` the raw files it has read. Hide both, so search and the graph show your notes only:
+`inbox/` holds raw files waiting for the daily run, and `archive/` the raw files it has filed, and those whose content it had filed before. Hide both, so search and the graph show your notes only:
 
 1. Open **Settings > Files and links > Excluded files** and select **Manage**.
 2. Add `inbox/` and `archive/`.

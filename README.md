@@ -59,7 +59,7 @@ The agent adds to `people/Sam Lee.md`:
 
 Later, "/second-brain:ask what should I know before my 1:1 with Sam?" answers from that note, with the open commitments both ways when the `commitments` pack is on. The daily review, on its first run of the week, asks "in touch?" for your manager and reports after 14 days without a log line, and for stakeholders after 30.
 
-"Forget Sam Lee", asked in a session, lists the note and every line in your notes that names Sam by name, first name or alias, marking lines that match the first name alone, and deletes them after your yes. A heading or list line about Sam alone goes with the lines under it; a line naming others loses only Sam. Today's daily note then gets one line with the counts and no name. The [dashboard](#dashboard) is written again without Sam; if that run fails, the old page still shows Sam until a later run succeeds. Lines in `rules.md`, raw files in `inbox/` and `archive/`, and session pointers in `inbox/` whose transcript names Sam are listed and kept; the next daily run files those in `inbox/` again, but nothing from the forget session. Files a rule skipped stay unread. It is the only deletion in the plugin.
+"Forget Sam Lee", asked in a session, lists the note and every line in your notes that names Sam by name, first name or alias, marking lines that match the first name alone, and deletes them after your yes. A heading or list line about Sam alone goes with the lines under it; a line naming others loses only Sam. Today's daily note then gets one line with the counts and no name. The [dashboard](#dashboard) is written again without Sam; if that run fails or the dashboard is off, the old page still shows Sam until a later run writes it. Lines in `rules.md`, raw files in `inbox/` and `archive/`, and session pointers in `inbox/` whose transcript names Sam are listed and kept; the next daily run files those in `inbox/` again, but nothing from the forget session. Files a rule skipped stay unread. It is the only deletion in the plugin.
 
 Forbid in `rules.md` (`## Employer rules` or `## Your rules`): for example, health or family details about a person.
 
@@ -218,7 +218,7 @@ The vault is a plain folder of Markdown files:
 |---|---|
 | `inbox/` | What comes in, waiting to be sorted: at its top, in `inbox/<project>/` for a project with a note in `projects/`, or in `inbox/general/` |
 | `archive/` | What is done or no longer needed; the daily run moves the raw inbox files to `archive/<date>/`, keeping their folder, such as `archive/<date>/web-shop/` |
-| `projects/` | One note per project; its tasks as [Obsidian Tasks](https://publish.obsidian.md/tasks/) lines, such as `- [ ] Send the draft` |
+| `projects/` | One note per project; its tasks as [Obsidian Tasks](https://publish.obsidian.md/tasks/) lines, such as `- [ ] Send the draft`, `- [/]` while in progress and `- [x]` when done |
 | `people/` | One note per person you work with |
 | `daily/` | One note per day, with the daily review |
 | `research/` | Research notes and fixes |
@@ -227,14 +227,14 @@ The vault is a plain folder of Markdown files:
 | `rules.md` | Your employer's rules and your own for what may go into the vault |
 | `skipped.log` | One line per inbox file a rule made the screen skip |
 | `Projects.base`, `People.base` | Obsidian views of the projects and people, written by the Obsidian round of setup |
-| `Home.md` | The Obsidian home note: the projects by status, open tasks and commitments, written by the Obsidian round of setup |
+| `Home.md` | The Obsidian home note: the projects by status, open tasks and commitments, and the tasks of each project, written by the Obsidian round of setup; the daily run adds each new project |
 | `.obsidian/` | Obsidian's settings and plugins for this vault |
 
 ### The inbox
 
 Drop files at the top of `inbox/`, or hand items to the agent with "ingest this" and file or folder paths or pasted text. A folder stands for its files one level down, leaving out dot-files, symlinks and subfolders. The ingest skill copies each item into `inbox/<project>/` when a project note in `projects/` matches, else into `inbox/general/`, and tells you which. When two projects fit, it asks you once; when nobody answers, it takes `inbox/general/`. It creates no folder for a project without a note, never moves your original, and never overwrites a file: a taken name gets `-1`, `-2`. Pasted text is saved as `<date>.md`.
 
-The daily run reads the top of `inbox/` and each folder one level down, but not `inbox/skipped/`. An item in `inbox/<project>/` files into `projects/<project>.md`; an item at the top or in `inbox/general/` files into the project its content names. A folder you make yourself counts as a project folder: its items file into `projects/<folder>.md`, which the run creates when it is missing.
+The daily run reads the top of `inbox/` and each folder one level down, but not `inbox/skipped/`. An item in `inbox/<project>/` files into `projects/<project>.md`; an item at the top or in `inbox/general/` files into the project its content names. A folder you make yourself counts as a project folder: its items file into `projects/<folder>.md`, which the run creates when it is missing, with its Tasks embed in `Home.md` ([Home](docs/obsidian.md#home)).
 
 At each session start the plugin creates the folders and files that are missing in the vault. It never overwrites or deletes a file there. When the vault folder itself is missing, for example moved or on a drive that is not mounted, it creates nothing and tells the agent instead.
 
@@ -274,7 +274,10 @@ A due date is written in the Dataview format of Obsidian Tasks; the review also 
 - One block per pack that is on, named by its title, from the pack's `## Review`.
 - `### Visibility chances`: new wins that a person under `## Audience` in `goals.md` should see.
 - `### Possible rule conflicts`: each note that may break a rule in `rules.md`, with the rule.
+- `### Duplicates`: how many inbox files held content filed before and went to the archive unread, each with the file it matches.
 - `### Health`: what the hygiene check found, done and asks.
+
+The run files each content once. It keeps a hash of each filed file's content, with its archived path, in `filed-hashes.txt` in the config folder. In UTF-8 text, line endings, a BOM, trailing blanks and Unicode normalization do not change the hash. An inbox file with a known hash, such as the same export saved twice or saved again under a new date, moves to its archive folder unread, whatever its name or folder. To file one again, delete the line of `filed-hashes.txt` that names the file it matches, the path after `same as` in the review, and move it back into `inbox/`. A line counts only while its archived file is in the vault, so a vault restored to before a run files that content again. An empty file has no hash.
 
 The daily run fetches nothing: the inbox holds what you and your tools drop there. Files of other types stay in the inbox, and so do a file the run could not read, a sync conflict copy and the file it copies; the run reports how many are left.
 
@@ -283,7 +286,7 @@ The daily run fetches nothing: the inbox holds what you and your tools drop ther
 Before the review, the run checks the vault for decay with `scripts/health.mjs`, without a model. You can run it yourself: `node scripts/health.mjs` prints the findings as JSON and one summary line, and changes nothing. After them it lists each optional tool of `tools.json`, such as Obsidian, as present or missing with its install command, for information only: a missing tool is no finding.
 
 - Every run: sync conflict copies (Syncthing `.sync-conflict-`, Dropbox and Nextcloud `conflicted copy`, Obsidian Sync `Conflicted copy`, each right before the extension or a counter such as ` (1)`) with the note each belongs to, outside `archive/` and `inbox/skipped/`, old inbox files, front matter with missing keys, values outside the core's lists, an unquoted `[[link]]` or a broken block, duplicate people and projects, an alias on two notes, a person in `owe`, `wait` or `people` with no person note (while `crm` is on), and the count of unresolved links.
-- First run of the week, also: the unresolved links, the five oldest orphans in `people/`, `projects/`, `research/` and `poc/`, `active` projects with no dated line, open tasks long undated or long overdue, the same open task twice, and long notes.
+- First run of the week, also: the unresolved links, the five oldest orphans in `people/`, `projects/`, `research/` and `poc/` (a project that `Home.md` embeds is linked), `active` projects with no dated line, open tasks long undated or long overdue, the same open task twice (by its `ref` when it has one), and long notes.
 - First run of the month, also: people with no `## Log` line for a long time.
 
 The run makes two fixes on its own: it moves an inbox file that a note already names as its source, and that came into the inbox before that note last changed, to `archive/<date>/` (a file of `inbox/<folder>/` to `archive/<date>/<folder>/`), and it inserts a missing `date` in a daily note or `project` in a project note as one line. Every other fix is a question. A conflict copy gets neither: merge the two versions yourself. Each finding has an id such as `H-1a2b3c4d`, and `### Health` lists each change with its undo data:
@@ -347,18 +350,22 @@ Load it with `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.seco
 
 ## Dashboard
 
-The daily run ends with `node scripts/dashboard.mjs`; you can also run it yourself. It reads the vault and writes one page, `dashboard.html` in the config folder (`$SECOND_BRAIN_HOME`), readable only by you (mode 0600), and prints its path. Open it in a browser. Each run also appends one row of the day's date and its open and done `## Tasks` lines to `tasks.csv` in the config folder, created with mode 0600: done tasks carry no date, so these rows give the trend. `node scripts/dashboard.mjs --json` prints the data the page embeds as JSON and writes no file, so another front end can show the same views; it holds what the page holds.
+The daily run ends with `node scripts/dashboard.mjs`; you can also run it yourself. It reads the vault and writes one page, `dashboard.html` in the config folder (`$SECOND_BRAIN_HOME`), readable only by you (mode 0600), and prints its path. Open it in a browser. Each run also appends one row of the day's date and its open and done `## Tasks` lines to `tasks.csv` in the config folder, created with mode 0600: done tasks carry no date, so these rows give the trend. `node scripts/dashboard.mjs --json` prints the data the page embeds as JSON and writes no file, so another front end can show the same views; it holds what the page holds. Its `tasks` array lists each `## Tasks` line of a project note with its project index `j`, its `text` without the checkbox, the first due date, its `[field:: value]` fields and its source, its `state` (`open` for `- [ ]`, `doing` for `- [/]`, `done` for `- [x]`), its `due` date, an `overdue` flag and its source `note`. Tasks in people notes are never included.
 
 The page shows who you work with, how often, where your wins cover your review criteria and what is promised both ways. An interaction is a dated line that names a person: a `## Log` line in `people/<name>.md`, a meeting under `## Meetings` that names the person or an alias, or an `owe`, `wait` or `seen` field.
 
-- Overview: four tiles (open and overdue commitments, wins without effect, audience members who saw a win) and all views: days since last contact against 14 and 30 days, interactions per person by source, contact per person per week, people by projects, the network of people and projects, projects by overdue tasks, open and done tasks per week, wins per criterion with gaps first, wins per month by `kind`, and open commitments per person both ways.
+- Overview: four tiles (open and overdue commitments, wins without effect, audience members who saw a win) and all views: days since last contact against 14 and 30 days, interactions per person by source, contact per person per week, people by projects, the network of people and projects, projects by overdue tasks, the overdue tasks, tasks by state, open and done tasks per week, wins per criterion with gaps first, wins per month by `kind`, and open commitments per person both ways.
 - Next review: strengths (the criteria with the most wins with an effect), gaps (no win), below target (wins, but none with an effect yet), then the criteria, people and commitments views.
 - Decisions: each `## Decisions` line of a project note, newest first and whatever the period, with its project, text and `status`. A project picker shows one project's decisions. A decision is dated by its source, else by its leading date; undated decisions come last.
+- An in-progress task, `- [/]`, counts as open in every count of the page and of `tasks.csv`.
+- The Overdue tasks list shows each open or in-progress `## Tasks` line due before today, the longest overdue first, with its due date, project, text and state. Tasks by state counts the `## Tasks` lines to do, doing and done.
 - The Projects by overdue tasks view of the Overview shows, per project note, its `status`, its open and overdue `## Tasks` lines, its decisions and wins in the period and the date of its last dated line, overdue tasks first.
 - The Open and done tasks per week view of the Overview shows, per week, the counts of that week's last run from `tasks.csv`. A done task is a `- [x]` line under `## Tasks`, so deleting a done line lowers the done count. A week without a run leaves a gap in the line.
 - A period picker offers the last 30, 90 or 120 days; open commitments and tasks count whatever their date, and the Decisions tab lists every decision. Light and dark follow your system. Every chart has a table of its values under it.
 
-The page holds names, organizations, relations, project and criterion names, project and decision `status` values, dates, counts and the text of each decision. It holds no log, task or win text, and no aliases or mail addresses outside a decision's text. Add `?share=1` to its address to name people by rank and hide organizations and decision text, for example for a screen share; project names stay. The file still holds the decision text, so share the screen, not the file. It makes no network request and works offline: its policy allows only its own scripts, the libraries in `vendor/` ([Chart.js](https://www.chartjs.org/), [chartjs-chart-matrix](https://chartjs-chart-matrix.pages.dev/) and [Cytoscape.js](https://js.cytoscape.org/), each under the MIT license).
+The page holds names, organizations, relations, project and criterion names, project and decision `status` values, dates, counts and the text of each decision and of each `## Tasks` line in a project note. It holds no log or win text, and no aliases or mail addresses outside a decision's or task's text. Add `?share=1` to its address to name people by rank and hide organizations, decision and task text, for example for a screen share; project names stay. The file still holds the decision and task text, so share the screen, not the file. In roles mode (`people` is `"roles"` in the [config](#config)), the page counts only the group labels, never a person by name, and drops `?share=1` and the per-person views: days since last contact, interactions per person, contact per person per week and people by projects. The network shows projects and groups, and open commitments are counted per group. Decision and task text shows as written.
+
+It makes no network request and works offline: its policy allows only its own scripts, the libraries in `vendor/` ([Chart.js](https://www.chartjs.org/), [chartjs-chart-matrix](https://chartjs-chart-matrix.pages.dev/) and [Cytoscape.js](https://js.cytoscape.org/), each under the MIT license).
 
 ## Session pointers
 
@@ -398,6 +405,8 @@ The config is `config.json` in the folder `$SECOND_BRAIN_HOME`, by default `~/.c
 - `thresholds`: numbers of 0 or more that the plugin's features read. The Health check reads `inboxDays` (default 7), `staleProjectDays` (90), `undatedTaskDays` (90), `overdueTaskDays` (30), `quietPersonDays` (180) and `noteLines` (1000).
 - `templates`: the ids of the template packs that are on. The session start names them in this order. A missing key means none.
 - `sessions`: which sessions leave a [session pointer](#session-pointers). A missing key means every session. `"off"` means none. `{"allow": ["~/work/web-shop", "/srv/api"]}` means only a session whose every folder lies in a listed folder or below it: the folder it ends in, on Claude Code also the folder it started in, and on Antigravity each workspace folder. Each listed folder is an absolute path or starts with `~/`. Folders are compared with symlinks resolved and as text otherwise: write each in the case the agent reports, or its sessions leave no pointer. A `..` in a listed folder drops the name before it as text, even when that name is a symlink. A listed folder that no longer resolves matches no session. Any other value stops the plugin's scripts with an error, so no pointer is written.
+- `people`: `"names"`, the default, or `"roles"`. In roles mode the agent writes a group label (`team`, `management`, `customer side` or `other org`) wherever it would name a person in the vault, and never a name, alias, mail address or a role that one person holds. With `crm` on, `people/` holds one note per label, and the daily run refuses a plan that writes any other person note. The [dashboard](#dashboard) drops its per-person views. Notes written before the switch keep their names. Any other value stops the plugin's scripts with an error.
+- `dashboard`: `"on"`, the default, or `"off"`. Off, `dashboard.mjs` writes and prints nothing but that it is off, so the daily run skips the dashboard. An older `dashboard.html` stays until you delete it. Any other value stops the plugin's scripts with an error.
 - `offline`: `true` stops the skills that use the web before any network call, with the reason: dig stops at its start, and employer fetches no URL and asks for a file or pasted text instead. A missing key or `false` allows the web. Any other value stops the plugin's scripts with an error. It binds these two skills alone, not your agent's own tools: where notes may not leave approved systems, also limit the agent's web access in its own settings. Setup asks once; switch it with `node scripts/vault.mjs offline on` or `off`, which keeps the other keys.
 
 ## Templates
@@ -434,7 +443,7 @@ Sync the vault with one sync service only, and schedule the daily run on one mac
 
 These files stay on each machine and never go into the vault, its sync or its repository:
 
-- The config folder (`$SECOND_BRAIN_HOME`), with `config.json`, `dashboard.html`, the task counts `tasks.csv` and the daily plan `daily-plan.json`. Each machine has its own config folder; keep it outside the vault.
+- The config folder (`$SECOND_BRAIN_HOME`), with `config.json`, `dashboard.html`, the task counts `tasks.csv`, the hashes of filed inbox files `filed-hashes.txt` and the daily plan `daily-plan.json`. Each machine has its own config folder; keep it outside the vault.
 - The session transcripts that the [session pointers](#session-pointers) name. They stay where the agent saved them, such as `~/.claude/projects/`. A pointer holds only the path, so on another machine it names a file that is not there.
 
 ## Your responsibility

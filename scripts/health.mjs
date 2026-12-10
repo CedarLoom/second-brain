@@ -467,15 +467,16 @@ export function check(vault, config, { date = localDate(), all = false, filed = 
       find('project-stale', n.path, '', { ask: `Set status: paused in ${n.path}? It has no dated line since ${last}.`, change: [{ op: 'change', path: n.path, from: n.fm.raw.status, to: `status: paused${comment(n.fm.raw.status)}` }] });
     }
 
-    // Open tasks: undated, overdue, twice.
-    const tasks = new Map();
+    // Open tasks: undated, overdue, twice. A ref names the item in a tracker or wiki: two lines with one ref are one task
+    // whatever their text, and two lines with other refs are two tasks; a line without a ref matches by its text.
+    const byRef = new Map(), byText = new Map(), unrefd = new Map();
     for (const n of notes) {
       const level = levels(n.rows);
       let heading = null;
       for (const [k, r] of n.rows.entries()) {
         if (level[k] === null) continue;
         if (level[k] === 2) heading = r.replace(/^#+\s+/, '').trim();
-        const m = level[k] === 0 && r.match(/^\s*[-*+] \[ \] (.*)/);
+        const m = level[k] === 0 && r.match(/^\s*[-*+] \[[ /]\] (.*)/);
         if (!m) continue;
         const src = m[1].match(/\(source: ([^()]*)\)\s*$/);
         const own = m[1].replace(/\s*\(source: [^()]*\)\s*$/, '');
@@ -486,9 +487,16 @@ export function check(vault, config, { date = localDate(), all = false, filed = 
         if (due && due < minus(date, t.overdueTaskDays)) find('task-overdue', n.path, text, more);
         const since = src?.[1].match(/\d{4}-\d{2}-\d{2}/)?.[0] ?? (n.folder === 'daily' && isDate(n.name) ? n.name : null);
         if (!due && since && since < minus(date, t.undatedTaskDays)) find('task-undated', n.path, text, more);
+        const id = own.match(/\[ref::\s*([^\]]*?)\s*\]/)?.[1];
+        // A bare id matches in any case; a URL keeps its path and query case, which name other pages.
+        const ref = id && (URL.canParse(id) && id.includes('://') ? new URL(id).href : id.toLowerCase());
         const key = text.toLowerCase();
-        if (tasks.has(key)) find('task-twice', tasks.get(key), `${text} ${n.path}`, more);
-        else tasks.set(key, n.path);
+        const first = ref ? byRef.get(ref) : byText.get(key);
+        const twice = first ?? (ref ? unrefd.get(key) : undefined);
+        if (twice) find('task-twice', twice, `${text}${first && ref ? ` (ref ${id})` : ''} ${n.path}`, more);
+        if (ref && !byRef.has(ref)) byRef.set(ref, n.path);
+        if (!byText.has(key)) byText.set(key, n.path);
+        if (!ref && !unrefd.has(key)) unrefd.set(key, n.path);
       }
     }
 
