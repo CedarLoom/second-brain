@@ -238,11 +238,14 @@
   // 7. Open and done tasks per week, as counted by the week's last dashboard run; done counts the ticked lines in the notes.
   function tasks(parent, m) {
     const ws = data.trend.filter((t) => t.w >= monday(m.since));
+    // Every week of the period, so a week without a run breaks the line instead of joining its neighbours.
+    const weeks = [];
+    for (let w = monday(m.since); w <= today; w = shift(w, 7)) weeks.push(w);
     const [c1, c2] = palette();
-    const line = (label, k, color) => ({ label, data: ws.map((t) => t[k]), borderColor: color, backgroundColor: color });
+    const line = (label, k, color) => ({ label, data: weeks.map((w) => ws.find((t) => t.w === w)?.[k] ?? null), borderColor: color, backgroundColor: color });
     view(parent, 'Open and done tasks per week', ['Week of', 'Open tasks', 'Done tasks'], ws.map((t) => [t.w, t.open, t.done]), () => ({
       type: 'line',
-      data: { labels: ws.map((t) => t.w), datasets: [line('Open tasks', 'open', c1), line('Done tasks', 'done', c2)] },
+      data: { labels: weeks, datasets: [line('Open tasks', 'open', c1), line('Done tasks', 'done', c2)] },
       options: { maintainAspectRatio: false, animation: false, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } },
     }));
   }

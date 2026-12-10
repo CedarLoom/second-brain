@@ -202,21 +202,26 @@ test('each run appends its task counts to tasks.csv and the page shows the last 
   const { home, run, write } = scratch();
   fixture(write);
   const csv = join(home, 'config/tasks.csv');
-  // Two runs in one week, a row in another form, a future row and a last line without a line break.
-  writeFileSync(csv, '2026-11-02,3,0\n2026-11-04,5,1\nPLANTED,1,1\n2026-11-03,9,9\n2099-01-05,7,7\n2026-11-09,2,4');
-  assert.equal(run('dashboard.mjs').status, 0);
+  // Runs in one week up to its Sunday, two on that Sunday, rows in another form or with an impossible or future date, and a
+  // last line without a line break.
+  const rows = '2026-11-02,3,0\n2026-11-08,5,1\n2026-11-08,6,2\nPLANTED,1,1\n2026-02-30,8,8\n2026-11-03,9,9\n2099-01-05,7,7\n2026-11-09,2,4';
+  writeFileSync(csv, rows);
   const r = run('dashboard.mjs', ['--json']);
   assert.equal(r.status, 0, r.stderr);
+  assert.equal(readFileSync(csv, 'utf8'), rows);
   const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   const day = new Date(`${today}T00:00:00Z`);
   day.setUTCDate(day.getUTCDate() - ((day.getUTCDay() + 6) % 7));
+  // --json shows today's row without writing it.
   assert.deepEqual(JSON.parse(r.stdout).trend, [
-    { w: '2026-11-02', open: 5, done: 1 },
+    { w: '2026-11-02', open: 6, done: 2 },
     { w: '2026-11-09', open: 2, done: 4 },
     { w: day.toISOString().slice(0, 10), open: 4, done: 1 },
   ]);
-  // --json appends no row.
-  assert.equal(readFileSync(csv, 'utf8'), `2026-11-02,3,0\n2026-11-04,5,1\nPLANTED,1,1\n2026-11-03,9,9\n2099-01-05,7,7\n2026-11-09,2,4\n${today},4,1\n`);
+  assert.equal(run('dashboard.mjs').status, 0);
+  assert.equal(readFileSync(csv, 'utf8'), `${rows}\n${today},4,1\n`);
+  const html = readFileSync(join(home, 'config/dashboard.html'), 'utf8');
+  assert.deepEqual(JSON.parse(html.match(/<script type="application\/json" id="data">(.*?)<\/script>/s)[1]).trend, JSON.parse(r.stdout).trend);
 });
 
 test('the first run creates tasks.csv readable only by its owner', () => {
