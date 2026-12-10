@@ -3,6 +3,7 @@
 // in a rule names text that marks a file the rule forbids (case-insensitive, in the file's name or content; an inbox file's
 // name includes its folder, such as web-shop/notes.txt). A line `Skip line: <text>` names text that marks the lines a rule
 // forbids: the screen files a .txt or .md file without them and skips any other file, or one with the text in its name, whole.
+// A line `Lines: <note glob> <pattern>` names notes whose lines must each match the pattern; the health check reports the others.
 //   node scripts/rules.mjs screen                  move inbox files a rule forbids to inbox/skipped/, log each, print the log lines;
 //                                                  for dropped lines, file a copy without them in the original's place
 //   node scripts/rules.mjs skip <file> <heading>   the same for one inbox file, under the rule with that heading
@@ -19,9 +20,11 @@ export function readRules(vault) {
   let heading = null;
   for (const line of readFileSync(join(vault, 'rules.md'), 'utf8').split(/\r?\n/)) {
     const h = line.match(/^#{1,6}\s+(.*\S)/);
-    if (h) rules.push({ heading: (heading = h[1]), terms: [], lineTerms: [] });
+    if (h) rules.push({ heading: (heading = h[1]), terms: [], lineTerms: [], lines: [] });
     const skip = line.match(/^Skip( line)?:\s*(.*\S)/i);
     if (skip && heading) rules.at(-1)[skip[1] ? 'lineTerms' : 'terms'].push(skip[2].toLowerCase());
+    const lines = line.match(/^Lines:\s*(\S+)\s+(.*\S)/i);
+    if (lines && heading) rules.at(-1).lines.push({ glob: lines[1], pattern: lines[2] });
   }
   return rules;
 }

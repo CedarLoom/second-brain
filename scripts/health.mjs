@@ -7,12 +7,12 @@ import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { inboxFiles } from './rules.mjs';
+import { inboxFiles, readRules } from './rules.mjs';
 import { tools } from './tools.mjs';
 import { DUE, homeDir, isDate, levels, loadConfig, localDate, packs, templatesDir, uncomment } from './vault.mjs';
 
 const THRESHOLDS = { inboxDays: 7, staleProjectDays: 90, undatedTaskDays: 90, overdueTaskDays: 30, quietPersonDays: 180, noteLines: 1000 };
-const DAILY = ['inbox-processed', 'inbox-old', 'conflict-copy', 'front-matter-broken', 'front-matter-missing', 'front-matter-value', 'duplicate', 'alias-twice', 'person-unknown', 'links'];
+const DAILY = ['inbox-processed', 'inbox-old', 'conflict-copy', 'front-matter-broken', 'front-matter-missing', 'front-matter-value', 'duplicate', 'alias-twice', 'person-unknown', 'links', 'line-pattern'];
 const WEEKLY = ['link-unresolved', 'orphan', 'project-stale', 'task-undated', 'task-overdue', 'task-twice', 'note-long'];
 const MONTHLY = ['person-quiet'];
 // The files the daily run reads in inbox/ and its folders; other dot files (.DS_Store) are not the user's.
@@ -25,6 +25,8 @@ const RECORD = /^<!-- health (\{.*\}) -->\s*$/;
 // the copy belongs to.
 export const CONFLICT = /(\.sync-conflict-[^./]*| \((?:[^()/]|\([^()/]*\))*conflicted copy(?:[^()/]|\([^()/]*\))*\)(?: \(\d+\))?)(?=\.[^./]*$|$)/i;
 
+// A glob over vault paths: * and ? within one folder, ** across folders.
+const globRe = (g) => new RegExp(`^${g.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*\*\/|\*\*|\*|\?/g, (m) => ({ '**/': '(?:.*/)?', '**': '.*', '*': '[^/]*', '?': '[^/]' })[m])}$`);
 const findingId = (check, path, detail) => `H-${createHash('sha256').update(`${check}\0${path}\0${detail}`).digest('hex').slice(0, 8)}`;
 // The days are capped at 100,000 (about 270 years), so a huge threshold means never instead of an invalid date.
 const minus = (date, days) => new Date(Date.parse(`${date}T00:00:00Z`) - Math.min(days, 1e5) * 864e5).toISOString().slice(0, 10);
@@ -447,6 +449,34 @@ export function check(vault, config, { date = localDate(), all = false, filed = 
     }
   }
   counts.links = unresolved;
+
+  // The notes a rule's `Lines: <glob> <pattern>` names: each line after the front matter that is not blank must match the
+  // pattern as a whole. A finding names the line by its number and the rule, never the line's text.
+  let rules = [];
+  try {
+    if (existsSync(join(vault, 'rules.md'))) rules = readRules(vault);
+  } catch (e) {
+    unreadable.push(`rules.md (${e.code ?? e.message})`);
+  }
+  for (const { heading, lines } of rules) {
+    for (const { glob, pattern } of lines) {
+      let re;
+      try {
+        re = new RegExp(`^(?:${pattern})$`);
+      } catch {
+        notChecked.push(`the lines of rule "${heading}" (its pattern is no regular expression)`);
+        continue;
+      }
+      const named = globRe(glob);
+      for (const n of notes.filter((x) => named.test(x.path))) {
+        const from = n.fm ? n.rows.findIndex((r, k) => k > 0 && r.replace(/\r$/, '') === '---') + 1 : 0;
+        for (const [k, r] of n.rows.entries()) {
+          const text = r.replace(/\r$/, '');
+          if (k >= from && text.trim() && !re.test(text)) find('line-pattern', n.path, `line ${k + 1}, rule ${heading}`);
+        }
+      }
+    }
+  }
 
   // The day a note without dated lines began: its front matter date, else the day it last changed.
   const since = (n) => (isDate(n.fm?.keys?.date) && n.fm.keys.date <= date ? n.fm.keys.date : localDate(n.mtime));
