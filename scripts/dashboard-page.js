@@ -227,7 +227,7 @@
   // 6. Per project: open and overdue tasks of any date, decisions and wins in the period, overdue tasks first.
   function projects(parent, m) {
     const ps = data.projects
-      .map((x, j) => ({ ...x, decisions: data.decisions.filter((d) => d.j === j && d.d >= m.since && d.d <= today).length, wins: m.wins.filter((w) => w.j === j).length }))
+      .map((x, j) => ({ ...x, decisions: data.decisions.filter((d) => d.j === j && d.d && d.d >= m.since && d.d <= today).length, wins: m.wins.filter((w) => w.j === j).length }))
       .sort((a, b) => b.overdue - a.overdue);
     const sets = [['Open tasks', 'open'], ['Overdue tasks', 'overdue'], ['Decisions', 'decisions'], ['Wins', 'wins']];
     const rows = ps.map((x) => [x.name, x.status ?? '', x.open, x.overdue, x.decisions, x.wins, x.last ?? '']);
@@ -278,7 +278,7 @@
     list('Below target', m.crit.filter((c) => !c.effect && c.none).map((c) => `${c.name}: wins ${c.none}, none with effect`), 'No criterion has only wins without effect.');
   }
 
-  // 10. Every dated decision of a project note, of any date, newest first, filtered by project.
+  // 10. Every decision of a project note, of any date, newest first and undated last, filtered by project.
   function decisions(parent) {
     const title = 'Decisions, newest first';
     const sec = el('section', {}, el('h2', { textContent: title }));
@@ -291,8 +291,8 @@
       render('decision-project');
     });
     sec.append(el('label', {}, 'Project ', select));
-    const rows = data.decisions.filter((d) => state.project < 0 || d.j === state.project).map((d) => [d.d, data.projects[d.j].name, d.t, d.s ?? '']);
-    sec.append(rows.length ? table(`${title}: of any date`, ['Date', 'Project', 'Decision', 'Status'], rows) : el('p', { className: 'muted', textContent: 'No dated decision in the project notes.' }));
+    const rows = data.decisions.filter((d) => state.project < 0 || d.j === state.project).map((d) => [d.d ?? '', data.projects[d.j].name, d.t, d.s ?? '']);
+    sec.append(rows.length ? table(`${title}: of any date`, ['Date', 'Project', 'Decision', 'Status'], rows) : el('p', { className: 'muted', textContent: 'No decision in the project notes.' }));
   }
 
   const TABS = {

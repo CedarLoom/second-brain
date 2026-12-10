@@ -2,7 +2,7 @@
 // The dashboard: one static page of people, projects, wins and criteria, written outside the vault.
 //   node scripts/dashboard.mjs          read the vault, write $SECOND_BRAIN_HOME/dashboard.html with mode 0600, print its path
 //   node scripts/dashboard.mjs --json   print the data the page embeds as JSON and write no file
-// The page holds names, dates, counts, the fixed values of fields and the text of each dated decision: no log, task or win
+// The page holds names, dates, counts, the fixed values of fields and the text of each decision: no log, task or win
 // text, and no aliases or mail addresses outside a decision's text. It inlines the libraries of vendor/ and
 // scripts/dashboard-page.js, allows only them by hash and loads nothing.
 import { createHash } from 'node:crypto';
@@ -95,7 +95,7 @@ function fields(row) {
   return f;
 }
 
-// Reads the vault into the page data: indexes into people, projects and criteria, dates, sources and counts.
+// Reads the vault into the page data: indexes into people, projects and criteria, dates, sources, counts and decisions.
 function collect(vault, today) {
   const people = [];
   const byKey = new Map();
@@ -205,10 +205,10 @@ function collect(vault, today) {
           // A decision is dated by its source, as the weekly status dates it; a leading date may name a later event.
           const decided = [row.match(SOURCE_DATE)?.[1], lead].find(isDate);
           // Its text drops the fields, and the leading date when that date is the decision's.
-          if (h2 === 'Decisions' && decided) {
+          if (h2 === 'Decisions') {
             const text = own.slice(2).replace(FIELD, '');
-            const t = (lead === decided ? text.slice(lead.length) : text).replace(/\s+/g, ' ').trim();
-            decisions.push({ d: decided, j: noteProject, t, s: DECISION_STATUSES.includes(f.status?.toLowerCase()) ? f.status.toLowerCase() : null });
+            const t = (lead && lead === decided ? text.slice(lead.length) : text).replace(/\s+/g, ' ').trim();
+            decisions.push({ d: decided ?? null, j: noteProject, t, s: DECISION_STATUSES.includes(f.status?.toLowerCase()) ? f.status.toLowerCase() : null });
           }
           if (h2 === 'Tasks' && item[1] === ' ') {
             const m = own.match(DUE);
@@ -253,8 +253,8 @@ function collect(vault, today) {
       const { status, tasks, last } = state[j];
       return { name, status, open: tasks.length, overdue: tasks.filter((t) => t.due && t.due < today).length, last };
     }),
-    // Newest first; the sort is stable, so one date keeps the notes' order.
-    decisions: decisions.sort((a, b) => (a.d < b.d) - (a.d > b.d)),
+    // Newest first and undated last; the sort is stable, so one date keeps the notes' order.
+    decisions: decisions.sort((a, b) => (b.d ?? '').localeCompare(a.d ?? '')),
     criteria,
     kinds: KINDS,
     audience,
