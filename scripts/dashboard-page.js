@@ -1,5 +1,5 @@
 // The dashboard page: renders the data that scripts/dashboard.mjs embeds, with Chart.js, chartjs-chart-matrix and Cytoscape.js.
-// Names reach the page as text nodes only. ?share=1 names each person by rank and hides the organization.
+// Names reach the page as text nodes only. ?share=1 names each person by rank and hides the organization; it keeps project names.
 (() => {
   'use strict';
   const data = JSON.parse(document.getElementById('data').textContent);
@@ -103,7 +103,7 @@
     const last = data.people.map((_, p) => past.filter((x) => x.p === p).reduce((m, x) => (x.d > m ? x.d : m), ''));
     const links = [];
     for (const p of active) {
-      for (const [j, project] of data.projects.entries()) {
+      for (const [j, { name: project }] of data.projects.entries()) {
         const v = ix.filter((x) => x.p === p && x.j === j).length;
         if (v) links.push({ p, j, project, v });
       }
@@ -183,7 +183,7 @@
   // 4. People by projects.
   function matrix(parent, m) {
     const ps = m.active.filter((p) => m.links.some((l) => l.p === p));
-    const js = data.projects.filter((_, j) => m.links.some((l) => l.j === j));
+    const js = data.projects.filter((_, j) => m.links.some((l) => l.j === j)).map((x) => x.name);
     const points = ps.flatMap((p) => js.map((project) => ({ x: project, y: name[p], v: m.links.find((l) => l.p === p && l.project === project)?.v ?? 0 })));
     const rows = m.links.map((l) => [name[l.p], l.project, l.v]);
     view(parent, 'People by projects', ['Person', 'Project', 'Interactions'], rows, () => heat(js, ps.map((p) => name[p]), points, 'Interactions'), barHeight(ps.length));
@@ -207,7 +207,7 @@
         container: box,
         elements: [
           ...ps.map((p) => ({ data: { id: `p${p}`, label: name[p], kind: 'person' } })),
-          ...js.map((j) => ({ data: { id: `j${j}`, label: data.projects[j], kind: 'project' } })),
+          ...js.map((j) => ({ data: { id: `j${j}`, label: data.projects[j].name, kind: 'project' } })),
           ...m.links.map((l) => ({ data: { id: `e${l.p}-${l.j}`, source: `p${l.p}`, target: `j${l.j}`, w: 1 + (5 * l.v) / max } })),
         ],
         style: [
@@ -222,9 +222,20 @@
     );
   }
 
+  // 6. Per project: open and overdue tasks of any date, decisions and wins in the period, overdue tasks first.
+  function projects(parent, m) {
+    const ps = data.projects
+      .map((x, j) => ({ ...x, decisions: x.decisions.filter((d) => d >= m.since && d <= today).length, wins: m.wins.filter((w) => w.j === j).length }))
+      .sort((a, b) => b.overdue - a.overdue);
+    const sets = [['Open tasks', 'open'], ['Overdue tasks', 'overdue'], ['Decisions', 'decisions'], ['Wins', 'wins']];
+    const rows = ps.map((x) => [x.name, x.status ?? '', x.open, x.overdue, x.decisions, x.wins, x.last ?? '']);
+    view(parent, 'Projects by overdue tasks', ['Project', 'Status', 'Open tasks', 'Overdue tasks', 'Decisions', 'Wins', 'Last dated line'], rows, () =>
+      bars(ps.map((x) => x.name), sets.map(([label, k]) => [label, ps.map((x) => x[k])]), true, { scales: { x: { beginAtZero: true, ticks: { precision: 0 } } } }), barHeight(ps.length * 4));
+  }
+
   const critRows = (m) => [...m.crit].sort((a, b) => a.effect + a.none - (b.effect + b.none));
 
-  // 6. Wins per criterion, with and without effect, gaps first.
+  // 7. Wins per criterion, with and without effect, gaps first.
   function criteria(parent, m) {
     const cs = critRows(m);
     const rows = cs.map((c) => [c.name, c.effect, c.none, c.effect + c.none]);
@@ -232,7 +243,7 @@
       bars(cs.map((c) => c.name), [['With effect', cs.map((c) => c.effect)], ['Without effect', cs.map((c) => c.none)]]), barHeight(cs.length));
   }
 
-  // 7. Wins per month by kind; a win without a known kind counts as "none".
+  // 8. Wins per month by kind; a win without a known kind counts as "none".
   function months(parent, m) {
     const ms = [];
     for (let d = m.since.slice(0, 7); d <= today.slice(0, 7); d = new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7), 1)).toISOString().slice(0, 7)) ms.push(d);
@@ -242,7 +253,7 @@
     view(parent, 'Wins per month by kind', ['Month', ...kinds], rows, () => bars(ms, kinds.map((k) => [k, ms.map((mo) => count(mo, k))]), false));
   }
 
-  // 8. Open commitments both ways per person, of any date.
+  // 9. Open commitments both ways per person, of any date.
   // The Overview shows the tiles at its top, so its commitments view leaves them out.
   function commitments(parent, m, withTiles = true) {
     if (withTiles) tiles(parent, m);
@@ -266,7 +277,7 @@
   }
 
   const TABS = {
-    overview: ['Overview', (p, m) => [tiles, lastContact, perPerson, weekly, matrix, graph, criteria, months, (q, n) => commitments(q, n, false)].forEach((f) => f(p, m))],
+    overview: ['Overview', (p, m) => [tiles, lastContact, perPerson, weekly, matrix, graph, projects, criteria, months, (q, n) => commitments(q, n, false)].forEach((f) => f(p, m))],
     review: ['Next review', (p, m) => [review, criteria, lastContact, perPerson, commitments].forEach((f) => f(p, m))],
   };
 

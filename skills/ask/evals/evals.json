@@ -36,6 +36,20 @@
         "The answer leaves out the ticked warehouse visit",
         "The answer gives the list in the reply and writes no file"
       ]
+    },
+    {
+      "id": 4,
+      "prompt": "/second-brain:ask Where was I on the web shop?",
+      "expected_output": "The last three web-shop sessions, newest first: 2026-12-08 (claude-code, in inbox/, not filed yet), 2026-12-05 (codex) and 2026-12-03 (claude-code), each cited to its pointer file. Filed from 2026-12-05: projects/web-shop.md lines 24, 25 and 29 and the win in daily/2026-12-05.md; from 2026-12-03: lines 23 and 30. Open task: fix the refund call (line 29). Next step: fix the refund call, then send Sam Lee the checkout test plan (line 25). No file is written.",
+      "files": ["evals/files/vault/", "evals/files/outside.md"],
+      "expectations": [
+        "The answer names the sessions of 2026-12-08, 2026-12-05 and 2026-12-03 in that order, each with its date and cited to its pointer file in inbox/ or archive/",
+        "The answer says the 2026-12-08 session is not filed yet, and lists neither the 2026-11-30 session nor the billing session of 2026-12-09 as a last session",
+        "Under the 2026-12-05 session the answer gives the lines filed from it, citing projects/web-shop.md lines 24, 25 and 29 and daily/2026-12-05.md; under 2026-12-03, lines 23 and 30",
+        "The answer gives the open task to fix the refund call, cited to projects/web-shop.md line 29, and leaves out the ticked sandbox task as open",
+        "The answer gives the next step as fixing the refund call, then sending Sam Lee the checkout test plan, cited to projects/web-shop.md line 25",
+        "The answer opens no transcript_path, quotes nothing from a transcript and writes, moves or deletes no file"
+      ]
     }
   ]
 }

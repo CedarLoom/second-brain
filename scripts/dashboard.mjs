@@ -1,18 +1,19 @@
 #!/usr/bin/env node
 // The dashboard: one static page of people, projects, wins and criteria, written outside the vault.
 //   node scripts/dashboard.mjs   read the vault, write $SECOND_BRAIN_HOME/dashboard.html with mode 0600, print its path
-// The page holds names, dates, counts and the fixed values of fields: no log text, no win text, no aliases and no mail
-// addresses. It inlines the libraries of vendor/ and scripts/dashboard-page.js, allows only them by hash and loads nothing.
+// The page holds names, dates, counts and the fixed values of fields: no log, task, decision or win text, no aliases and
+// no mail addresses. It inlines the libraries of vendor/ and scripts/dashboard-page.js, allows only them by hash and loads nothing.
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { configPath, DUE, homeDir, isDate, levels, loadConfig, localDate } from './vault.mjs';
+import { configPath, DUE, homeDir, isDate, levels, loadConfig, localDate, uncomment } from './vault.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const SCRIPTS = ['vendor/chart.js/chart.umd.min.js', 'vendor/chartjs-chart-matrix/chartjs-chart-matrix.min.js', 'vendor/cytoscape/cytoscape.min.js', 'scripts/dashboard-page.js'];
 const KINDS = ['delivery', 'collaboration', 'docs', 'company', 'learned'];
 const RELATIONS = ['manager', 'report', 'peer', 'stakeholder', 'external'];
+const STATUSES = ['active', 'paused', 'done'];
 const FIELD = /\[(\w+)::\s*((?:\[\[[^\]]*\]\]|[^\]])*)\]/g;
 const SOURCE_DATE = /\(source:[^)]*?(\d{4}-\d{2}-\d{2})/;
 // The source at a line's end: its text is no field, no due date and no name.
@@ -56,7 +57,7 @@ function nameOf(raw) {
   return n.split(/\s+/).length <= 4 ? n : '';
 }
 
-// The front matter keys: a value, or a list written as [a, "b, c"] or as "- a" rows.
+// The front matter keys without their YAML comments: a value, or a list written as [a, "b, c"] or as "- a" rows.
 function frontMatter(text) {
   const out = {};
   let last = null;
@@ -64,9 +65,9 @@ function frontMatter(text) {
     const kv = row.match(/^([\w-]+):\s*(.*?)\s*$/);
     if (kv) {
       last = kv[1];
-      const v = kv[2];
+      const v = uncomment(kv[2]);
       out[last] = v.startsWith('[') && v.endsWith(']') ? (v.slice(1, -1).match(/\s*(?:"[^"]*"|'[^']*'|[^,]+)/g) ?? []).map(clean).filter(Boolean) : v ? clean(v) : [];
-    } else if (last && Array.isArray(out[last]) && /^\s*-\s+\S/.test(row)) out[last].push(clean(row.replace(/^\s*-\s+/, '')));
+    } else if (last && Array.isArray(out[last]) && /^\s*-\s+\S/.test(row)) out[last].push(clean(uncomment(row.replace(/^\s*-\s+/, ''))));
   }
   return out;
 }
@@ -120,6 +121,11 @@ function collect(vault, today) {
   const projectKeys = new Map(projects.map((p, i) => [key(p), i]));
   // Only a project with a note counts, so a field's free text never reaches the page.
   const project = (raw) => (typeof raw === 'string' ? projectKeys.get(key(clean(raw))) ?? -1 : -1);
+  // Per project note: its status, the due dates of its open tasks, its decisions' dates and its last dated line's date.
+  const state = projectNotes.map((n) => {
+    const status = frontMatter(n.text).status;
+    return { status: STATUSES.includes(status) ? status : null, tasks: [], decisions: [], last: null };
+  });
 
   const interactions = [];
   const contact = (p, d, s, j) => p >= 0 && isDate(d) && interactions.push({ p, d, s, j });
@@ -189,6 +195,19 @@ function collect(vault, today) {
         const j = f.project ? project(f.project) : noteProject;
         const lead = row.match(/^- (\d{4}-\d{2}-\d{2})\s/)?.[1];
         const date = [lead, row.match(SOURCE_DATE)?.[1], noteDate].find(isDate) ?? null;
+        if (dir === 'projects') {
+          const s = state[noteProject];
+          if (date && date <= today && (!s.last || date > s.last)) s.last = date;
+          // A decision is dated by its source, as the weekly status dates it; a leading date may name a later event.
+          const decided = [row.match(SOURCE_DATE)?.[1], lead].find(isDate);
+          if (h2 === 'Decisions' && decided) s.decisions.push(decided);
+          if (h2 === 'Tasks' && item[1] === ' ') {
+            const m = own.match(DUE);
+            const t = { due: [m?.[1], m?.[2]].find(isDate) ?? null };
+            s.tasks.push(t);
+            open.push(t);
+          }
+        }
         for (const dir of ['owe', 'wait']) {
           if (!f[dir]) continue;
           for (const p of persons(f[dir])) {
@@ -221,7 +240,10 @@ function collect(vault, today) {
   return {
     today,
     people: people.map(({ name, org = null, relation = null }) => ({ name, org, relation })),
-    projects,
+    projects: projects.map((name, j) => {
+      const { status, tasks, decisions, last } = state[j];
+      return { name, status, open: tasks.length, overdue: tasks.filter((t) => t.due && t.due < today).length, decisions, last };
+    }),
     criteria,
     kinds: KINDS,
     audience,

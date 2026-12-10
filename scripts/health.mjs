@@ -7,16 +7,21 @@ import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSyn
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inboxFiles } from './rules.mjs';
-import { DUE, homeDir, isDate, levels, loadConfig, localDate, packs, templatesDir } from './vault.mjs';
+import { DUE, homeDir, isDate, levels, loadConfig, localDate, packs, templatesDir, uncomment } from './vault.mjs';
 
 const THRESHOLDS = { inboxDays: 7, staleProjectDays: 90, undatedTaskDays: 90, overdueTaskDays: 30, quietPersonDays: 180, noteLines: 1000 };
-const DAILY = ['inbox-processed', 'inbox-old', 'front-matter-broken', 'front-matter-missing', 'front-matter-value', 'duplicate', 'alias-twice', 'person-unknown', 'links'];
+const DAILY = ['inbox-processed', 'inbox-old', 'conflict-copy', 'front-matter-broken', 'front-matter-missing', 'front-matter-value', 'duplicate', 'alias-twice', 'person-unknown', 'links'];
 const WEEKLY = ['link-unresolved', 'orphan', 'project-stale', 'task-undated', 'task-overdue', 'task-twice', 'note-long'];
 const MONTHLY = ['person-quiet'];
 // The files the daily run reads in inbox/ and its folders; other dot files (.DS_Store) are not the user's.
 const INGEST = /\.(eml|msg|txt|md|json)$/i;
 const ANSWER = /^- (H-[0-9a-f]{8}): (yes|no)\s*$/;
 const RECORD = /^<!-- health (\{.*\}) -->\s*$/;
+// The marker a sync tool puts before the extension of a conflict copy: Syncthing's `.sync-conflict-<date>-<time>-<device>`, and
+// ` (<user>'s conflicted copy <date>)` of Dropbox and Nextcloud and ` (Conflicted copy <device> <time>)` of Obsidian Sync, whose
+// device name may hold one pair of parentheses, each with a counter such as ` (1)` after it. Without it, the name is the note
+// the copy belongs to.
+export const CONFLICT = /(\.sync-conflict-[^./]*| \((?:[^()/]|\([^()/]*\))*conflicted copy(?:[^()/]|\([^()/]*\))*\)(?: \(\d+\))?)(?=\.[^./]*$|$)/i;
 
 const findingId = (check, path, detail) => `H-${createHash('sha256').update(`${check}\0${path}\0${detail}`).digest('hex').slice(0, 8)}`;
 // The days are capped at 100,000 (about 270 years), so a huge threshold means never instead of an invalid date.
@@ -34,20 +39,6 @@ const unquote = (s) => {
   }
   if (/^'(?:[^']|'')*'$/.test(t)) return t.slice(1, -1).replaceAll("''", "'");
   return t.replace(/^"(.*)"$/, '$1');
-};
-// The value without its YAML comment: a # at the start or after a blank, outside quotes, starts one. A quote opens only
-// where a value or a flow list item starts; elsewhere it is plain text.
-const uncomment = (v) => {
-  let q = null;
-  for (let i = 0; i < v.length; i++) {
-    const c = v[i];
-    if (q === '"' && c === '\\') i++;
-    else if (q === "'" && c === "'" && v[i + 1] === "'") i++;
-    else if (q) q = c === q ? null : q;
-    else if ((c === '"' || c === "'") && /(^|[[,])\s*$/.test(v.slice(0, i))) q = c;
-    else if (c === '#' && (i === 0 || /\s/.test(v[i - 1]))) return v.slice(0, i).trimEnd();
-  }
-  return v;
 };
 // A front matter row's comment with one blank before it, so a changed row keeps it; '' without one.
 const comment = (raw) => {
@@ -240,7 +231,9 @@ function history(notes, date) {
 // `file <name> <date it last changed>`, where <name> is its path in inbox/, or its file name while no other inbox file has
 // that name and date. Mails and session pointers have other sources and are left to the question. The file must have
 // come into the inbox (its ctime: the link, copy and utimes of a save set it) before a note with the source last changed,
-// so a later file under a reused name, such as a pasted <date>.md, is not taken for the one filed.
+// so a later file under a reused name, such as a pasted <date>.md, is not taken for the one filed. notes holds each note's
+// text outside a Health block, which names inbox files as they are and so could pose as a source. Every note counts, as a
+// conflict copy of a daily note holds the block under another name.
 // shortcut: a note edited after such a later file came in lets it pass, and a run stopped between two notes leaves a file
 // half filed that the next plan files again before this check. Match per planned line if either happens.
 function processed(notes, name, st, vault, unique) {
@@ -309,15 +302,29 @@ export function check(vault, config, { date = localDate(), all = false, filed = 
   }
   const key = (name, st) => `${basename(name)}\0${localDate(st.mtimeMs)}`;
   const shared = new Map();
+  const sourced = notes.map((n) => {
+    const health = inHealth(n.rows);
+    return { mtime: n.mtime, text: health.includes(true) ? n.rows.filter((_, k) => !health[k]).join('\n') : n.text };
+  });
   const taken = new Set(filed.map((f) => basename(f)));
   for (const [name, st] of inbox) shared.set(key(name, st), (shared.get(key(name, st)) ?? 0) + 1);
-  for (const [name, st] of [...inbox].sort(([a], [b]) => a.localeCompare(b))) {
+  // A conflict copy and the file it copies are the user's to merge: the conflict check below names the copy, and no fix or
+  // question archives either.
+  const held = new Set([...inbox.keys()].filter((n) => CONFLICT.test(basename(n))).map((n) => n.replace(CONFLICT, '')));
+  for (const [name, st] of [...inbox].filter(([n]) => !CONFLICT.test(basename(n)) && !held.has(n)).sort(([a], [b]) => a.localeCompare(b))) {
     const change = [{ op: 'move', from: `inbox/${name}` }];
-    const source = processed(notes, name, st, vault, shared.get(key(name, st)) === 1 && !taken.has(basename(name)));
+    const source = processed(sourced, name, st, vault, shared.get(key(name, st)) === 1 && !taken.has(basename(name)));
     if (source) find('inbox-processed', `inbox/${name}`, source, { fix: 'auto', change });
     else if (localDate(st.mtimeMs) < minus(date, t.inboxDays)) {
       find('inbox-old', `inbox/${name}`, localDate(st.mtimeMs), { ask: `Archive inbox/${name}, unchanged since ${localDate(st.mtimeMs)}?`, change });
     }
+  }
+
+  // Sync conflict copies, with the note each belongs to; archive/ and the files a rule kept out are not the user's notes.
+  // The listed inbox files hold dot files walk() and the inbox map leave out.
+  const named = new Set([...files, ...listed.map((n) => `inbox/${n}`)]);
+  for (const path of [...named].filter((p) => !/^(archive|inbox\/skipped)\//i.test(p) && CONFLICT.test(basename(p))).sort()) {
+    find('conflict-copy', path, path.replace(CONFLICT, ''));
   }
 
   // Front matter.
@@ -502,8 +509,9 @@ export function check(vault, config, { date = localDate(), all = false, filed = 
   }
 
   // An answer no stops the fix and the question for good. A name with a control character gets neither: it would break
-  // the line of the Health block that names it.
-  for (const f of findings.filter((x) => answers[x.id] === 'no' || /[\0-\x1f\x7f]/.test(`${x.path}${x.detail}${x.ask ?? ''}`))) {
+  // the line of the Health block that names it. Nor does a change to a conflict copy, which the user merges.
+  const copy = (f) => [f.path, f.check === 'duplicate' && f.detail, ...(f.change ?? []).flatMap((c) => [c.path, c.op === 'move' && c.from])].some((p) => p && CONFLICT.test(basename(p)));
+  for (const f of findings.filter((x) => answers[x.id] === 'no' || /[\0-\x1f\x7f]/.test(`${x.path}${x.detail}${x.ask ?? ''}`) || copy(x))) {
     delete f.fix;
     delete f.ask;
     if (answers[f.id] === 'no') f.answer = 'no';
