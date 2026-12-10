@@ -88,7 +88,7 @@ SORT due ASC
 
 Ticking a task in the result ticks it in its note.
 
-Open tasks past their due date. A commitment you moved to a later date keeps its first `due` and gets a `moved to <date>` sub-line, so this query leaves it out; the daily review lists it by its moved date. A task you cancelled with `[-]` counts as closed:
+Open tasks past their due date. A commitment you moved to a later date keeps its first `due` and gets a `moved to <date>` sub-line, so this query leaves it out; the daily review lists it by its moved date. A task with any mark other than a space in its box, such as `[-]` for cancelled or `[/]` for in progress, counts as closed:
 
 ````markdown
 ```dataview
