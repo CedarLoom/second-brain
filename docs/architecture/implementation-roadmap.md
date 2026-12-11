@@ -13,7 +13,7 @@ P0 decisions ─▶ P1 monorepo+schema+read ─▶ P2 write gateway+CLI ─▶ P
 ## P0. Decisions and freeze (S–M)
 
 Deliverables
-- ADR-001 vault canonical, index derived; ADR-002 single write gateway; ADR-003 MCP + skills as the agent interface; ADR-004 Hermes optional; ADR-005 track-record merged, distributed generated; ADR-006 TypeScript/Node/pnpm stack.
+- ADR-001 vault canonical, index derived; ADR-002 single write gateway; ADR-003 MCP + skills as the agent interface; ADR-004 Hermes optional; ADR-005 career tracking only in second-brain; ADR-006 TypeScript/Node/pnpm stack.
 - Backlog disposition applied, new issues filed.
 
 Acceptance
@@ -93,7 +93,6 @@ Deliverables
 - `sb import track-record` (M2–M5 in migration-plan.md) with dry run.
 - `skills/career` with the eight modes over tools; honesty rules carried over verbatim; career outputs render roles, never names.
 - `evidence_report` query (per criterion: wins, with/without effect, last date, gaps) used by `next`, `case`, `challenge` and the dashboard Review view.
-- Release workflow publishing the generated track-record distribution; track-record README rewritten.
 - `employer` and `career criteria` unified: one criteria writer.
 
 Acceptance

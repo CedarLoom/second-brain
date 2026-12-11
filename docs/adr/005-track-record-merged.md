@@ -1,18 +1,17 @@
-# ADR-005: track-record merges into second-brain and ships as a generated distribution
+# ADR-005: career tracking lives only in second-brain
 
 Status: accepted, 2026-12-11.
 
 ## Context
 
-track-record keeps career evidence in its own store, `~/track-record/wins/`, while the vault keeps `## Wins` lines. Its `log` mode diffs the two by a model routine. Review criteria live twice (`goals.md` through the employer skill, `criteria.md` through the criteria mode), and so do reminders and host packaging ([target-architecture.md §2.4](../architecture/target-architecture.md)). track-record also has a standalone audience: claude.ai upload and a plain skill folder.
+track-record keeps career evidence in its own store, `~/track-record/wins/`, while the vault keeps `## Wins` lines. Its `log` mode diffs the two by a model routine. Review criteria live twice (`goals.md` through the employer skill, `criteria.md` through the criteria mode), and so do reminders and host packaging ([target-architecture.md §2.4](../architecture/target-architecture.md)).
 
 ## Decision
 
 - Career tracking becomes a capability of second-brain. The eight modes (log, digest, harvest, challenge, criteria, case, next, brag) become the `career` skill, which reads and writes achievement lines in the vault through the core.
 - Achievements, praise and asks are lines under `## Wins` with the fields of [data-model.md §2](../architecture/data-model.md). Digests, cases and brag documents are derived documents under `career/`, never a second record.
 - `criteria.md` merges into `goals.md ## Review criteria`.
-- `CedarLoom/second-brain` becomes the monorepo with core and capability packages. `CedarLoom/track-record` keeps its repository, README and releases, but the monorepo's release workflow generates its contents. It carries the same version and no logic of its own.
-- Standalone mode keeps working: without a persistent folder it returns entries in a code block; with a shell but no vault it creates a minimal vault through `npx @cedarloom/second-brain init --minimal`.
+- `CedarLoom/second-brain` becomes the monorepo with core and capability packages. No standalone track-record package or distribution exists; the `CedarLoom/track-record` repository is archived.
 - `sb import track-record` migrates existing data with a dry run. It never deletes `~/track-record/`; the user does after checking.
 
 ## Consequences
