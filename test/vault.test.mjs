@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, test } from 'vitest';
@@ -82,14 +82,14 @@ test('on macOS the vault is refused under ~/Desktop and ~/Documents, also throug
 });
 
 test('on macOS the exports folder is refused under ~/Documents, and inside the vault in another letter case', { skip: process.platform !== 'darwin' }, () => {
-  for (const path of ['~/Documents/exports', '~/BRAIN/exports']) {
+  for (const [path, message, dir] of [['~/Documents/exports', /macOS privacy protection/, 'Documents/exports'], ['~/BRAIN/exports', /may not hold the vault/, 'brain/exports']]) {
     const home = exportsHome(path);
     mkdirSync(join(home, 'Documents/exports'), { recursive: true });
     mkdirSync(join(home, 'brain/exports'), { recursive: true });
     const r = run(script, ['exports'], home);
     assert.equal(r.status, 1, path);
-    assert.match(r.stderr, /macOS privacy protection|may not hold the vault/, path);
-    assert.ok(!existsSync(join(home, 'brain/exports/topics.txt')), path);
+    assert.match(r.stderr, message, path);
+    assert.ok(!existsSync(join(home, dir, 'topics.txt')), path);
   }
 });
 
@@ -234,6 +234,8 @@ test('exports files each topic into its project folder or general/, moves the or
   symlinkSync(join(home, 'outside/f.md'), join(ex, 'web-shop/link.md'));
   symlinkSync(join(home, 'outside'), join(ex, 'linked'));
   writeFileSync(join(ex, 'web-shop/fresh.md'), 'still being written');
+  chmodSync(join(ex, 'web-shop/2026-12-10-cart.md'), 0o777);
+  exported(join(ex, 'x\ny/g.md'), 'G');
 
   const r = run(script, ['exports'], home);
   assert.equal(r.status, 0, r.stderr);
@@ -246,13 +248,17 @@ test('exports files each topic into its project folder or general/, moves the or
     `left "${join(ex, 'web-shop/fresh.md')}": changed within the last minute`,
     `left "${join(ex, 'web-shop/link.md')}"`,
     `left "${join(ex, 'web-shop/scan.pdf')}"`,
+    `left ${JSON.stringify(join(ex, 'x\ny'))}`,
     `wrote "${join(ex, 'topics.txt')}"`,
   ].join('\n') + '\n');
   assert.equal(readFileSync(join(vault, 'inbox/web-shop/2026-12-10-cart.md'), 'utf8'), 'Cart limits\n');
+  // The plugin's mode, not the writer's.
+  assert.equal(statSync(join(vault, 'inbox/web-shop/2026-12-10-cart.md')).mode & 0o777, 0o600);
   assert.deepEqual(readdirSync(join(vault, 'inbox')).sort(), ['general', 'web-shop']);
   assert.deepEqual(readdirSync(join(vault, 'inbox/general')).sort(), ['2026-12-10-b.TXT', 'c.md', 'd.md']);
   assert.deepEqual(readdirSync(join(ex, 'web-shop')).sort(), ['.hidden.md', 'fresh.md', 'link.md', 'scan.pdf']);
   assert.deepEqual(readdirSync(join(ex, 'unknown')), []);
+  assert.deepEqual(readdirSync(join(ex, 'x\ny')), ['g.md']);
   assert.equal(readFileSync(join(ex, '_done/web-shop/2026-12-10-cart.md'), 'utf8'), 'Cart limits\n');
   assert.deepEqual(readdirSync(join(ex, '_done')).sort(), ['Skipped', 'general', 'old', 'unknown', 'web-shop']);
   assert.equal(readFileSync(join(ex, '_done/old/e.md'), 'utf8'), 'E');
@@ -269,6 +275,7 @@ test('an exported file filed before is copied under a free name and listed as a 
   assert.equal(run(script, ['exports'], home).status, 0);
   exported(join(ex, 'web-shop/a.md'), 'Same\n');
   writeFileSync(join(vault, 'projects/api.md'), '# api\n');
+  writeFileSync(join(vault, 'projects/_done.md'), '# _done\n');
   const r = run(script, ['exports'], home);
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(readdirSync(join(vault, 'inbox/web-shop')).sort(), ['a-1.md', 'a.md']);
@@ -285,13 +292,18 @@ test('an exports file that cannot be copied stays where it is, and a symlinked _
   exported(join(ex, 'web-shop/a.md'), 'A');
   exported(join(ex, 'web-shop/locked.md'), 'L');
   chmodSync(join(ex, 'web-shop/locked.md'), 0);
+  // A second link to a vault note would show the note to the writer through its copy in _done/.
+  linkSync(join(vault, 'goals.md'), join(ex, 'web-shop/goals.md'));
+  utimesSync(join(ex, 'web-shop/goals.md'), new Date(Date.now() - 3600000), new Date(Date.now() - 3600000));
   try {
     const r = run(script, ['exports'], home);
     assert.equal(r.status, 1);
     assert.match(r.stderr, /locked\.md" stays: EACCES/);
+    assert.match(r.stderr, /goals\.md" stays: not a regular file with one link/);
   } finally {
     chmodSync(join(ex, 'web-shop/locked.md'), 0o600);
   }
+  rmSync(join(ex, 'web-shop/goals.md'));
   assert.deepEqual(readdirSync(join(ex, 'web-shop')), ['locked.md']);
   assert.deepEqual(readdirSync(join(ex, '_done/web-shop')), ['a.md']);
   assert.deepEqual(readdirSync(join(vault, 'inbox/web-shop')), ['a.md']);
@@ -300,7 +312,7 @@ test('an exports file that cannot be copied stays where it is, and a symlinked _
   symlinkSync(join(vault, 'projects'), join(ex, '_done'));
   const r = run(script, ['exports'], home);
   assert.equal(r.status, 1);
-  assert.match(r.stderr, /locked\.md" stays: not a folder/);
+  assert.match(r.stderr, /locked\.md" stays: not a folder: _done/);
   assert.deepEqual(readdirSync(join(ex, 'web-shop')), ['locked.md']);
   assert.deepEqual(readdirSync(join(vault, 'projects')).sort(), ['billing.md', 'web-shop.md']);
   assert.deepEqual(readdirSync(join(vault, 'inbox/web-shop')), ['a.md']);
@@ -318,6 +330,8 @@ test('an exports folder that holds or lies in the vault or the config folder, or
     assert.ok(!existsSync(join(home, 'missing')), path);
     assert.deepEqual(readdirSync(join(home, 'brain/inbox')), [], path);
     assert.ok(!existsSync(join(home, 'brain/exports/topics.txt')), path);
+    // Only the exports step stops; the other scripts read the config as before.
+    assert.equal(run(script, ['ensure'], home).status, 0, path);
   }
   const r = run(script, ['exports'], exportsHome(undefined));
   assert.equal(r.status, 0, r.stderr);
