@@ -601,3 +601,35 @@ test('init --offline writes offline in the new config, and sets it in an existin
   assert.equal(run(script, ['init', '--vault', '~/brain', '--offline'], existing).status, 0);
   assert.deepEqual(JSON.parse(readFileSync(existingFile, 'utf8')), { vault: join(existing, 'brain'), thresholds: {}, templates: [], offline: true });
 });
+
+test('a folder project takes inbox items and exports like a flat one, and topics.txt lists it once', () => {
+  const home = exportsHome('~/exports', ['flat']);
+  const vault = join(home, 'brain');
+  mkdirSync(join(vault, 'projects/big/designs'), { recursive: true });
+  writeFileSync(join(vault, 'projects/big/big.md'), '# big\n');
+  writeFileSync(join(vault, 'projects/big/designs/cart.md'), '# cart\n');
+  // A folder without its project note is no project.
+  mkdirSync(join(vault, 'projects/loose'));
+  writeFileSync(join(vault, 'projects/loose/notes.md'), '# notes\n');
+  writeFileSync(join(home, 'a.txt'), 'A\n');
+
+  for (const [project, folder] of [['big', 'big'], ['flat', 'flat']]) {
+    const r = run(script, ['inbox', project, join(home, 'a.txt')], home);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout, `${join(vault, 'inbox', folder, 'a.txt')}\n`);
+  }
+  for (const project of ['loose', 'cart', 'designs']) {
+    const r = run(script, ['inbox', project, join(home, 'a.txt')], home);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, new RegExp(`no project note projects/${project}\\.md or projects/${project}/${project}\\.md`));
+  }
+
+  const ex = join(home, 'exports');
+  exported(join(ex, 'big/b.md'), 'B\n');
+  exported(join(ex, 'loose/c.md'), 'C\n');
+  const r = run(script, ['exports'], home);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(readFileSync(join(vault, 'inbox/big/b.md'), 'utf8'), 'B\n');
+  assert.equal(readFileSync(join(vault, 'inbox/general/c.md'), 'utf8'), 'C\n');
+  assert.equal(readFileSync(join(ex, 'topics.txt'), 'utf8'), 'big\nflat\n');
+});

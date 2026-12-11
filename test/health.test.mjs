@@ -341,3 +341,39 @@ test('a Lines rule reports each line of a matching note that does not fit its pa
   ]);
   assert.doesNotMatch(JSON.stringify(r), /secret|refund|shop-3/);
 });
+
+test('a folder project note gets its project key without a yes, and duplicate names across folders are reported', () => {
+  const { at, write, health } = scratch();
+  for (const d of ['projects/flat', 'projects/big', 'projects/small', 'people/team', 'people/customer']) mkdirSync(at(d));
+  write('projects/flat.md', '---\nproject: flat\n---\n# flat\n\nMore.\n');
+  write('projects/flat/flat.md', '---\nproject: flat\n---\n# flat\n');
+  write('projects/big/big.md', '---\ndate: 2020-01-01\nstatus: active\n---\n# big\n');
+  // Another note of the folder is the user's to key: it is reported, not changed.
+  write('projects/big/notes.md', '---\ndate: 2020-01-01\n---\n# notes\n');
+  write('projects/small/small.md', '---\nproject: small\n---\n# small\n');
+  write('projects/small/notes.md', '---\nproject: small\n---\n# notes\n');
+  write('people/team/Sam.md', '# Sam\n\nWorks on billing.\n');
+  write('people/customer/Sam.md', '# Sam\n');
+  // A path a [[link]] cannot carry gets no merge question.
+  mkdirSync(at('people/team#1'));
+  write('people/team#1/Kim.md', '# Kim\n\nWorks on billing.\n');
+  write('people/Kim.md', '# Kim\n');
+  // An active folder project is stale only when no note of its folder has a recent dated line; another note's status counts not.
+  mkdirSync(at('projects/live'));
+  write('projects/live/live.md', '---\nproject: live\nstatus: active\n---\n# live\n');
+  write('projects/live/log.md', `---\nproject: live\nstatus: active\n---\n- ${today()} Shipped\n`);
+  write('projects/small/plan.md', '---\nproject: small\nstatus: active\n---\n# plan\n');
+  const r = health();
+  const pick = (check, detail) => r.findings.filter((f) => f.check === check && (!detail || f.detail === detail)).map(({ path, detail: d, fix, change }) => [path, d, fix ?? null, change ?? null]);
+  assert.deepEqual(pick('project-stale').map(([p]) => p), ['projects/big/big.md']);
+  assert.deepEqual(pick('front-matter-missing', 'project'), [
+    ['projects/big/big.md', 'project', 'auto', [{ op: 'add', path: 'projects/big/big.md', line: 'project: big' }]],
+    ['projects/big/notes.md', 'project', null, null],
+  ]);
+  // The merge links the kept note by its path, as another note has its name; notes.md in two folders is no duplicate.
+  assert.deepEqual(pick('duplicate'), [
+    ['people/Kim.md', 'people/team#1/Kim.md', null, null],
+    ['people/customer/Sam.md', 'people/team/Sam.md', null, [{ op: 'add', path: 'people/customer/Sam.md', line: 'merged_into: "[[people/team/Sam]]"' }]],
+    ['projects/flat/flat.md', 'projects/flat.md', null, [{ op: 'add', path: 'projects/flat/flat.md', line: 'merged_into: "[[projects/flat]]"' }]],
+  ]);
+});

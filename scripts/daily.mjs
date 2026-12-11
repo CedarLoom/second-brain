@@ -13,6 +13,7 @@
 // planned as { "file": "<path in inbox/>", "duplicate": true }: it is archived unread and counted in the review.
 //   { "files": [{ "file": "<path in inbox/, such as web-shop/a.txt>", "source": "<source in the core's form>",
 //                 "add": [{ "note": "projects/<name>.md", "heading": "Tasks", "lines": ["- [ ] ..."] }],
+//                 (a note is projects/<name>.md, projects/<name>/<name>.md, people/[<group>/]<name>.md or daily/<date>.md)
 //                 "meetings": [{ "date": "YYYY-MM-DD", "time": "HH:MM", "title": "...", "lines": ["- ..."] }],
 //                 "fixes": [{ "slug": "<slug>", "error": "<exact error text>", "lines": ["- ..."] }] }],
 //     "review": { "<active pack id>": ["- ... (source: ...)"] },
@@ -25,7 +26,7 @@ import { basename, dirname, extname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { check, CONFLICT, frontMatter, healthRows } from './health.mjs';
 import { audit, inboxFiles } from './rules.mjs';
-import { configuredVault, DUE, GROUPS, homeDir, isDate, isGeneral, isSkipped, levels, loadConfig, localDate, moveInto, packs, projectNote } from './vault.mjs';
+import { configuredVault, DUE, GROUPS, homeDir, isDate, isGeneral, isSkipped, levels, loadConfig, localDate, mergedAway, moveInto, named, notePaths, packs, projectNotes, projectShaped } from './vault.mjs';
 
 // The files the daily run reads in inbox/ and its folders; session pointers are .json files.
 const INGEST = /\.(eml|msg|txt|md|json)$/i;
@@ -151,13 +152,37 @@ const lines = (value, what, task) => {
 
 // Checks the whole plan before anything is written, so a bad plan changes nothing.
 // Each file entry becomes its writes: { note, fresh (the text of a new note), path (headings) and lines, or fix (the whole note) }.
-function checkPlan(vault, plan, active, people) {
+function checkPlan(vault, plan, active, roles) {
   if (!plan || typeof plan !== 'object' || Array.isArray(plan)) throw new Error('the plan must be a JSON object');
   const crm = active.some((p) => p.id === 'crm');
   // The files the rules screen covers, so the daily run takes no file it passed over, such as a symlink or one in skipped/.
   const inbox = inboxFiles(vault);
   const seen = new Set();
   const slugs = new Set();
+  // A project or person note by its name: the note the plan names by its path, else the note of that name, a merged note
+  // only when no other has the name, else the path the plan first gave that name, else the path as given, so no name gets
+  // a second note in another folder. A name of two stored notes must be given by its path. In roles mode only a label note at the top of
+  // people/ matches. A note in a folder that is no real folder, such as a symlink that could lead out of the vault, is refused.
+  const people = notePaths(vault, 'people').filter((n) => n.file && (roles !== 'roles' || !n.path.includes('/'))).map((n) => n.path);
+  const stored = { projects: projectNotes(vault), people: people.filter((p) => !mergedAway(join(vault, 'people', p))) };
+  const all = { projects: projectShaped(vault), people };
+  const planned = new Map();
+  const resolve = (dir, name, path) => {
+    const nfc = (s) => s.normalize('NFC');
+    const given = path.slice(dir.length + 1);
+    const own = (list) => list.find((p) => p === given) ?? list.find((p) => nfc(p) === nfc(given));
+    const same = stored[dir].filter((p) => nfc(basename(p, '.md')) === nfc(name));
+    if (!own(stored[dir]) && same.length > 1) throw new Error(`${path} names ${same.map((p) => `${dir}/${p}`).join(' and ')}: name the note by its path`);
+    const at = own(stored[dir]) ?? named(stored[dir], name) ?? own(all[dir]) ?? named(all[dir], name);
+    const key = `${dir}/${name.normalize('NFC')}`;
+    const note = at ? `${dir}/${at}` : planned.get(key) ?? path;
+    planned.set(key, note);
+    const sub = note.split('/').slice(0, -1).join('/');
+    if (sub !== dir && lstatSync(join(vault, sub), { throwIfNoEntry: false })?.isDirectory() === false) throw new Error(`${sub} is not a plain folder (a symlink?); refusing to write ${note}`);
+    return note;
+  };
+  // The notes the plan adds to, so an entry of an inbox folder without a project line still gets the form the plan asks.
+  const asked = new Set(list(plan.files, 'files').flatMap((e) => (Array.isArray(e?.add) ? e.add : [])).map((a) => a?.note).filter((n) => typeof n === 'string').map((n) => n.normalize('NFC')));
   const files = list(plan.files, 'files').map((entry, i) => {
     const at = `files[${i}]`;
     if (!entry || typeof entry !== 'object') throw new Error(`${at} must be an object`);
@@ -171,10 +196,12 @@ function checkPlan(vault, plan, active, people) {
     if (CONFLICT.test(basename(file))) throw new Error(`${at}.file is a sync conflict copy: it stays in inbox/ until you merge it: ${named}`);
     // The original stays too, so the copy's line names a file the user finds, and a merged copy is not filed a second time.
     if (hasCopy(inbox, file)) throw new Error(`${at}.file has a sync conflict copy in inbox/: both stay until you merge them: ${named}`);
-    // A file in a project folder belongs to that project: its project lines go to that note alone, as the note is stored, or
-    // else as the folder is, so Linux, which keeps both Unicode normalizations apart, gets no second note.
+    // A file in a project folder belongs to that project: its project lines go to its project note alone, flat or in a
+    // folder, as the note is stored, or else as the folder is, so Linux, which keeps both Unicode normalizations apart, gets
+    // no second note. A new project gets the folder form when the plan names it so, else the flat one.
     const folder = file.includes('/') ? file.slice(0, file.indexOf('/')) : null;
-    const project = folder && !isGeneral(folder) ? `projects/${projectNote(vault, folder) ?? `${folder}.md`}` : null;
+    const form = folder && asked.has(`projects/${folder}/${folder}.md`.normalize('NFC')) ? `projects/${folder}/${folder}.md` : `projects/${folder}.md`;
+    const project = folder && !isGeneral(folder) ? resolve('projects', folder, form) : null;
     const path = join(vault, 'inbox', file);
     const hash = contentHash(readFileSync(path));
     if (entry.duplicate !== undefined) {
@@ -187,17 +214,22 @@ function checkPlan(vault, plan, active, people) {
     const adds = list(entry.add, `${at}.add`).map((a, j) => {
       const w = `${at}.add[${j}]`;
       const note = oneLine(a?.note, `${w}.note`);
-      const m = note.match(/^(projects|people|daily)\/([^/\\]+)\.md$/);
+      // A note one folder down: a folder project's note, or a person in a group folder.
+      const m = note.match(/^(projects|people|daily)\/(?:([^/\\]+)\/)?([^/\\]+)\.md$/);
       if (CONFLICT.test(basename(note))) throw new Error(`${w}.note is a sync conflict copy: merge it by hand: ${note}`);
-      if (!m || m[2].startsWith('.')) throw new Error(`${w}.note must be projects/<name>.md, people/<name>.md or daily/<date>.md: ${note}`);
-      if (m[1] === 'daily' && !isDate(m[2])) throw new Error(`${w}.note must name a date YYYY-MM-DD: ${note}`);
+      if (!m || [m[2], m[3]].some((s) => s?.startsWith('.')) || (m[2] !== undefined && (m[1] === 'daily' || (m[1] === 'projects' && m[2].normalize('NFC') !== m[3].normalize('NFC'))))) {
+        throw new Error(`${w}.note must be projects/<name>.md, projects/<name>/<name>.md, people/<name>.md, people/<group>/<name>.md or daily/<date>.md: ${note}`);
+      }
+      if (m[1] === 'daily' && !isDate(m[3])) throw new Error(`${w}.note must name a date YYYY-MM-DD: ${note}`);
       if (m[1] === 'people' && !crm) throw new Error(`${w}.note: people/ notes are written only while the crm pack is on`);
-      if (m[1] === 'people' && people === 'roles' && !GROUPS.includes(m[2])) throw new Error(`${w}.note: people is "roles", so a people/ note is one of ${GROUPS.join(', ')}: ${note}`);
-      if (m[1] === 'projects' && project && note.normalize('NFC') !== project.normalize('NFC')) throw new Error(`${w}.note: a file in inbox/${folder}/ files into ${project}: ${note}`);
+      // In roles mode a folder name could be a person's.
+      if (m[1] === 'people' && roles === 'roles' && (m[2] !== undefined || !GROUPS.includes(m[3]))) throw new Error(`${w}.note: people is "roles", so a people/ note is one of ${GROUPS.join(', ')}: ${note}`);
+      const target = m[1] === 'daily' ? note : resolve(m[1], m[3], note);
+      if (m[1] === 'projects' && project && target.normalize('NFC') !== project.normalize('NFC')) throw new Error(`${w}.note: a file in inbox/${folder}/ files into ${project}: ${note}`);
       const heading = oneLine(a.heading, `${w}.heading`);
       if (!HEADINGS[m[1]].includes(heading)) throw new Error(`${w}.heading must be one of ${HEADINGS[m[1]].join(', ')} in ${m[1]}/: ${heading}`);
       const task = heading === 'Tasks' || heading === 'Commitments';
-      return { note: m[1] === 'projects' && project ? project : note, fresh: `# ${m[2]}\n`, path: [`## ${heading}`], lines: sourced(lines(a.lines, `${w}.lines`, task)) };
+      return { note: m[1] === 'projects' && project ? project : target, fresh: `# ${m[3]}\n`, path: [`## ${heading}`], lines: sourced(lines(a.lines, `${w}.lines`, task)) };
     });
     const meetings = list(entry.meetings, `${at}.meetings`).map((mt, j) => {
       const w = `${at}.meetings[${j}]`;
@@ -243,7 +275,7 @@ function checkPlan(vault, plan, active, people) {
   // A view line starts with its text, names a source and holds no Dataview field, in brackets or parentheses.
   const view = (key, source) => list(plan[key], key).map((l, k) => {
     const text = viewLine(l, `${key}[${k}]`);
-    if (/^- \s/.test(text) || !source.test(text)) throw new Error(`${key}[${k}] must be "- <text> ${source === ANY ? '(source: <note>)"' : `(source: <win note>; goals.md)"${crm ? ', or people/<name>.md for goals.md' : ''}`}`);
+    if (/^- \s/.test(text) || !source.test(text)) throw new Error(`${key}[${k}] must be "- <text> ${source === ANY ? '(source: <note>)"' : `(source: <win note>; goals.md)"${crm ? ', or people/[<group>/]<name>.md for goals.md' : ''}`}`);
     if (/[[(][^\]()[]*::/.test(text)) throw new Error(`${key}[${k}] may not hold a [field::]: the note it comes from holds it`);
     return text;
   });
@@ -251,7 +283,7 @@ function checkPlan(vault, plan, active, people) {
   const weekly = plan.weekly == null ? null : view('weekly', ANY);
   if (weekly?.length > WEEKLY_MAX) throw new Error(`weekly holds ${weekly.length} lines: at most ${WEEKLY_MAX}, so it reads in five minutes`);
   // The person's source is goals.md, or a people/ note only while the crm pack is on.
-  const visibility = view('visibility', crm ? /\(source: \S.*; (goals\.md|people\/[^/\\]+\.md)\)$/ : /\(source: \S.*; goals\.md\)$/);
+  const visibility = view('visibility', crm ? /\(source: \S.*; (goals\.md|people\/(?:[^/\\]+\/)?[^/\\]+\.md)\)$/ : /\(source: \S.*; goals\.md\)$/);
   const conflicts = list(plan.conflicts, 'conflicts').map((c, k) => {
     const note = oneLine(c?.note, `conflicts[${k}].note`);
     // Written as the link [note](<../note>), so it may not hold the characters that end either part.
@@ -361,6 +393,12 @@ function update(vault, name, fresh, change, file) {
   if (before === null) {
     // shortcut: a stop while this new note is written leaves it short, and the rerun adds the cut-off lines again; a new note is a few rows.
     try {
+      // A new folder project or people group gets its folder, one level below an existing one.
+      try {
+        mkdirSync(dirname(note));
+      } catch (e) {
+        if (e.code !== 'EEXIST') throw e;
+      }
       writeAll(note, 'wx', text);
     } catch (e) {
       throw e.code === 'EEXIST' ? changed : e;
@@ -391,10 +429,12 @@ function archiveDir(vault, date, folder) {
 }
 
 // The change that adds the Tasks embed of a project to the `## Tasks by project` section of Home.md, before the first
-// project heading whose name sorts after it. A missing note, a note without the section or with a heading of the project stays as it is.
+// project heading whose name sorts after it. The project is its note's path in projects/ without .md, such as billing or, for
+// a folder project, billing/billing. A missing note, a note without the section or with a heading of the project stays as it is.
 function homeChange(name) {
-  const heading = `### [[projects/${name}|${name}]]`;
-  // A project heading by its wikilink or Markdown link target, with or without projects/ and .md; any other heading by its text.
+  const heading = `### [[projects/${name}|${basename(name)}]]`;
+  // A project heading by its wikilink or Markdown link target, with or without projects/ and .md, a folder project's
+  // <name>/<name> as <name>; any other heading by its text.
   const key = (row) => {
     const body = row.trim().replace(/^###\s+/, '');
     const [, wiki, angled, bare] = body.match(/^\[\[(?:projects\/)?([^|\]#^]*?)(?:\.md)?(?:\]\]|[|#^])|^\[[^\]]*\]\((?:<(?:projects\/)?([^>#]*?)(?:\.md)?[>#]|(?:projects\/)?([^)#\s]*?)(?:\.md)?[)#\s])/) ?? [];
@@ -402,7 +442,7 @@ function homeChange(name) {
     let target = wiki ?? path ?? body;
     // A Markdown link's path is URL-encoded; a malformed escape leaves the path as written.
     if (path !== undefined) try { target = decodeURIComponent(path); } catch {}
-    return target.normalize('NFC');
+    return target.normalize('NFC').replace(/^([^/]+)\/\1$/, '$1');
   };
   return (text) => {
     if (text === null) return null;
@@ -413,7 +453,7 @@ function homeChange(name) {
     if (start < 0) return text;
     const end = level.findIndex((l, k) => k > start && l > 0 && l <= 2);
     const subs = [...rows.keys()].filter((k) => k > start && (end < 0 || k < end) && level[k] === 3);
-    const own = name.normalize('NFC');
+    const own = basename(name).normalize('NFC');
     if (subs.some((k) => key(rows[k]) === own)) return text;
     // A heading's key drops .md, so a name ending in it would pose as another project.
     if (/[[\]#^|]/.test(name) || name.endsWith('.md')) throw new Error(`${name} holds a character a link cannot carry, or ends in .md: rename the note, then add its entry by hand`);
@@ -463,10 +503,13 @@ function apply(vault, files, date) {
 
 const SKIP_OPEN = new Set(['ENOENT', 'EACCES', 'EPERM', 'EISDIR', 'ELOOP', 'ENXIO', 'EOPNOTSUPP', 'ENOTSUP', 'ENODEV', 'ENOTDIR']);
 
-// The open lines under `## Tasks` of the project notes due by the date, each with its note as the source.
+// The open lines under `## Tasks` of the notes in projects/ and its folders due by the date, each with its note as the source.
 function dueTasks(vault, date) {
   const due = [];
-  for (const name of readdirSync(join(vault, 'projects')).filter((n) => n.endsWith('.md')).sort()) {
+  const skipped = [];
+  const names = notePaths(vault, 'projects', skipped).map((n) => n.path);
+  for (const { path, code } of skipped) console.error(`second-brain: skipped projects/${path}: ${code}`);
+  for (const name of names) {
     const path = join(vault, 'projects', name);
     let fd;
     try {
@@ -486,7 +529,7 @@ function dueTasks(vault, date) {
     } finally {
       closeSync(fd);
     }
-    const link = `[${name.slice(0, -3)}](<../projects/${name}>)`;
+    const link = `[${basename(name, '.md')}](<../projects/${name}>)`;
     let section = null;
     const level = levels(rows);
     for (const [k, row] of rows.entries()) {

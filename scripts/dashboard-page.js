@@ -1,7 +1,8 @@
 // The dashboard page: renders the data that scripts/dashboard.mjs embeds, with Chart.js on the CedarLoom tokens.
 // Names, decision and task text reach the page as text nodes and attribute values only; markup comes from the fixed icons.
-// ?share=1 names each person by rank, hides organizations, decision and task text; it keeps project names. In roles mode
-// the people are group labels: the page drops the People tab, the people to get back to and ?share=1.
+// ?share=1 names each person by rank, hides organizations, decision and task text and the notes of a folder project; it
+// keeps project names. In roles mode the people are group labels: the page drops the People tab, the people to get back
+// to and ?share=1.
 (() => {
   'use strict';
   const data = JSON.parse(document.getElementById('data').textContent);
@@ -97,7 +98,7 @@
   // A link that opens a note of the vault in Obsidian; the page knows a note exists only for projects and their tasks.
   const OBSIDIAN = ', opens in Obsidian';
   const noteHref = (note) => `obsidian://open?vault=${encodeURIComponent(data.vault)}&file=${encodeURIComponent(note.replace(/\.md$/, ''))}`;
-  const projectNote = (j) => `projects/${data.projects[j].name}.md`;
+  const projectNote = (j) => data.projects[j].note;
   const projectLink = (j) => el('a', { class: 'proj', href: noteHref(projectNote(j)) }, data.projects[j].name, sr(OBSIDIAN));
 
   // ---------- derived data ----------
@@ -625,6 +626,8 @@
         ),
         el('div', { class: 'prog', 'aria-hidden': 'true' }, el('i', { style: { width: `${all ? (p.done / all) * 100 : 0}%` } })),
         el('div', { class: 'kcard-foot' }, el('span', { text: lastText }), dc && el('span', { text: plural(dc, 'decision') })),
+        // A folder project's other notes, by their path in its folder; a note's name could be a person's, so the shared view hides them.
+        !share && p.notes.length && el('div', { class: 'kcard-foot' }, el('span', { text: `Notes: ${p.notes.join(', ')}` })),
       );
     };
     return [

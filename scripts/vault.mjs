@@ -349,24 +349,84 @@ export const isGeneral = (name) => name.toLowerCase() === 'general';
 // Whether a name is refused as an inbox folder: no name, a path, a dot-name, skipped/, or general/ in another case.
 const badFolder = (f) => typeof f !== 'string' || !f || /[/\\]/.test(f) || f.startsWith('.') || isSkipped(f) || (isGeneral(f) && f !== 'general');
 
-// The project note's file name as stored in projects/, exactly or else up to Unicode normalization; undefined when none.
-export function projectNote(vault, name) {
-  const notes = readdirSync(join(vault, 'projects'), { withFileTypes: true }).filter((e) => e.isFile()).map((e) => e.name);
-  return notes.find((n) => n === `${name}.md`) ?? notes.find((n) => n.normalize('NFC') === `${name}.md`.normalize('NFC'));
+// The .md entries of a vault folder and its subfolders other than folders, as { path, file } in path order: the path relative
+// to the folder with /, file whether it is a regular file. Dot entries are left out, and a symlinked folder is not entered,
+// so no read leaves the vault. A subfolder that cannot be read is left out and added to skipped as { path, code }.
+export function notePaths(vault, dir, skipped = []) {
+  const out = [];
+  const walk = (sub) => {
+    let entries;
+    try {
+      entries = readdirSync(join(vault, dir, sub), { withFileTypes: true });
+    } catch (e) {
+      if (!sub) throw e;
+      skipped.push({ path: sub, code: e.code ?? e.message });
+      return;
+    }
+    for (const e of entries) {
+      if (e.name.startsWith('.')) continue;
+      const path = sub ? `${sub}/${e.name}` : e.name;
+      if (e.isDirectory()) walk(path);
+      else if (e.name.endsWith('.md')) out.push({ path, file: e.isFile() });
+    }
+  };
+  walk('');
+  return out.sort((a, b) => (a.path < b.path ? -1 : 1));
 }
+
+// Whether the note's front matter sets merged_into: a merge of the health check folded it into the note it names. A note
+// that cannot be read counts as not merged.
+export function mergedAway(file) {
+  let text;
+  try {
+    text = readFileSync(file, 'utf8');
+  } catch {
+    return false;
+  }
+  return /^merged_into:/m.test(text.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/)?.[1] ?? '');
+}
+
+const nfc = (s) => s.normalize('NFC');
+
+// The notes in projects/ shaped as project notes, merged or not: a flat <name>.md, or <name>/<name>.md of a folder project.
+export const projectShaped = (vault) =>
+  notePaths(vault, 'projects')
+    .filter(({ path, file }) => {
+      const [first, second, ...rest] = path.split('/');
+      return file && !rest.length && (second === undefined || nfc(second) === nfc(`${first}.md`));
+    })
+    .map((n) => n.path);
+
+// The project notes as paths in projects/: those shaped so, but a merged note, and a folder project's note beside a flat
+// note of the same name, which the health check reports as a pair. A folder project's other notes belong to it.
+export function projectNotes(vault) {
+  const live = projectShaped(vault).filter((path) => !mergedAway(join(vault, 'projects', path)));
+  return live.filter((path) => !path.includes('/') || !live.some((p) => nfc(p) === nfc(`${path.split('/')[0]}.md`)));
+}
+
+// The path among the paths whose file name is the name with .md, exactly or else up to Unicode normalization, the
+// shortest first; undefined when none.
+export function named(paths, name) {
+  const pick = (same) => paths.filter((p) => same(basename(p, '.md'), name)).sort((a, b) => a.length - b.length)[0];
+  return pick((a, b) => a === b) ?? pick((a, b) => nfc(a) === nfc(b));
+}
+
+// The project note's path in projects/ as stored, else a merged note's, so a name with only a merged note gets no second
+// note; undefined when none.
+export const projectNote = (vault, name) => named(projectNotes(vault), name) ?? named(projectShaped(vault), name);
 
 // Saves handed-over items as new files in inbox/<folder>/: a copy of each file with its name and modification time, or the
 // text as <date>.md. A folder adds its regular files one level deep, by name; dot-files, symlinks and subfolders in it are
 // left out. A taken name gets -1, -2 and so on; nothing is overwritten and the originals stay where they are.
-// A project folder needs its note in projects/, so no folder is made for a project without one.
+// A project folder needs its project note in projects/, so no folder is made for a project without one.
 // Yields each saved path, or the Error of an item that failed, so the rest go on; a bad inbox folder throws before any copy.
 export function* inbox(folder, srcs) {
   const vault = configuredVault();
   if (badFolder(folder)) throw new Error(`the inbox folder must be general or a project name: ${folder}`);
   // The note's name as stored, so the folder is named as the note is.
   const note = folder === 'general' ? null : projectNote(vault, folder);
-  if (note === undefined) throw new Error(`no project note projects/${folder}.md: save into general instead`);
-  if (note) folder = note.slice(0, -3);
+  if (note === undefined) throw new Error(`no project note projects/${folder}.md or projects/${folder}/${folder}.md: save into general instead`);
+  if (note) folder = basename(note, '.md');
   const dir = join(vault, 'inbox', folder);
   if (srcs === undefined) {
     const data = readFileSync(0);
@@ -453,7 +513,7 @@ export function* fileExports(now = Date.now()) {
         process.chdir(root);
         const at = enter(topic);
         const note = badFolder(topic) ? undefined : projectNote(vault, topic);
-        const dir = join(vault, 'inbox', note ? note.slice(0, -3) : 'general');
+        const dir = join(vault, 'inbox', note ? basename(note, '.md') : 'general');
         for (const e of readdirSync('.', { withFileTypes: true }).filter((f) => !f.name.startsWith('.')).sort((a, b) => (a.name < b.name ? -1 : 1))) {
           const src = join(from, e.name);
           if (!e.isFile() || !/\.(md|txt)$/i.test(e.name) || CONTROL.test(e.name)) {
@@ -552,9 +612,8 @@ function writeFree(name, data, like) {
 // Writes the project names, one per line, to topics.txt in the exports folder, through a new temporary file and a rename,
 // so a reader never sees half a list and no planted file is written through. Returns its path.
 function writeTopics(root, vault) {
-  const names = readdirSync(join(vault, 'projects'), { withFileTypes: true })
-    .filter((e) => e.isFile() && e.name.endsWith('.md'))
-    .map((e) => e.name.slice(0, -3))
+  const names = projectNotes(vault)
+    .map((n) => basename(n, '.md'))
     .filter((n) => !badFolder(n) && !isGeneral(n) && n.toLowerCase() !== '_done' && !badTopic(n))
     .sort();
   const file = join(root, 'topics.txt');

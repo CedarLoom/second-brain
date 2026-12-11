@@ -427,6 +427,11 @@ test('in roles mode a plan files into the note of a group label and refuses a pe
   assert.equal(r.status, 1);
   assert.match(r.stderr, /people is "roles", so a people\/ note is one of team, management, customer side, other org: people\/Sam Lee\.md/);
   assert.ok(!existsSync(at('people/Sam Lee.md')));
+  // A folder name could be a person's, so a label note in a folder is refused too.
+  const folder = apply(plan('people/Sam Lee/team.md'));
+  assert.equal(folder.status, 1);
+  assert.match(folder.stderr, /people is "roles"/);
+  assert.ok(!existsSync(at('people/Sam Lee')));
   assert.equal(apply(plan('people/customer side.md')).status, 0);
   assert.equal(readFileSync(at('people/customer side.md'), 'utf8'), '# customer side\n\n## Log\n\n- 2026-12-06 Asked for the price list (source: file a.txt 2026-12-06)\n');
 });
@@ -947,4 +952,141 @@ test('each new project note gets its Tasks embed under Tasks by project in Home.
   assert.equal(readFileSync(outside, 'utf8'), want);
   assert.equal(existsSync(at('projects/omega.md')), true);
   assert.equal(existsSync(at('inbox/omega-a.txt')), false);
+});
+
+test('an inbox file files into a flat or a folder project note, and the review lists the due tasks of both and of the folder notes', () => {
+  const { at, apply, vault } = scratch(['crm']);
+  writeFileSync(at('projects/flat.md'), '# flat\n\n## Tasks\n- [ ] Flat task [due:: 2020-01-02]\n');
+  mkdirSync(at('projects/big/designs'), { recursive: true });
+  writeFileSync(at('projects/big/big.md'), '# big\n\n## Tasks\n- [ ] Big task [due:: 2020-01-03]\n');
+  writeFileSync(at('projects/big/designs/cart.md'), '# cart\n\n## Tasks\n- [ ] Cart task [due:: 2020-01-04]\n');
+  writeFileSync(at('Home.md'), '# Home\n\n## Tasks by project\n');
+  mkdirSync(at('people/team'));
+  writeFileSync(at('people/team/Kim Ng.md'), '# Kim Ng\n\n## Log\n');
+  for (const [file, text] of [['flat/a.txt', 'A'], ['big/b.txt', 'B'], ['c.txt', 'C'], ['d.txt', 'D'], ['e.txt', 'E']]) {
+    mkdirSync(at(join('inbox', file, '..')), { recursive: true });
+    writeFileSync(at(join('inbox', file)), `${text}\n`);
+  }
+  const entry = (file, note, line, heading = 'Log') => ({ file, source: `file ${file} 2020-01-01`, add: [{ note, heading, lines: [line] }] });
+
+  // A note path deeper than one folder, a project folder that is not its note's name, or a dot segment, is refused.
+  for (const note of ['projects/big/designs/cart.md', 'projects/big/cart.md', 'projects/../flat.md', 'people/.team/Kim Ng.md', 'daily/2020/2020-01-01.md']) {
+    const r = apply({ files: [entry('c.txt', note, '- 2020-01-01 C')] });
+    assert.equal(r.status, 1, note);
+    assert.match(r.stderr, /must be projects\/<name>\.md, projects\/<name>\/<name>\.md, people\/<name>\.md, people\/<group>\/<name>\.md or daily\/<date>\.md/);
+  }
+  // A symlinked folder could lead the write out of the vault.
+  mkdirSync(join(vault, '..', 'outside'));
+  symlinkSync(join(vault, '..', 'outside'), at('projects/out'));
+  const out = apply({ files: [entry('c.txt', 'projects/out/out.md', '- 2020-01-01 C')] });
+  assert.equal(out.status, 1);
+  assert.match(out.stderr, /projects\/out is not a plain folder/);
+  assert.deepEqual(readdirSync(join(vault, '..', 'outside')), []);
+  rmSync(at('projects/out'));
+
+  const r = apply({
+    files: [
+      entry('flat/a.txt', 'projects/flat.md', '- 2020-01-01 A'),
+      // The flat name of a folder project files into its note, from its folder and from the top of inbox/.
+      entry('big/b.txt', 'projects/big.md', '- 2020-01-01 B'),
+      entry('c.txt', 'projects/big.md', '- 2020-01-01 C'),
+      // A person by the flat name files into the note in a group folder.
+      { ...entry('d.txt', 'projects/new/new.md', '- [ ] New task', 'Tasks'), add: [{ note: 'projects/new/new.md', heading: 'Tasks', lines: ['- [ ] New task'] }, { note: 'people/Kim Ng.md', heading: 'Log', lines: ['- 2020-01-01 D'] }] },
+      // A new name planned in two forms gets the first one only.
+      { ...entry('e.txt', 'projects/newer.md', '- 2020-01-01 E'), add: [{ note: 'projects/newer.md', heading: 'Log', lines: ['- 2020-01-01 E'] }, { note: 'projects/newer/newer.md', heading: 'Log', lines: ['- 2020-01-01 F'] }] },
+    ],
+    visibility: ['- Show the cart to Kim Ng (source: [cart](<../projects/big/designs/cart.md>); people/team/Kim Ng.md)'],
+  });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(readFileSync(at('projects/flat.md'), 'utf8'), '# flat\n\n## Tasks\n- [ ] Flat task [due:: 2020-01-02]\n\n## Log\n\n- 2020-01-01 A (source: file flat/a.txt 2020-01-01)\n');
+  assert.equal(readFileSync(at('projects/big/big.md'), 'utf8'), '# big\n\n## Tasks\n- [ ] Big task [due:: 2020-01-03]\n\n## Log\n\n- 2020-01-01 B (source: file big/b.txt 2020-01-01)\n- 2020-01-01 C (source: file c.txt 2020-01-01)\n');
+  assert.equal(existsSync(at('projects/big.md')), false);
+  assert.equal(readFileSync(at('projects/new/new.md'), 'utf8'), '# new\n\n## Tasks\n\n- [ ] New task (source: file d.txt 2020-01-01)\n');
+  assert.equal(readFileSync(at('people/team/Kim Ng.md'), 'utf8'), '# Kim Ng\n\n## Log\n\n- 2020-01-01 D (source: file d.txt 2020-01-01)\n');
+  assert.equal(existsSync(at('people/Kim Ng.md')), false);
+  assert.equal(readFileSync(at('projects/newer.md'), 'utf8'), '# newer\n\n## Log\n\n- 2020-01-01 E (source: file e.txt 2020-01-01)\n- 2020-01-01 F (source: file e.txt 2020-01-01)\n');
+  assert.equal(existsSync(at('projects/newer')), false);
+  assert.equal(readFileSync(at('Home.md'), 'utf8'), '# Home\n\n## Tasks by project\n\n### [[projects/new/new|new]]\n\n![[projects/new/new#Tasks]]\n\n### [[projects/newer|newer]]\n\n![[projects/newer#Tasks]]\n');
+  const tasks = readFileSync(at(`daily/${today()}.md`), 'utf8').split('### Tasks\n\n')[1].split('\n\n')[0];
+  assert.equal(tasks, [
+    '- Overdue 2020-01-02: Flat task (source: [flat](<../projects/flat.md>))',
+    '- Overdue 2020-01-03: Big task (source: [big](<../projects/big/big.md>))',
+    '- Overdue 2020-01-04: Cart task (source: [cart](<../projects/big/designs/cart.md>))',
+  ].join('\n'));
+  assert.deepEqual(readdirSync(join(vault, 'inbox')).sort(), ['big', 'flat']);
+});
+
+test('a name two notes share is refused, a merged note is passed over, and Home.md keeps a folder project in name order', () => {
+  const { at, apply } = scratch(['crm']);
+  for (const d of ['people/team', 'people/customer', 'projects/big']) mkdirSync(at(d), { recursive: true });
+  writeFileSync(at('people/team/Sam.md'), '# Sam\n');
+  writeFileSync(at('people/customer/Sam.md'), '# Sam\n');
+  // A merge kept the folder project's note; the flat one names it.
+  writeFileSync(at('projects/big.md'), '---\nmerged_into: "[[projects/big/big]]"\n---\n# big\n');
+  writeFileSync(at('projects/big/big.md'), '# big\n');
+  // A name with only a merged note files there, and gets no second note.
+  mkdirSync(at('projects/old'));
+  writeFileSync(at('projects/old/old.md'), '---\nmerged_into: "[[big]]"\n---\n# old\n');
+  // A person named by the path, in another Unicode form of its folder, is no shared name.
+  mkdirSync(at('people/Zoe\u0308'));
+  writeFileSync(at('people/Zoe\u0308/Sam.md'), '# Sam\n');
+  writeFileSync(at('Home.md'), '# Home\n\n## Tasks by project\n\n### [[projects/big-data|big-data]]\n\n![[projects/big-data#Tasks]]\n');
+  mkdirSync(at('inbox/big'));
+  writeFileSync(at('inbox/big/a.txt'), 'A\n');
+  writeFileSync(at('inbox/d.txt'), 'D\n');
+  writeFileSync(at('inbox/e.txt'), 'E\n');
+  writeFileSync(at('inbox/b.txt'), 'B\n');
+  writeFileSync(at('inbox/c.txt'), 'C\n');
+  const entry = (file, note, line) => ({ file, source: `file ${file} 2020-01-01`, add: [{ note, heading: 'Log', lines: [line] }] });
+
+  const both = apply({ files: [entry('b.txt', 'people/Sam.md', '- 2020-01-01 B')] });
+  assert.equal(both.status, 1);
+  assert.match(both.stderr, /people\/Sam\.md names people\/Zo.+\/Sam\.md and people\/customer\/Sam\.md and people\/team\/Sam\.md: name the note by its path/);
+  assert.equal(readFileSync(at('people/team/Sam.md'), 'utf8'), '# Sam\n');
+
+  const r = apply({ files: [entry('big/a.txt', 'projects/big.md', '- 2020-01-01 A'), entry('b.txt', 'people/customer/Sam.md', '- 2020-01-01 B'), entry('c.txt', 'projects/apex/apex.md', '- 2020-01-01 C'), entry('d.txt', 'projects/old.md', '- 2020-01-01 D'), entry('e.txt', 'people/Zo\u00eb/Sam.md', '- 2020-01-01 E')] });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(readFileSync(at('projects/big/big.md'), 'utf8'), '# big\n\n## Log\n\n- 2020-01-01 A (source: file big/a.txt 2020-01-01)\n');
+  assert.doesNotMatch(readFileSync(at('projects/big.md'), 'utf8'), /## Log/);
+  assert.match(readFileSync(at('projects/old/old.md'), 'utf8'), /- 2020-01-01 D \(source: file d\.txt 2020-01-01\)/);
+  assert.equal(existsSync(at('projects/old.md')), false);
+  assert.equal(readFileSync(at('people/Zoe\u0308/Sam.md'), 'utf8'), '# Sam\n\n## Log\n\n- 2020-01-01 E (source: file e.txt 2020-01-01)\n');
+  assert.equal(readFileSync(at('people/customer/Sam.md'), 'utf8'), '# Sam\n\n## Log\n\n- 2020-01-01 B (source: file b.txt 2020-01-01)\n');
+  assert.equal(readFileSync(at('Home.md'), 'utf8'), '# Home\n\n## Tasks by project\n\n### [[projects/apex/apex|apex]]\n\n![[projects/apex/apex#Tasks]]\n\n### [[projects/big-data|big-data]]\n\n![[projects/big-data#Tasks]]\n');
+});
+
+test('a new project of an inbox folder gets the folder form the plan names, and Home.md sorts a folder project in another Unicode form by its name', () => {
+  const { at, apply } = scratch();
+  mkdirSync(at('projects/Cafe\u0301'));
+  writeFileSync(at('projects/Cafe\u0301/Caf\u00e9.md'), '# Caf\u00e9\n');
+  writeFileSync(at('Home.md'), '# Home\n\n## Tasks by project\n\n### [[projects/Cafe\u0301/Caf\u00e9|Caf\u00e9]]\n\n![[projects/Cafe\u0301/Caf\u00e9#Tasks]]\n');
+  mkdirSync(at('inbox/fresh'));
+  writeFileSync(at('inbox/fresh/a.txt'), 'A\n');
+  writeFileSync(at('inbox/fresh/c.txt'), 'C\n');
+  writeFileSync(at('inbox/b.txt'), 'B\n');
+  const entry = (file, note, line) => ({ file, source: `file ${file} 2020-01-01`, add: [{ note, heading: 'Log', lines: [line] }] });
+  // An earlier entry of the folder without a project line does not pick the form.
+  const r = apply({ files: [{ file: 'fresh/c.txt', source: 'file c.txt 2020-01-01' }, entry('fresh/a.txt', 'projects/fresh/fresh.md', '- 2020-01-01 A'), entry('b.txt', 'projects/Caf\u00e9-a.md', '- 2020-01-01 B')] });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(readFileSync(at('projects/fresh/fresh.md'), 'utf8'), '# fresh\n\n## Log\n\n- 2020-01-01 A (source: file fresh/a.txt 2020-01-01)\n');
+  assert.equal(existsSync(at('projects/fresh.md')), false);
+  assert.equal(readFileSync(at('Home.md'), 'utf8'), [
+    '# Home', '', '## Tasks by project', '',
+    '### [[projects/Cafe\u0301/Caf\u00e9|Caf\u00e9]]', '', '![[projects/Cafe\u0301/Caf\u00e9#Tasks]]', '',
+    '### [[projects/Caf\u00e9-a|Caf\u00e9-a]]', '', '![[projects/Caf\u00e9-a#Tasks]]', '',
+    '### [[projects/fresh/fresh|fresh]]', '', '![[projects/fresh/fresh#Tasks]]', '',
+  ].join('\n'));
+});
+
+test('in roles mode a label note in a folder is no match: the plan files into the label note at the top of people/', () => {
+  const { home, at, apply } = scratch(['crm']);
+  const file = join(home, '.config/second-brain/config.json');
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), people: 'roles' }));
+  mkdirSync(at('people/Sam Lee'));
+  writeFileSync(at('people/Sam Lee/team.md'), '# team\n');
+  writeFileSync(at('inbox/a.txt'), 'a');
+  const r = apply({ files: [{ file: 'a.txt', source: 'file a.txt 2020-01-01', add: [{ note: 'people/team.md', heading: 'Log', lines: ['- 2020-01-01 A'] }] }] });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(readFileSync(at('people/Sam Lee/team.md'), 'utf8'), '# team\n');
+  assert.equal(readFileSync(at('people/team.md'), 'utf8'), '# team\n\n## Log\n\n- 2020-01-01 A (source: file a.txt 2020-01-01)\n');
 });
