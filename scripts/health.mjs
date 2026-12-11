@@ -334,7 +334,7 @@ export function check(vault, config, { date = localDate(), all = false, filed = 
   // Front matter.
   const fields = coreFields();
   // A project note: projects/<name>.md, or projects/<name>/<name>.md of a folder project.
-  const projectNote = (n) => /^projects\/([^/]+)(?:\/\1)?\.md$/.test(n.path);
+  const projectNote = (n) => /^projects\/([^/]+)(?:\/\1)?\.md$/.test(n.path.normalize('NFC'));
   for (const n of notes.filter((x) => x.fm)) {
     if (!n.fm.ok) {
       find('front-matter-broken', n.path, '');
@@ -498,7 +498,7 @@ export function check(vault, config, { date = localDate(), all = false, filed = 
 
     // Active projects with no dated line for staleProjectDays, in the project note or another note of its folder.
     for (const n of notes.filter((x) => projectNote(x) && !merged(x) && x.fm?.keys?.status === 'active')) {
-      const own = n.path.includes('/') ? notes.filter((x) => x.path.startsWith(`projects/${n.name}/`)) : [n];
+      const own = n.path.split('/').length > 2 ? notes.filter((x) => x.path.startsWith(n.path.slice(0, n.path.lastIndexOf('/') + 1))) : [n];
       const dates = own.flatMap((x) => x.rows).filter((r) => /^\s*[-*+] /.test(r)).flatMap((r) => r.match(/\d{4}-\d{2}-\d{2}/g) ?? []).filter((d) => isDate(d) && d <= date);
       const last = dates.sort().at(-1) ?? since(n);
       if (last >= minus(date, t.staleProjectDays)) continue;

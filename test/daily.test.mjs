@@ -1024,22 +1024,33 @@ test('a name two notes share is refused, a merged note is passed over, and Home.
   // A merge kept the folder project's note; the flat one names it.
   writeFileSync(at('projects/big.md'), '---\nmerged_into: "[[projects/big/big]]"\n---\n# big\n');
   writeFileSync(at('projects/big/big.md'), '# big\n');
+  // A name with only a merged note files there, and gets no second note.
+  mkdirSync(at('projects/old'));
+  writeFileSync(at('projects/old/old.md'), '---\nmerged_into: "[[big]]"\n---\n# old\n');
+  // A person named by the path, in another Unicode form of its folder, is no shared name.
+  mkdirSync(at('people/Zoe\u0308'));
+  writeFileSync(at('people/Zoe\u0308/Sam.md'), '# Sam\n');
   writeFileSync(at('Home.md'), '# Home\n\n## Tasks by project\n\n### [[projects/big-data|big-data]]\n\n![[projects/big-data#Tasks]]\n');
   mkdirSync(at('inbox/big'));
   writeFileSync(at('inbox/big/a.txt'), 'A\n');
+  writeFileSync(at('inbox/d.txt'), 'D\n');
+  writeFileSync(at('inbox/e.txt'), 'E\n');
   writeFileSync(at('inbox/b.txt'), 'B\n');
   writeFileSync(at('inbox/c.txt'), 'C\n');
   const entry = (file, note, line) => ({ file, source: `file ${file} 2020-01-01`, add: [{ note, heading: 'Log', lines: [line] }] });
 
   const both = apply({ files: [entry('b.txt', 'people/Sam.md', '- 2020-01-01 B')] });
   assert.equal(both.status, 1);
-  assert.match(both.stderr, /people\/Sam\.md names people\/customer\/Sam\.md and people\/team\/Sam\.md: name the note by its path/);
+  assert.match(both.stderr, /people\/Sam\.md names people\/Zo.+\/Sam\.md and people\/customer\/Sam\.md and people\/team\/Sam\.md: name the note by its path/);
   assert.equal(readFileSync(at('people/team/Sam.md'), 'utf8'), '# Sam\n');
 
-  const r = apply({ files: [entry('big/a.txt', 'projects/big.md', '- 2020-01-01 A'), entry('b.txt', 'people/customer/Sam.md', '- 2020-01-01 B'), entry('c.txt', 'projects/apex/apex.md', '- 2020-01-01 C')] });
+  const r = apply({ files: [entry('big/a.txt', 'projects/big.md', '- 2020-01-01 A'), entry('b.txt', 'people/customer/Sam.md', '- 2020-01-01 B'), entry('c.txt', 'projects/apex/apex.md', '- 2020-01-01 C'), entry('d.txt', 'projects/old.md', '- 2020-01-01 D'), entry('e.txt', 'people/Zo\u00eb/Sam.md', '- 2020-01-01 E')] });
   assert.equal(r.status, 0, r.stderr);
   assert.equal(readFileSync(at('projects/big/big.md'), 'utf8'), '# big\n\n## Log\n\n- 2020-01-01 A (source: file big/a.txt 2020-01-01)\n');
   assert.doesNotMatch(readFileSync(at('projects/big.md'), 'utf8'), /## Log/);
+  assert.match(readFileSync(at('projects/old/old.md'), 'utf8'), /- 2020-01-01 D \(source: file d\.txt 2020-01-01\)/);
+  assert.equal(existsSync(at('projects/old.md')), false);
+  assert.equal(readFileSync(at('people/Zoe\u0308/Sam.md'), 'utf8'), '# Sam\n\n## Log\n\n- 2020-01-01 E (source: file e.txt 2020-01-01)\n');
   assert.equal(readFileSync(at('people/customer/Sam.md'), 'utf8'), '# Sam\n\n## Log\n\n- 2020-01-01 B (source: file b.txt 2020-01-01)\n');
   assert.equal(readFileSync(at('Home.md'), 'utf8'), '# Home\n\n## Tasks by project\n\n### [[projects/apex/apex|apex]]\n\n![[projects/apex/apex#Tasks]]\n\n### [[projects/big-data|big-data]]\n\n![[projects/big-data#Tasks]]\n');
 });

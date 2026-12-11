@@ -386,18 +386,21 @@ export function mergedAway(file) {
   return /^merged_into:/m.test(text.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/)?.[1] ?? '');
 }
 
-// The project notes as paths in projects/: a flat <name>.md, or <name>/<name>.md of a folder project, whose other notes
-// belong to it. A merged note is none, and beside a flat note of the same name a folder is no project; the health check
-// reports the pair.
-export function projectNotes(vault) {
-  const nfc = (s) => s.normalize('NFC');
-  const live = notePaths(vault, 'projects')
+const nfc = (s) => s.normalize('NFC');
+
+// The notes in projects/ shaped as project notes, merged or not: a flat <name>.md, or <name>/<name>.md of a folder project.
+export const projectShaped = (vault) =>
+  notePaths(vault, 'projects')
     .filter(({ path, file }) => {
       const [first, second, ...rest] = path.split('/');
       return file && !rest.length && (second === undefined || nfc(second) === nfc(`${first}.md`));
     })
-    .map((n) => n.path)
-    .filter((path) => !mergedAway(join(vault, 'projects', path)));
+    .map((n) => n.path);
+
+// The project notes as paths in projects/: those shaped so, but a merged note, and a folder project's note beside a flat
+// note of the same name, which the health check reports as a pair. A folder project's other notes belong to it.
+export function projectNotes(vault) {
+  const live = projectShaped(vault).filter((path) => !mergedAway(join(vault, 'projects', path)));
   return live.filter((path) => !path.includes('/') || !live.some((p) => nfc(p) === nfc(`${path.split('/')[0]}.md`)));
 }
 
@@ -405,11 +408,12 @@ export function projectNotes(vault) {
 // shortest first; undefined when none.
 export function named(paths, name) {
   const pick = (same) => paths.filter((p) => same(basename(p, '.md'), name)).sort((a, b) => a.length - b.length)[0];
-  return pick((a, b) => a === b) ?? pick((a, b) => a.normalize('NFC') === b.normalize('NFC'));
+  return pick((a, b) => a === b) ?? pick((a, b) => nfc(a) === nfc(b));
 }
 
-// The project note's path in projects/ as stored; undefined when none.
-export const projectNote = (vault, name) => named(projectNotes(vault), name);
+// The project note's path in projects/ as stored, else a merged note's, so a name with only a merged note gets no second
+// note; undefined when none.
+export const projectNote = (vault, name) => named(projectNotes(vault), name) ?? named(projectShaped(vault), name);
 
 // Saves handed-over items as new files in inbox/<folder>/: a copy of each file with its name and modification time, or the
 // text as <date>.md. A folder adds its regular files one level deep, by name; dot-files, symlinks and subfolders in it are

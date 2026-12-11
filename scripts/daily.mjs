@@ -26,7 +26,7 @@ import { basename, dirname, extname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { check, CONFLICT, frontMatter, healthRows } from './health.mjs';
 import { audit, inboxFiles } from './rules.mjs';
-import { configuredVault, DUE, GROUPS, homeDir, isDate, isGeneral, isSkipped, levels, loadConfig, localDate, mergedAway, moveInto, named, notePaths, packs, projectNotes } from './vault.mjs';
+import { configuredVault, DUE, GROUPS, homeDir, isDate, isGeneral, isSkipped, levels, loadConfig, localDate, mergedAway, moveInto, named, notePaths, packs, projectNotes, projectShaped } from './vault.mjs';
 
 // The files the daily run reads in inbox/ and its folders; session pointers are .json files.
 const INGEST = /\.(eml|msg|txt|md|json)$/i;
@@ -159,18 +159,21 @@ function checkPlan(vault, plan, active, roles) {
   const inbox = inboxFiles(vault);
   const seen = new Set();
   const slugs = new Set();
-  // A project or person note by its name: the stored note, else the path the plan first gave that name, else the path as
-  // given, so no name gets a second note in another folder. A name of two stored notes must be given by its path. A merged
-  // note is no match, and in roles mode only a label note at the top of people/ is. A note in a folder that is no real
-  // folder, such as a symlink that could lead out of the vault, is refused.
+  // A project or person note by its name: the note the plan names by its path, else the note of that name, a merged note
+  // only when no other has the name, else the path the plan first gave that name, else the path as given, so no name gets
+  // a second note in another folder. A name of two stored notes must be given by its path. In roles mode only a label note at the top of
+  // people/ matches. A note in a folder that is no real folder, such as a symlink that could lead out of the vault, is refused.
   const people = notePaths(vault, 'people').filter((n) => n.file && (roles !== 'roles' || !n.path.includes('/'))).map((n) => n.path);
   const stored = { projects: projectNotes(vault), people: people.filter((p) => !mergedAway(join(vault, 'people', p))) };
+  const all = { projects: projectShaped(vault), people };
   const planned = new Map();
   const resolve = (dir, name, path) => {
-    const own = path.slice(dir.length + 1);
-    const same = stored[dir].filter((p) => basename(p, '.md').normalize('NFC') === name.normalize('NFC'));
-    if (!stored[dir].includes(own) && same.length > 1) throw new Error(`${path} names ${same.map((p) => `${dir}/${p}`).join(' and ')}: name the note by its path`);
-    const at = stored[dir].includes(own) ? own : named(stored[dir], name);
+    const nfc = (s) => s.normalize('NFC');
+    const given = path.slice(dir.length + 1);
+    const own = (list) => list.find((p) => p === given) ?? list.find((p) => nfc(p) === nfc(given));
+    const same = stored[dir].filter((p) => nfc(basename(p, '.md')) === nfc(name));
+    if (!own(stored[dir]) && same.length > 1) throw new Error(`${path} names ${same.map((p) => `${dir}/${p}`).join(' and ')}: name the note by its path`);
+    const at = own(stored[dir]) ?? named(stored[dir], name) ?? own(all[dir]) ?? named(all[dir], name);
     const key = `${dir}/${name.normalize('NFC')}`;
     const note = at ? `${dir}/${at}` : planned.get(key) ?? path;
     planned.set(key, note);
