@@ -2,7 +2,7 @@
 
 second-brain is a local Markdown vault for your work, kept by your coding agent. The agent files notes, tasks, people and follow-ups into it, so nothing gets lost and the right people see what you do.
 
-It is one plugin for Claude Code, Codex and Antigravity. It installs alone and never requires the [CedarLoom](https://github.com/CedarLoom/cedarloom) plugins.
+It is one plugin for Claude Code, Codex, Antigravity and Copilot CLI. It installs alone and never requires the [CedarLoom](https://github.com/CedarLoom/cedarloom) plugins.
 
 [Use cases](#use-cases) shows what you say, what the agent files and what comes back later.
 
@@ -151,7 +151,7 @@ Private or sensitive use, such as health, finances or hiring notes, belongs in a
 ## Requirements
 
 - [Node.js](https://nodejs.org/) 22 or later on the PATH. Check with `node --version`. The scripts use Node.js alone. Only the optional Obsidian round of setup installs anything, and only after your yes.
-- Claude Code, Codex or Antigravity (`agy` 1.5.25 or later, which sends `rootConversationId` to hooks).
+- Claude Code, Codex, Antigravity (`agy` 1.5.25 or later, which sends `rootConversationId` to hooks) or Copilot CLI (1.0.115 or later, which ends a `copilot -p` run with one session end and a session closed before its first prompt with none).
 
 ## Install
 
@@ -181,9 +181,18 @@ agy plugin install https://github.com/CedarLoom/second-brain
 
 Then start a new conversation.
 
+### Copilot CLI
+
+```sh
+copilot plugin marketplace add CedarLoom/second-brain
+copilot plugin install second-brain@second-brain
+```
+
+Then start a new session.
+
 ## First use
 
-Run the brain-setup skill: `/second-brain:brain-setup` in Claude Code, `$brain-setup` in Codex or `/brain-setup` in Antigravity. This basic setup asks only for the vault folder, suggesting `~/second-brain`, and whether skills may use the web, and switches on the packs marked `setup: on`. It then names the rounds that the full setup adds.
+Run the brain-setup skill: `/second-brain:brain-setup` in Claude Code and Copilot CLI, `$brain-setup` in Codex or `/brain-setup` in Antigravity. This basic setup asks only for the vault folder, suggesting `~/second-brain`, and whether skills may use the web, and switches on the packs marked `setup: on`. It then names the rounds that the full setup adds.
 
 On a first setup, add `full` to the command (`/second-brain:brain-setup full`, `$brain-setup full` or `/brain-setup full`) to run every round. It asks, one round at a time, for:
 
@@ -256,7 +265,7 @@ On macOS the vault may not be under `~/Desktop` or `~/Documents`. macOS privacy 
 
 ## Commands
 
-| Claude Code | Codex | Antigravity | Does |
+| Claude Code, Copilot CLI | Codex | Antigravity | Does |
 |---|---|---|---|
 | `/second-brain:brain-setup [full]` | `$brain-setup [full]` | `/brain-setup [full]` | Sets up or changes your second brain. The basic setup asks only for the vault folder and whether skills may use the web, and switches on the default packs; `full` runs every round: the vault folder, the packs and their setup, your employer's rules and review criteria, your rules, and Obsidian |
 | `/second-brain:employer` | `$employer` | `/employer` | Reads the company documents you name (file, URL or pasted text) and notes, with sources, the employer rules in `rules.md` and your review criteria in `goals.md`. A rerun shows what changed and writes after your yes |
@@ -398,13 +407,14 @@ When an agent session ends, or on Antigravity after the first turn that finds th
 }
 ```
 
-`project` is the name of the folder the session ran in, or `null` when the agent names no folder. `transcript_path` is `null` when the agent gives no transcript path at session end. The daily run then looks for the transcript where the agent keeps it: Claude Code in `~/.claude/projects/`, Codex in `~/.codex/sessions/` and `~/.codex/archived_sessions/` (or `CLAUDE_CONFIG_DIR` and `CODEX_HOME` when set). The rules screen matches such a pointer with the path it finds. The pointer copies nothing from the transcript. Without a config the plugin writes nothing. `sessions` in the [config](#config) turns the pointers off or limits them to listed folders.
+`project` is the name of the folder the session ran in, or `null` when the agent names no folder. `transcript_path` is `null` when the agent gives no transcript path at session end. The daily run then looks for the transcript where the agent keeps it: Claude Code in `~/.claude/projects/`, Codex in `~/.codex/sessions/` and `~/.codex/archived_sessions/` (or `CLAUDE_CONFIG_DIR` and `CODEX_HOME` when set). For other agents it finds none, so their pointers name only the session, project and time. The rules screen matches such a pointer with the path it finds. The pointer copies nothing from the transcript. Without a config the plugin writes nothing. `sessions` in the [config](#config) turns the pointers off or limits them to listed folders.
 
 Every agent runs the same hook, `node hooks/hook.mjs --host <name> start|end`, with its JSON payload on standard input. It reads the session id from `session_id`, `sessionId`, `conversation_id` or `conversationId`, and the transcript path from `transcript_path` or `transcriptPath`. Each agent fires the hook in its own way:
 
 - Claude Code: the `SessionEnd` hook, when the session exits or is cleared.
 - Codex: the `SessionEnd` hook, when Codex closes, when a conversation is archived or deleted, or after 30 idle minutes with no client showing it. Codex runs a plugin's hooks only after you trust them with `/hooks`.
 - Antigravity: the `Stop` hook, at the end of the first turn of a conversation that finds the vault. Antigravity has no session end event, so `ended_at` is the time of that turn, and the transcript goes on after it. Later turns and the conversation's subagents write nothing, also once the daily run has moved the pointer out of `inbox/`. To know which conversations already have a pointer, the plugin keeps one empty file per conversation in `antigravity/` in the config folder.
+- Copilot CLI: the `sessionEnd` hook, when the session exits or is cleared, and once at the end of a `copilot -p` run. Copilot CLI gives no transcript path, so `transcript_path` is `null`. A resumed session leaves one more pointer when it ends, and a session closed before its first prompt leaves none. With Copilot CLI's session sandbox on, the hooks run inside it: without read access to the config folder and write access to the vault, a session gets no vault context and leaves no pointer.
 
 ## Config
 

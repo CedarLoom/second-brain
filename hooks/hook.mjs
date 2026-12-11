@@ -6,8 +6,10 @@ import { isHost, onSessionEnd, onSessionStart } from './core.mjs';
 
 // Hosts that differ from Claude Code's shape. Antigravity takes context as an injected system message, has no session end
 // and runs its end hook on Stop after every turn, whose output requires a decision; any value but "continue" lets it stop.
+// Copilot CLI reads only additionalContext from a session start's output.
 const HOSTS = {
   antigravity: { context: (line) => ({ injectSteps: [{ systemMessage: { systemMessage: line } }] }), ended: '{"decision":"stop"}', once: true },
+  copilot: { context: (line) => ({ additionalContext: line }) },
 };
 
 // The session the payload names, in one form for every host.
