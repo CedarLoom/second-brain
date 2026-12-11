@@ -6,7 +6,8 @@
 //   node scripts/vault.mjs templates [add|remove <id>]   list the template packs, or switch one on or off
 //   node scripts/vault.mjs inbox <project|general> <file|folder>...   copy the files into inbox/<project>/ or inbox/general/, print each path
 //   node scripts/vault.mjs inbox <project|general> --text   save standard input there as <date>.md, print its path
-import { closeSync, constants, copyFileSync, existsSync, fchmodSync, futimesSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
+//   node scripts/vault.mjs exports   copy the files of the configured exports folder into the inbox, move them to its _done/
+import { closeSync, constants, copyFileSync, existsSync, fchmodSync, fstatSync, futimesSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -135,21 +136,21 @@ export function realPath(p) {
   }
 }
 
-// Returns the absolute vault path, or throws with the reason it is refused.
-export function checkVaultPath(raw) {
-  if (typeof raw !== 'string' || !raw.trim()) throw new Error('the vault path must be a non-empty string');
+// Returns the absolute path of the vault, or of the folder `what` names, or throws with the reason it is refused.
+export function checkVaultPath(raw, what = 'vault') {
+  if (typeof raw !== 'string' || !raw.trim()) throw new Error(`the ${what} path must be a non-empty string`);
   const p = expand(raw.trim());
-  if (!isAbsolute(p)) throw new Error(`the vault path must be absolute or start with ~/: ${raw}`);
+  if (!isAbsolute(p)) throw new Error(`the ${what} path must be absolute or start with ~/: ${raw}`);
   const vault = resolve(p);
   const up = relative(vault, homedir());
-  if (!up.startsWith('..') && !isAbsolute(up)) throw new Error(`the vault must be a folder of its own, not your home folder or one above it: ${raw}`);
+  if (!up.startsWith('..') && !isAbsolute(up)) throw new Error(`the ${what} must be a folder of its own, not your home folder or one above it: ${raw}`);
   if (process.platform === 'darwin') {
     // shortcut: compares case-insensitively as APFS does by default (~/documents is ~/Documents); a case-sensitive volume gets a needless refusal.
     const real = realPath(vault).toLowerCase();
     for (const name of ['Desktop', 'Documents']) {
       const blocked = realPath(join(homedir(), name)).toLowerCase();
       if (real === blocked || real.startsWith(blocked + sep)) {
-        throw new Error(`the vault may not be under ~/${name}: macOS privacy protection blocks scheduled jobs there, so they could not read or write the vault`);
+        throw new Error(`the ${what} may not be under ~/${name}: macOS privacy protection blocks scheduled jobs there, so they could not read or write the ${what}`);
       }
     }
   }
@@ -180,7 +181,22 @@ export function loadConfig() {
   if (!['names', 'roles'].includes(people)) throw new Error(`${file}: people must be "names" or "roles"`);
   const dashboard = config.dashboard === undefined ? 'on' : config.dashboard;
   if (!['on', 'off'].includes(dashboard)) throw new Error(`${file}: dashboard must be "on" or "off"`);
-  return { ...config, vault: checkVaultPath(config.vault), thresholds, templates, people, dashboard, sessions: checkSessions(config.sessions, file) };
+  const vault = checkVaultPath(config.vault);
+  const exports = config.exports === undefined ? undefined : checkExports(config.exports, vault);
+  return { ...config, vault, thresholds, templates, people, dashboard, sessions: checkSessions(config.sessions, file), exports };
+}
+
+// The exports folder, refused as a vault path is, and where it holds the vault or the config folder or lies in one:
+// a topic folder could then be a vault folder, and its notes would move.
+function checkExports(raw, vault) {
+  const dir = checkVaultPath(raw, 'exports folder');
+  // Compared as the macOS check above compares, since the volume folds letter case there.
+  const key = (p) => (process.platform === 'darwin' ? realPath(p).normalize('NFC').toLowerCase() : realPath(p));
+  const [e, ...others] = [dir, vault, homeDir()].map(key);
+  if (others.some((o) => e === o || e.startsWith(o + sep) || o.startsWith(e + sep))) {
+    throw new Error(`the exports folder may not hold the vault or the config folder, or lie in one: ${raw}`);
+  }
+  return dir;
 }
 
 // Which sessions leave a pointer: undefined for all, 'off' for none, or { allow } with the absolute folders they must run in.
@@ -328,6 +344,8 @@ export function writeNew(dest, data, like) {
 // Whether an inbox folder is skipped/ or general/, in any case: macOS volumes fold case, so inbox/Skipped/ is the same folder there.
 export const isSkipped = (name) => name.toLowerCase() === 'skipped';
 export const isGeneral = (name) => name.toLowerCase() === 'general';
+// Whether a name is refused as an inbox folder: no name, a path, a dot-name, skipped/, or general/ in another case.
+const badFolder = (f) => typeof f !== 'string' || !f || /[/\\]/.test(f) || f.startsWith('.') || isSkipped(f) || (isGeneral(f) && f !== 'general');
 
 // The project note's file name as stored in projects/, exactly or else up to Unicode normalization; undefined when none.
 export function projectNote(vault, name) {
@@ -342,8 +360,7 @@ export function projectNote(vault, name) {
 // Yields each saved path, or the Error of an item that failed, so the rest go on; a bad inbox folder throws before any copy.
 export function* inbox(folder, srcs) {
   const vault = configuredVault();
-  const bad = typeof folder !== 'string' || !folder || /[/\\]/.test(folder) || folder.startsWith('.') || isSkipped(folder) || (isGeneral(folder) && folder !== 'general');
-  if (bad) throw new Error(`the inbox folder must be general or a project name: ${folder}`);
+  if (badFolder(folder)) throw new Error(`the inbox folder must be general or a project name: ${folder}`);
   // The note's name as stored, so the folder is named as the note is.
   const note = folder === 'general' ? null : projectNote(vault, folder);
   if (note === undefined) throw new Error(`no project note projects/${folder}.md: save into general instead`);
@@ -399,17 +416,124 @@ function save(vault, dir, name, write) {
   }
 }
 
+// A file of an exports topic is filed once it is unchanged this long, so a file still being written waits for the next run.
+const SETTLED_MS = 60000;
+const q = JSON.stringify;
+
+// Files the configured exports folder, which another assistant writes: each .md or .txt file of exports/<topic>/ is saved
+// as a new file in inbox/<topic>/ when the topic has a project note, else in inbox/general/, then moved to
+// exports/_done/<topic>/. Last, topics.txt there lists the project names. Whoever writes the folder is not trusted: no symlink
+// is followed, and nothing there is deleted or overwritten but topics.txt. Yields one line per file, or the Error of a file
+// that stays, so the rest go on; without an exports folder in the config it yields nothing, and a missing one throws.
+export function* fileExports(now = Date.now()) {
+  const root = loadConfig()?.exports;
+  if (!root) return;
+  const vault = configuredVault();
+  if (!statSync(root, { throwIfNoEntry: false })?.isDirectory()) {
+    throw new Error(`the exports folder ${root} is missing or not a folder: it may be moved or on a drive that is not mounted`);
+  }
+  const topics = readdirSync(root, { withFileTypes: true }).filter((e) => e.isDirectory() && !e.name.startsWith('.') && e.name.toLowerCase() !== '_done');
+  for (const topic of topics.map((e) => e.name).sort()) {
+    try {
+      const from = join(root, topic);
+      const at = lstatSync(from);
+      const note = badFolder(topic) ? undefined : projectNote(vault, topic);
+      const dir = join(vault, 'inbox', note ? note.slice(0, -3) : 'general');
+      for (const e of readdirSync(from, { withFileTypes: true }).filter((f) => !f.name.startsWith('.')).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+        const src = join(from, e.name);
+        // A control character would split the printed line, and the daily plan refuses such a name.
+        if (!e.isFile() || !/\.(md|txt)$/i.test(e.name) || /[\0-\x1f\x7f]/.test(e.name)) yield `left ${q(src)}`;
+        else {
+          try {
+            yield fileExport(vault, root, topic, from, at, src, dir, now);
+          } catch (err) {
+            yield new Error(`${q(src)} stays: ${err.message}`);
+          }
+        }
+      }
+    } catch (err) {
+      yield err;
+    }
+  }
+  yield `wrote ${q(writeTopics(root, vault))}`;
+}
+
+// The real folder of the path, created when missing; a symlink there throws, so no move leaves the exports folder.
+function realFolder(dir) {
+  try {
+    mkdirSync(dir);
+  } catch (e) {
+    if (e.code !== 'EEXIST') throw e;
+  }
+  if (!lstatSync(dir).isDirectory()) throw new Error(`not a folder: ${dir}`);
+  return dir;
+}
+
+// Copies one exports file into the inbox folder, then moves it to _done/<topic>/. Copy first, so a failed move leaves the
+// original, and the copy that the next run makes is archived unread as a duplicate.
+function fileExport(vault, root, topic, from, at, src, dir, now) {
+  const done = realFolder(join(realFolder(join(root, '_done')), topic));
+  // shortcut: the topic folder is checked against its listing before the open and the move, not held open; a writer that swaps
+  // it for a symlink between a check and the call it guards can still redirect that call. Upgrade with a descriptor-relative API.
+  const same = (p, s) => {
+    const n = lstatSync(p);
+    if (n.dev !== s.dev || n.ino !== s.ino) throw new Error('changed while filed');
+  };
+  same(from, at);
+  const fd = openSync(src, constants.O_RDONLY | constants.O_NOFOLLOW);
+  let stats;
+  let data;
+  try {
+    stats = fstatSync(fd);
+    if (!stats.isFile()) throw new Error('not a regular file');
+    if (now - stats.mtimeMs < SETTLED_MS) return `left ${q(src)}: changed within the last minute`;
+    data = readFileSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+  if (data.length !== stats.size) throw new Error('changed while read');
+  const dest = save(vault, dir, basename(src), (tmp) => writeNew(tmp, data, stats));
+  if (dest instanceof Error) throw dest;
+  same(from, at);
+  same(src, stats);
+  return `copied ${q(src)} to ${q(dest)}, moved it to ${q(moveInto(src, done))}`;
+}
+
+// Writes the project names, one per line, to topics.txt in the exports folder, through a new temporary file and a rename,
+// so a reader never sees half a list and no planted file is written through. Returns its path.
+function writeTopics(root, vault) {
+  const names = readdirSync(join(vault, 'projects'), { withFileTypes: true })
+    .filter((e) => e.isFile() && e.name.endsWith('.md'))
+    .map((e) => e.name.slice(0, -3))
+    .filter((n) => !badFolder(n) && !isGeneral(n) && !/[\0-\x1f\x7f]/.test(n))
+    .sort();
+  const file = join(root, 'topics.txt');
+  const tmp = join(root, `.topics.txt.${process.pid}.tmp`);
+  try {
+    writeFileSync(tmp, names.map((n) => `${n}\n`).join(''), { flag: 'wx' });
+    renameSync(tmp, file);
+  } catch (e) {
+    rmSync(tmp, { force: true });
+    throw e;
+  }
+  return file;
+}
+
+// Prints each line as soon as it is made, so a run cut short still shows what it did; an Error goes to stderr and sets exit 1.
+function print(results) {
+  for (const r of results) {
+    if (r instanceof Error) {
+      console.error(`second-brain: ${r.message}`);
+      process.exitCode = 1;
+    } else console.log(r);
+  }
+}
+
 function main([command, flag, value, ...rest]) {
   if (command === 'inbox' && flag && value && !(value === '--text' ? rest.length : rest.includes('--text'))) {
-    // Each path as soon as it is saved, so a run cut short still shows what it saved.
-    for (const r of inbox(flag, value === '--text' ? undefined : [value, ...rest])) {
-      if (r instanceof Error) {
-        console.error(`second-brain: ${r.message}`);
-        process.exitCode = 1;
-      } else console.log(r);
-    }
-    return undefined;
+    return print(inbox(flag, value === '--text' ? undefined : [value, ...rest]));
   }
+  if (command === 'exports' && flag === undefined) return print(fileExports());
   const offlineInit = command === 'init' && rest.length === 1 && rest[0] === '--offline';
   if (rest.length && !offlineInit) throw new Error(`unexpected arguments: ${rest.join(' ')}`);
   if (command === 'init' && flag === '--vault' && value) return init(value, offlineInit);
@@ -419,7 +543,7 @@ function main([command, flag, value, ...rest]) {
   }
   if (command === 'offline' && ['on', 'off'].includes(flag) && !value) return offline(flag);
   if (command === 'templates' && (flag === undefined || (['add', 'remove'].includes(flag) && value))) return templates(flag, value);
-  throw new Error('usage: vault.mjs init --vault <path> [--offline] | vault.mjs ensure [--online] | vault.mjs offline <on|off> | vault.mjs templates [add <id> | remove <id>] | vault.mjs inbox <project|general> <file|folder>... | vault.mjs inbox <project|general> --text');
+  throw new Error('usage: vault.mjs init --vault <path> [--offline] | vault.mjs ensure [--online] | vault.mjs offline <on|off> | vault.mjs templates [add <id> | remove <id>] | vault.mjs inbox <project|general> <file|folder>... | vault.mjs inbox <project|general> --text | vault.mjs exports');
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
