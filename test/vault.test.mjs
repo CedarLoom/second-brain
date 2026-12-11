@@ -236,11 +236,15 @@ test('exports files each topic into its project folder or general/, moves the or
   writeFileSync(join(ex, 'web-shop/fresh.md'), 'still being written');
   chmodSync(join(ex, 'web-shop/2026-12-10-cart.md'), 0o777);
   exported(join(ex, 'x\ny/g.md'), 'G');
+  // The daily plan trims a leading space, so it could not name the copy in inbox/ api/.
+  writeFileSync(join(vault, 'projects/ api.md'), '# api\n');
+  exported(join(ex, ' api/h.md'), 'H');
 
   const r = run(script, ['exports'], home);
   assert.equal(r.status, 0, r.stderr);
   const line = (src, dest, done) => `copied "${join(ex, src)}" to "${join(vault, 'inbox', dest)}", moved it to "${join(ex, '_done', done)}"`;
   assert.equal(r.stdout, [
+    `left "${join(ex, ' api')}"`,
     line('Skipped/d.md', 'general/d.md', 'Skipped/d.md'),
     line('general/c.md', 'general/c.md', 'general/c.md'),
     line('unknown/2026-12-10-b.TXT', 'general/2026-12-10-b.TXT', 'unknown/2026-12-10-b.TXT'),
@@ -259,6 +263,7 @@ test('exports files each topic into its project folder or general/, moves the or
   assert.deepEqual(readdirSync(join(ex, 'web-shop')).sort(), ['.hidden.md', 'fresh.md', 'link.md', 'scan.pdf']);
   assert.deepEqual(readdirSync(join(ex, 'unknown')), []);
   assert.deepEqual(readdirSync(join(ex, 'x\ny')), ['g.md']);
+  assert.deepEqual(readdirSync(join(ex, ' api')), ['h.md']);
   assert.equal(readFileSync(join(ex, '_done/web-shop/2026-12-10-cart.md'), 'utf8'), 'Cart limits\n');
   assert.deepEqual(readdirSync(join(ex, '_done')).sort(), ['Skipped', 'general', 'old', 'unknown', 'web-shop']);
   assert.equal(readFileSync(join(ex, '_done/old/e.md'), 'utf8'), 'E');
@@ -318,10 +323,11 @@ test('an exports file that cannot be copied stays where it is, and a symlinked _
   assert.deepEqual(readdirSync(join(vault, 'inbox/web-shop')), ['a.md']);
 });
 
-test('an exports folder that holds or lies in the vault or the config folder, or is missing, changes nothing; none set prints nothing', () => {
+test('an exports folder that holds or lies in the vault or the config folder, is the home folder through a symlink, or is missing, changes nothing; none set prints nothing', () => {
   for (const [path, message] of [['~/brain/exports', /may not hold the vault/], ['~/brain', /may not hold the vault/], ['~/.config', /may not hold the vault/],
-    ['~', /a folder of its own/], ['exports', /must be absolute/], ['~/missing', /is missing or not a folder/]]) {
+    ['~', /a folder of its own/], ['~/home-link', /a folder of its own/], ['exports', /must be absolute/], ['~/missing', /is missing or not a folder/]]) {
     const home = exportsHome(path);
+    symlinkSync(home, join(home, 'home-link'));
     exported(join(home, 'brain/exports/web-shop/a.md'), 'A');
     const r = run(script, ['exports'], home);
     assert.equal(r.status, 1, path);

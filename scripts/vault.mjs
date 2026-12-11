@@ -191,7 +191,10 @@ function checkExports(raw, vault) {
   const dir = checkVaultPath(raw, 'exports folder');
   // Compared as the macOS check above compares, since the volume folds letter case there.
   const key = (p) => (process.platform === 'darwin' ? realPath(p).normalize('NFC').toLowerCase() : realPath(p));
-  const [e, ...others] = [dir, vault, homeDir()].map(key);
+  const [e, home, ...others] = [dir, homedir(), vault, homeDir()].map(key);
+  // checkVaultPath compares the path as written, so a symlink to the home folder or to / passes it.
+  const up = relative(e, home);
+  if (!up.startsWith('..') && !isAbsolute(up)) throw new Error(`the exports folder must be a folder of its own, not your home folder or one above it: ${raw}`);
   if (others.some((o) => e === o || e.startsWith(o + sep) || o.startsWith(e + sep))) {
     throw new Error(`the exports folder may not hold the vault or the config folder, or lie in one: ${raw}`);
   }
@@ -419,6 +422,8 @@ function save(vault, dir, name, write) {
 const SETTLED_MS = 60000;
 const q = JSON.stringify;
 const CONTROL = /[\0-\x1f\x7f]/;
+// A control character would split a printed line, and the daily plan refuses it; the plan trims a leading space away.
+const badTopic = (n) => CONTROL.test(n) || /^\s/.test(n);
 const sameFile = (a, b) => a.dev === b.dev && a.ino === b.ino;
 
 // Files the configured exports folder, which another assistant writes: each .md or .txt file of exports/<topic>/ is saved
@@ -440,8 +445,7 @@ export function* fileExports(now = Date.now()) {
     const topics = readdirSync(root, { withFileTypes: true }).filter((e) => e.isDirectory() && !e.name.startsWith('.') && e.name.toLowerCase() !== '_done');
     for (const topic of topics.map((e) => e.name).sort()) {
       const from = join(root, topic);
-      // A control character would split the printed line, and the daily plan refuses such a name.
-      if (CONTROL.test(topic)) {
+      if (badTopic(topic)) {
         yield `left ${q(from)}`;
         continue;
       }
@@ -551,7 +555,7 @@ function writeTopics(root, vault) {
   const names = readdirSync(join(vault, 'projects'), { withFileTypes: true })
     .filter((e) => e.isFile() && e.name.endsWith('.md'))
     .map((e) => e.name.slice(0, -3))
-    .filter((n) => !badFolder(n) && !isGeneral(n) && n.toLowerCase() !== '_done' && !CONTROL.test(n))
+    .filter((n) => !badFolder(n) && !isGeneral(n) && n.toLowerCase() !== '_done' && !badTopic(n))
     .sort();
   const file = join(root, 'topics.txt');
   const tmp = join(root, `.topics.txt.${process.pid}.${Date.now()}.tmp`);
