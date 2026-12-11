@@ -24,29 +24,26 @@ Breaking changes are allowed. The guiding rule from both repos' AGENTS.md applie
 | Option | Versioning/releases | Duplication | Install | Verdict |
 |---|---|---|---|---|
 | 1. Two repos, shared backend package | two trains + a shared package to version | schema copied or depended on | two plugins | Ongoing cross-repo coordination for a single maintainer |
-| 2. Merge into one repo, one plugin | one train | none | one plugin | Loses track-record's standalone audience |
+| 2. Merge into one repo, one plugin | one train | none | one plugin | No packages: hosts without the plugin get no CLI or MCP server through npm |
 | 3. Core + domain packages in one repo | one train, packages versioned together | none | one plugin + optional packages | Good |
 | 4. second-brain core, track-record as plugin | two trains | plugin depends on core version | two plugins | Same as 1 |
 | 5. New repo replacing both | new history, redirects | none | one plugin | Costs the second-brain name, stars, issues for no gain |
 
-**Decision: 3, with a generated distribution for track-record.** second-brain becomes the monorepo (no new repository: its name already describes the product, its issues and history carry over). track-record keeps its repo, README, releases and website page, but its contents are produced by the monorepo's release workflow:
-
-- `skills/career/` is copied into `track-record/skills/track-record/` with a `standalone` reference that explains the vault-less mode.
-- Standalone mode (claude.ai upload, `~/.agents/skills` without the plugin) keeps working by the existing "where no folder persists, return entries in a code block" path; with a shell but no vault, it calls `npx @cedarloom/second-brain init --minimal` to create a minimal vault (goals.md + daily/) and writes achievements there. One format everywhere.
+**Decision: 3.** second-brain becomes the monorepo (no new repository: its name already describes the product, its issues and history carry over). Career tracking lives only in second-brain: no standalone track-record package or distribution exists, and the `CedarLoom/track-record` repository gets archived.
 
 Consequences:
 
 | Area | Effect |
 |---|---|
-| Versioning | one version for all packages (release-please manifest mode); the track-record distribution carries the same version |
-| Releases | one release workflow publishes npm packages (`@cedarloom/second-brain` CLI/MCP), plugin marketplaces, and pushes the generated track-record tree via a PR to that repo |
+| Versioning | one version for all packages (release-please manifest mode) |
+| Releases | one release workflow publishes npm packages (`@cedarloom/second-brain` CLI/MCP) and plugin marketplaces |
 | Dependencies | runtime: `yaml`, `zod`, MCP SDK, Fastify (server only), React stack (ui only); `node:sqlite` built in |
 | Installation | plugin install unchanged for Claude Code/Codex/Antigravity/Copilot CLI; `npx @cedarloom/second-brain` for CLI/MCP; Hermes: MCP config + skills dir |
 | User configuration | one config; `TRACK_RECORD_HOME` read once by the importer, then ignored |
 | Agent compatibility | improves: MCP + skills work in OpenCode, Cursor and Hermes without per-host code |
-| Documentation | one docs site section; track-record README becomes a short page pointing to the career capability |
+| Documentation | one docs site section |
 | Testing | one Vitest suite + golden vaults; evals merged under `evals/` with one runner |
-| Distribution | plugin marketplaces, npm, track-record release zip, `npx skills add` |
+| Distribution | plugin marketplaces, npm, `npx skills add` |
 | Maintenance | one CI, one dependency set, one Dependabot config |
 
 ## 3. Data migration
@@ -94,7 +91,7 @@ Rollback: every step is one git commit in the vault; `git revert <commit>` resto
 
 | Item | Decision |
 |---|---|
-| `track-record` repo | keep as generated distribution; archive only if the standalone audience disappears |
+| `track-record` repo | archive |
 | `criteria.md` | removed after import |
 | `nudge.sh`, `antigravity.sh` | removed |
 | Gemini CLI support | already replaced by Antigravity (#36) |

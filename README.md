@@ -35,7 +35,7 @@ The agent adds a win under `## Wins` in `projects/billing-page.md`, or in `daily
 - 2026-12-09 Shipped the new billing page [kind:: delivery] [effect:: support tickets down a third] [seen:: Riya Patel] [criterion:: Customer impact] (source: chat)
 ```
 
-Later, "/second-brain:ask what did I ship this half?" lists the wins of the half, each with its note. The weekly review lists the week's wins, asks for the effect of older wins and names goals without a recent win. "Brag document for 2026" builds one in the reply and stores it nowhere. [CedarLoom/track-record#13](https://github.com/CedarLoom/track-record/issues/13) turns the wins into candidate entries.
+Later, "/second-brain:ask what did I ship this half?" lists the wins of the half, each with its note. The weekly review lists the week's wins, asks for the effect of older wins and names goals without a recent win. "Brag document for 2026" builds one in the reply and stores it nowhere.
 
 Forbid in `rules.md` (`## Employer rules` or `## Your rules`): for example, revenue figures in a win.
 

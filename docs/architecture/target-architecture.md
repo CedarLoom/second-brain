@@ -24,7 +24,7 @@ Labels used throughout: **[existing]** shipped today, **[verified]** an external
 7. **UI is optional and layered** (research-and-comparison.md §5): Obsidian (Bases, Tasks) for editing; the existing static dashboard for zero-install views; an optional local web app with entity pages, kanban with write-back, timeline and a relationship graph, embeddable in the CedarLoom app.
 8. **Adopt, don't build**: Hermes (runtime), Obsidian (editor), MCP and Agent Skills (interfaces), SQLite FTS5 (search), Cytoscape.js (graph), Chart.js (charts, already vendored). **Do not operate** Khoj, Graphiti, Letta, Mem0 or a vector database in the core design; each has a named revisit trigger in research-and-comparison.md.
 
-Repository result: `CedarLoom/second-brain` becomes a pnpm TypeScript monorepo holding the core, index, CLI, MCP server, optional UI, all skills (including the career skills) and host adapters. `CedarLoom/track-record` becomes a **generated distribution** of the career skills for standalone use (claude.ai upload, `~/.agents/skills`), built from the monorepo on release, with no logic of its own.
+Repository result: `CedarLoom/second-brain` becomes a pnpm TypeScript monorepo holding the core, index, CLI, MCP server, optional UI, all skills (including the career skills) and host adapters. Career tracking lives only there: no standalone track-record package or distribution exists, and the `CedarLoom/track-record` repository gets archived.
 
 ---
 
@@ -287,7 +287,7 @@ Packs stay as the switch for *what* is filed (worklog, crm, commitments, where, 
 
 ### 5.9 Repository strategy
 
-**Decision: option 3 + 4 combined: one product repo with a core and capability packages; track-record becomes a generated distribution.** Rationale and consequences are in [migration-plan.md](migration-plan.md) §2. In short: one schema, one release train, one test suite, one set of host manifests; the standalone track-record audience (claude.ai upload, plain skill folder) keeps its install paths because the release workflow publishes the career skill bundle to the track-record repo.
+**Decision: option 3: one product repo with a core and capability packages; the track-record repository gets archived.** Rationale and consequences are in [migration-plan.md](migration-plan.md) §2. In short: one schema, one release train, one test suite, one set of host manifests.
 
 ### 5.10 Technology stack
 
@@ -327,7 +327,6 @@ second-brain/
 ├── packs/             pack metadata + prose judgement rules (worklog, crm, commitments, where, research, career)
 ├── hosts/             thin adapters: claude-code, codex, antigravity, copilot-cli, opencode, cursor, hermes
 │                      (manifests, hook JSON, MCP config snippets, guard hook)
-├── dist-templates/    templates for generated distributions (track-record standalone skill)
 ├── evals/             skill evals (merged second-brain + track-record), fixtures vaults
 ├── docs/              architecture (this folder), user docs, design
 └── test/              cross-package integration tests (golden vaults)
@@ -352,7 +351,7 @@ Detailed in [migration-plan.md](migration-plan.md) and [implementation-roadmap.m
 2. Core write gateway (ids, rules screen, audit, git) + `sb` CLI; skills switched to CLI calls
 3. Index + search/related/timeline; `ask` on search
 4. MCP server + scopes + vault guard hook; host adapters regenerated
-5. Career merge: schema extension, `sb import track-record`, career skills, generated track-record distribution
+5. Career merge: schema extension, `sb import track-record`, career skills
 6. Dashboard on the index; optional UI app with kanban write-back and graph; CedarLoom app embedding
 7. Hermes adapter (#127 replacement), recipes for capture, cron, webhooks
 8. Research claims, maintenance rollups (#102), optional semantic search
