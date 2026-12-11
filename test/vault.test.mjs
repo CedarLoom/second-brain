@@ -498,6 +498,7 @@ test('a pointer written without a transcript path is completed by the daily reso
   const pointers = Object.fromEntries(before.filter(([f]) => f.startsWith('session-')).map(([f, text]) => [JSON.parse(text).session_id, [f, JSON.parse(text)]]));
   for (const [, p] of Object.values(pointers)) assert.equal(p.transcript_path, null);
   const r = run(daily, ['transcripts'], home);
+  chmodSync(join(home, '.codex/sessions/2026/12/10'), 0o700);
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(r.stdout.trim().split('\n').map((l) => JSON.parse(l)).sort(), [
     [pointers.a1[0], claude],
@@ -505,7 +506,6 @@ test('a pointer written without a transcript path is completed by the daily reso
     [pointers.x2[0], archived],
   ].sort());
   assert.deepEqual(readdirSync(inbox).sort().map((f) => [f, readFileSync(join(inbox, f), 'utf8')]), before);
-  chmodSync(join(home, '.codex/sessions/2026/12/10'), 0o700);
 });
 
 // A vault at ~/brain whose config has the given sessions value.
