@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { closeSync, fstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, fstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, test } from 'vitest';
@@ -211,6 +211,19 @@ test('--json prints the data the page embeds and writes no file', () => {
   // The Obsidian links name the vault by its folder name, never by its path.
   assert.equal(data.vault, 'brain');
   assert.ok(!html.includes(home));
+});
+
+test('the Obsidian links name a linked vault by its link', () => {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'second-brain-')));
+  dirs.push(home);
+  mkdirSync(join(home, 'storage/id123'), { recursive: true });
+  symlinkSync(join(home, 'storage/id123'), join(home, 'Work'));
+  const env = { PATH: process.env.PATH, HOME: home, SECOND_BRAIN_HOME: join(home, 'config') };
+  const run = (script, args = []) => spawnSync(process.execPath, [join(root, 'scripts', script), ...args], { env, encoding: 'utf8' });
+  assert.equal(run('vault.mjs', ['init', '--vault', '~/Work']).status, 0);
+  const r = run('dashboard.mjs', ['--json']);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(JSON.parse(r.stdout).vault, 'Work');
 });
 
 test('each run appends its task counts to tasks.csv and the page shows the last counts of each week', () => {

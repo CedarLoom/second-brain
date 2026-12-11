@@ -11,7 +11,7 @@
 // outside a decision's or task's text. It inlines Chart.js from vendor/, scripts/dashboard-page.js, the CedarLoom tokens
 // and fonts of brand/ and scripts/dashboard.css, allows only them by hash or as data and loads nothing.
 import { createHash } from 'node:crypto';
-import { appendFileSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, lstatSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, isAbsolute, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { configPath, DUE, GROUPS, homeDir, isDate, levels, loadConfig, localDate, uncomment } from './vault.mjs';
@@ -344,7 +344,9 @@ function main(args) {
   const up = relative(realpathSync.native(config.vault), home);
   if (up.split(sep)[0] !== '..' && !isAbsolute(up)) throw new Error(`the config folder ${home} lies in the vault; the dashboard is written outside the vault only`);
   const today = localDate();
-  const data = { ...collect(config.vault, today, config.people === 'roles'), vault: basename(realpathSync.native(config.vault)) };
+  // Obsidian names a vault by the folder it opened: a linked vault by its link, any other by its name in the case on disk.
+  const vault = basename(lstatSync(config.vault).isSymbolicLink() ? config.vault : realpathSync.native(config.vault));
+  const data = { ...collect(config.vault, today, config.people === 'roles'), vault };
   // Done tasks carry no date, so the trend comes from the counts each run appends; --json shows today's row unwritten.
   const history = join(home, 'tasks.csv');
   const csv = read(history);

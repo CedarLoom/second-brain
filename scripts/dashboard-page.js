@@ -351,16 +351,20 @@
       const end = Math.min(monday(TODAY) - (6 - k) * 7 * DAY, TODAY);
       return overdueTasks.filter((t) => ms(t.due) < end).length;
     });
-    const winWeeks = Math.max(4, Math.ceil(state.period / 7));
+    // Every Monday week the period touches, so a win on its first day counts too.
+    const winWeeks = Math.max(4, Math.round((monday(TODAY) - monday(ms(since()))) / (7 * DAY)) + 1);
     const byDue = (what) => `${what} by due week, 8 weeks up to 2 weeks ahead. The vault keeps no history, so this estimates from due dates.`;
+    // Each tile's weekly series ends `ahead` weeks after this one; caption names it in its Show values table.
     const tiles = [
-      { label: 'Open tasks', icon: 'list', value: openTasks.length, note: `${openTasks.length - doing.length} to do, ${doing.length} doing`, spark: spark(openTrend, `Open tasks per week, ${plural(rows.length, 'week')}: ${openTrend.map((v) => v ?? 'no run').join(', ')}.`) },
-      { label: 'Doing', icon: 'play', value: doing.length, note: `in ${plural(new Set(doing.map((t) => t.j)).size, 'project')}`, spark: spark(weekly(doing.map((t) => t.due), 8, 2), byDue('Tasks in progress')) },
-      { label: 'Overdue', icon: 'clock', value: overdueTasks.length, danger: overdueTasks.length > 0, note: oldest ? `oldest due ${fmt(oldest)}` : 'all on time', spark: spark(overdueTrend, 'Tasks overdue today, counted by the week their due date passed, last 8 weeks.', overdueTasks.length ? 'danger' : null) },
-      { label: 'I owe', icon: 'out', value: owe.length, note: nextOwe ? `next due ${fmt(nextOwe)}` : 'nothing due', spark: spark(weekly(owe.map((c) => c.due), 8, 2), byDue('Commitments you owe')) },
-      { label: 'I wait for', icon: 'in', value: wait.length, note: waitLate ? chip('warn', 'alert', `${waitLate} past due`) : 'all on time', spark: spark(weekly(wait.map((c) => c.due), 8, 2), byDue('Commitments you wait for')) },
-      { label: 'Wins', icon: 'star', value: wins.length, note: periodName(), spark: spark(weekly(wins.map((w) => w.d), winWeeks), `Wins per week, last ${winWeeks} weeks.`) },
+      { label: 'Open tasks', icon: 'list', value: openTasks.length, note: `${openTasks.length - doing.length} to do, ${doing.length} doing`, series: openTrend, ahead: 0, caption: 'Open tasks per week', tip: `Open tasks per week, ${plural(rows.length, 'week')}: ${openTrend.map((v) => v ?? 'no run').join(', ')}.` },
+      { label: 'Doing', icon: 'play', value: doing.length, note: `in ${plural(new Set(doing.map((t) => t.j)).size, 'project')}`, series: weekly(doing.map((t) => t.due), 8, 2), ahead: 2, caption: 'Tasks in progress by due week', tip: byDue('Tasks in progress') },
+      { label: 'Overdue', icon: 'clock', value: overdueTasks.length, danger: overdueTasks.length > 0, note: oldest ? `oldest due ${fmt(oldest)}` : 'all on time', series: overdueTrend, ahead: 0, caption: 'Tasks overdue today by the week their due date passed', tip: 'Tasks overdue today, counted by the week their due date passed, last 8 weeks.' },
+      { label: 'I owe', icon: 'out', value: owe.length, note: nextOwe ? `next due ${fmt(nextOwe)}` : 'nothing due', series: weekly(owe.map((c) => c.due), 8, 2), ahead: 2, caption: 'Commitments you owe by due week', tip: byDue('Commitments you owe') },
+      { label: 'I wait for', icon: 'in', value: wait.length, note: waitLate ? chip('warn', 'alert', `${waitLate} past due`) : 'all on time', series: weekly(wait.map((c) => c.due), 8, 2), ahead: 2, caption: 'Commitments you wait for by due week', tip: byDue('Commitments you wait for') },
+      { label: 'Wins', icon: 'star', value: wins.length, note: periodName(), series: weekly(wins.map((w) => w.d), winWeeks), ahead: 0, caption: 'Wins per week', tip: `Wins per week, last ${winWeeks} weeks.` },
     ];
+    // The Monday that starts week i of a series of n weeks ending `ahead` weeks after this one.
+    const weekOf = (i, n, ahead) => fmt(iso(monday(TODAY) + (ahead - (n - 1 - i)) * 7 * DAY));
     const quiet = data.roles ? [] : byContact().filter((p) => daysSince(p) === null || daysSince(p) >= 14);
     const lede = [];
     if (overdueTasks.length) lede.push(plural(overdueTasks.length, 'overdue task'));
@@ -376,7 +380,17 @@
       el(
         'section',
         { class: 'grid tiles', 'aria-label': 'Summary' },
-        tiles.map((t) => el('div', { class: `card tile${t.danger ? ' is-danger' : ''}` }, el('div', { class: 'tile-label' }, icon(t.icon), t.label), el('div', { class: 'tile-value', text: String(t.value) }), el('div', { class: 'tile-note' }, t.note), t.spark)),
+        tiles.map((t) =>
+          el(
+            'div',
+            { class: `card tile${t.danger ? ' is-danger' : ''}` },
+            el('div', { class: 'tile-label' }, icon(t.icon), t.label),
+            el('div', { class: 'tile-value', text: String(t.value) }),
+            el('div', { class: 'tile-note' }, t.note),
+            spark(t.series, t.tip, t.danger ? 'danger' : null),
+            values(`tile-${t.icon}`, t.caption, ['Week of', t.label], t.series.map((v, i) => [weekOf(i, t.series.length, t.ahead), v ?? 'no run'])),
+          ),
+        ),
       ),
       el('div', { class: 'grid g-home' }, attention(quiet), el('div', { class: 'stack' }, trendCard(rows), winsCard(wins))),
     ];
@@ -1124,20 +1138,23 @@
     scrollTo(0, y);
   });
 
-  // The theme: the system's, until the reader picks one with the switch.
+  // The theme: the system's, until the reader picks the other one with the switch; switching back follows the system again.
   const isDark = () => (document.documentElement.dataset.theme ? document.documentElement.dataset.theme === 'dark' : dark.matches);
   function syncTheme() {
     const d = isDark();
-    const label = `Switch to ${d ? 'light' : 'dark'} theme`;
+    const label = d === dark.matches ? `Switch to ${d ? 'light' : 'dark'} theme` : `Follow the system theme (${d ? 'light' : 'dark'})`;
     document.documentElement.classList.toggle('is-dark', d);
     themeBtn.setAttribute('aria-label', label);
     themeBtn.title = label;
   }
   themeBtn.addEventListener('click', () => {
     const next = isDark() ? 'light' : 'dark';
-    document.documentElement.dataset.theme = next;
+    const system = next === (dark.matches ? 'dark' : 'light');
+    if (system) delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = next;
     try {
-      localStorage.setItem('sb-theme', next);
+      if (system) localStorage.removeItem('sb-theme');
+      else localStorage.setItem('sb-theme', next);
     } catch {
       // Without storage the choice lasts until the page reloads.
     }
