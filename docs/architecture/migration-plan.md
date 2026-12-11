@@ -9,7 +9,7 @@ Breaking changes are allowed. The guiding rule from both repos' AGENTS.md applie
 | Data formats | vault Markdown (front matter, Dataview inline fields, sections), `config.json`, `filed-hashes.txt`, `tasks.csv`, `daily-plan.json`, session pointer JSON | `wins/YYYY-MM.md` entry blocks, `digests/`, `case/`, `brag/`, `criteria.md`, `no-review-nudge` |
 | User config | `$SECOND_BRAIN_HOME/config.json` (vault, thresholds, templates, sessions, people, dashboard, offline, exports) | `TRACK_RECORD_HOME` env var |
 | Skills | ask, brain-setup, daily, dig, employer, ingest, poc, templates, weekly | track-record (8 modes in references/) |
-| Hooks | `hooks/core.mjs` + `hook.mjs --host`; Claude Code, Codex, Antigravity manifests | `nudge.sh`, `antigravity.sh`, Claude Code JSON |
+| Hooks | `hooks/core.mjs` + `hook.mjs --host`; Claude Code, Codex, Antigravity, Copilot CLI manifests | `nudge.sh`, `antigravity.sh`, Claude Code JSON |
 | Templates | `templates/core.md`, packs worklog/crm/commitments/where | `assets/win-template.md`, `criteria-template.md` |
 | Workflows | daily run (headless cron/launchd), weekly, exports folder, health answers/undo | modes |
 | Tests | Vitest (9 files), skill evals (ask, daily, employer, ingest) | shell tests (nudge, modes, header), prompt-graded evals (11 cases) |
@@ -32,7 +32,7 @@ Breaking changes are allowed. The guiding rule from both repos' AGENTS.md applie
 **Decision: 3, with a generated distribution for track-record.** second-brain becomes the monorepo (no new repository: its name already describes the product, its issues and history carry over). track-record keeps its repo, README, releases and website page, but its contents are produced by the monorepo's release workflow:
 
 - `skills/career/` is copied into `track-record/skills/track-record/` with a `standalone` reference that explains the vault-less mode.
-- Standalone mode (claude.ai upload, `~/.agents/skills` without the plugin) keeps working by the existing "where no folder persists, return entries in a code block" path; with a shell but no vault, it calls `npx @cedarloom/second-brain sb init --minimal` to create a minimal vault (goals.md + daily/) and writes achievements there. One format everywhere.
+- Standalone mode (claude.ai upload, `~/.agents/skills` without the plugin) keeps working by the existing "where no folder persists, return entries in a code block" path; with a shell but no vault, it calls `npx @cedarloom/second-brain init --minimal` to create a minimal vault (goals.md + daily/) and writes achievements there. One format everywhere.
 
 Consequences:
 
@@ -41,7 +41,7 @@ Consequences:
 | Versioning | one version for all packages (release-please manifest mode); the track-record distribution carries the same version |
 | Releases | one release workflow publishes npm packages (`@cedarloom/second-brain` CLI/MCP), plugin marketplaces, and pushes the generated track-record tree via a PR to that repo |
 | Dependencies | runtime: `yaml`, `zod`, MCP SDK, Fastify (server only), React stack (ui only); `node:sqlite` built in |
-| Installation | plugin install unchanged for Claude Code/Codex/Antigravity; `npx @cedarloom/second-brain` for CLI/MCP; Hermes: MCP config + skills dir |
+| Installation | plugin install unchanged for Claude Code/Codex/Antigravity/Copilot CLI; `npx @cedarloom/second-brain` for CLI/MCP; Hermes: MCP config + skills dir |
 | User configuration | one config; `TRACK_RECORD_HOME` read once by the importer, then ignored |
 | Agent compatibility | improves: MCP + skills work in OpenCode, Cursor and Hermes without per-host code |
 | Documentation | one docs site section; track-record README becomes a short page pointing to the career capability |
@@ -55,15 +55,15 @@ All migrations are commands with `--dry-run` (prints a diff) and write through t
 
 | Step | Command | What it does |
 |---|---|---|
-| M1 | `sb migrate vault` | Adds `.git` if missing (asks), writes schema version to config, appends block ids to agent-written lines (lines ending with `(source: …)`); leaves user lines untouched; refreshes `.base` files |
-| M2 | `sb import track-record [--home <dir>]` | Reads `wins/*.md` entries; for each: matches an existing vault win (same date + normalized title, or the mapping rules of `log` mode) → adds missing fields as an `achievement_update` proposal; else writes a new achievement line into the project note named by its Source link or keywords, else into `daily/<date>.md`, with `(source: track-record import <file>)`. Seen-by roles stay roles (`[seen:: my manager]`) |
+| M1 | `sb migrate vault` | Adds `.git` if missing (asks), writes schema version to config, creates missing `.base` files. Changes no existing file in the vault: existing lines keep no block id and get provisional index ids (data-model.md §4); an existing `.base` file stays as the user left it |
+| M2 | `sb import track-record [--home <dir>]` | Reads `wins/*.md` entries; for each: matches an existing vault win (same date + normalized title, or the mapping rules of `log` mode) → adds missing fields as an `achievement_update` proposal; else writes a new achievement line into the project note named by its Source link or keywords, else into `daily/<date>.md`, with `(source: <entry's Source URL>, track-record import <file>)`: the URL stays first as data-model.md §2 requires, the import file follows as provenance. An entry without a Source URL gets `(source: track-record import <file>)`. Seen-by roles stay roles (`[seen:: my manager]`) |
 | M3 | same command | `criteria.md` → `goals.md ## Review criteria` (+ `### Levels`, `### Review dates`, `### Scale`); conflicts with criteria already written by the employer skill are listed for a yes/no, never merged silently |
-| M4 | same command | `digests/`, `case/`, `brag/` → `career/` as derived documents with `derived_from: track-record import`; private prep files keep their 0600 mode |
+| M4 | same command | `digests/`, `case/`, `brag/` → `career/` as derived documents with `derived_from: track-record import`; private prep files get mode 0600. Git stores no file mode, so a checkout or clone restores them as 0644 under umask 022: the import adds `post-checkout` and `post-merge` hooks to the vault's `.git/hooks` that reapply 0600 (where a hook of that name exists, it prints the line to add instead), and after a fresh clone `sb doctor` reapplies it and reports each file it fixed |
 | M5 | same command | `no-review-nudge` → `config.reminders.review = false` |
 | M6 | `sb index rebuild` | Builds the index; prints counts per kind for the user to compare |
 | M7 | manual | User deletes `~/track-record/` after checking; the importer never deletes it |
 
-Rollback: every step is one git commit in the vault; `git revert` restores. The config change is backed up as `config.json.bak`.
+Rollback: every step is one git commit in the vault; `git revert <commit>` restores the vault. M1 and M5 also change `$SECOND_BRAIN_HOME/config.json`, which lies outside the vault: each first copies it to `config.json.m1.bak` or `config.json.m5.bak`. To roll back, revert the vault commits, copy the backup of the earliest step you revert over `config.json`, then run `sb index rebuild`.
 
 ## 4. Feature migration
 
@@ -84,12 +84,11 @@ Rollback: every step is one git commit in the vault; `git revert` restores. The 
 
 ## 5. Breaking changes (announce in one release)
 
-1. Agents must write through tools; direct file writes into the vault are blocked by the guard hook (opt-out flag for debugging).
-2. Agent-written lines gain block ids.
+1. Agents must write through tools; the guard hook blocks the hosts' file-edit tools on vault paths (opt-out flag for debugging). It does not block shell writes (target-architecture.md §5.6).
+2. New agent-written lines carry block ids; existing lines stay unchanged.
 3. `~/track-record/` is no longer read after import; `TRACK_RECORD_HOME` removed.
-4. Node.js ≥ 24 LTS recommended (was 22). `node:sqlite` runs unflagged from 22.13, but is a release candidate only in recent lines and stable from Node 27; confirm FTS5 per platform in phase 1 and keep 22 + better-sqlite3 as the fallback.
-5. Script paths `scripts/*.mjs` replaced by `sb` subcommands; scheduler lines in user crontabs must change (`sb` prints the new line in `sb doctor`).
-6. `dig` → `research`; `brain-setup` → `setup`.
+4. Script paths `scripts/*.mjs` replaced by `sb` subcommands; scheduler lines in user crontabs must change (`sb` prints the new line in `sb doctor`).
+5. `dig` → `research`; `brain-setup` → `setup`.
 
 ## 6. Deprecation decisions
 
@@ -99,7 +98,7 @@ Rollback: every step is one git commit in the vault; `git revert` restores. The 
 | `criteria.md` | removed after import |
 | `nudge.sh`, `antigravity.sh` | removed |
 | Gemini CLI support | already replaced by Antigravity (#36) |
-| `tasks.csv` trend file | replaced by index snapshots table `daily_counts` |
+| `tasks.csv` trend file | kept in the config folder as the durable store of dated counts, core-owned; every index rebuild loads it into the `daily_counts` table, so M6 keeps the trend history |
 | `scripts/` folder | removed after porting |
 | Prompt-graded evals | kept for judgement skills; formatting assertions move to unit tests |
 

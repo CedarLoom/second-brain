@@ -47,9 +47,9 @@ All agent-written lines end with `(source: …)` and, **new**, a block id ` ^<pr
 | Claim | `## Claims` in a research note | `- [claim:: Paylane fees drop above 10k tx/month] [status:: supported] [confidence:: medium] [src:: s2] (source: dig 2026-12-10) ^k4…` |
 | Meeting | `## Meetings` in daily note | `### 10:00 Billing sync ^m…` + outcome lines |
 
-New inline fields: `type` (win/praise/ask, default win), `part`, `said`, `asked`, `answer`, `goal`, `supersedes`, `claim`, `status` (on claims: hypothesis/supported/refuted/outdated), `confidence` (low/medium/high), `src` (source id inside the note's `sources`).
+New inline fields: `type` (win/praise/ask, default win), `part`, `said`, `asked`, `answer`, `goal`, `supersedes`, `reopens` (on tasks), `claim`, `status` (on claims: hypothesis/supported/refuted/outdated), `confidence` (low/medium/high), `src` (source id inside the note's `sources`).
 
-Track-record field mapping: Type→`type`, Kind→`kind`, Result→`effect`, My part→`part`, Seen by→`seen` (names in vault; roles when rendered for career outputs), Criteria→`criterion` (repeatable), Said→`said`, Asked→`asked`, Answer→`answer`, Source→`(source: …)` (URL kept).
+Track-record field mapping: Type→`type`, Kind→`kind`, Result→`effect`, My part→`part`, Seen by→`seen` (names in vault; roles when rendered for career outputs), Criteria→`criterion` (repeatable: one `[criterion:: …]` per value on the line; the index stores it in `fields` as a JSON array, also with one value), Said→`said`, Asked→`asked`, Answer→`answer`, Source→`(source: …)` (URL kept).
 
 ## 3. Relationships
 
@@ -69,7 +69,7 @@ Track-record field mapping: Type→`type`, Kind→`kind`, Result→`effect`, My 
 ## 4. Identity
 
 - **Notes:** vault-relative path is the id; names unique per kind (health check exists); aliases resolve.
-- **Lines:** block id assigned by the core on write. User-written lines without an id get a provisional index id `h:<sha1(note,normalized text)>`; `sb maintain ids` offers to append block ids (a reviewed, undoable write).
+- **Lines:** block id assigned by the core on write. Lines without an id (user-written lines and lines written before block ids) get a provisional index id `h:<sha1(note,normalized text,n)>`, where `n` counts earlier lines in the same note with the same normalized text. Two identical lines therefore get two ids, and a rebuild gives each the same id again while their order holds. The core adds a block id to an existing line only inside an allowed in-place edit of that line (tick, supersede).
 - **External:** `ref` (tracker URL/id) on tasks/decisions; `refs` on projects.
 - Index ids are stable across rebuilds because they derive from block ids or content.
 
@@ -80,10 +80,12 @@ Track-record field mapping: Type→`type`, Kind→`kind`, Result→`effect`, My 
 | When it happened | leading date of the line, meeting date, `due`, `completion` | `occurred_on` |
 | When it was recorded | git commit time of the line's first appearance (via `git log -S` during rebuild, cached) or source date | `recorded_at` |
 | Current state | open/closed marker, `status` in front matter, decision `status`, claim `status` | `state` |
-| Validity | decision accepted → superseded by successor date | `valid_from`, `valid_to` |
+| Validity | decision accepted → superseded by successor date; task `created` (else `recorded_at`) → `completion` or `cancelled` date | `valid_from`, `valid_to` |
 | History | superseded lines remain; git history keeps every prior file version | `history` view via git |
 
 Rules: never overwrite to change a fact; write a new dated line and mark the old one (`superseded`, `outdated`, `refuted`). The index answers "as of" questions by filtering on these columns.
+
+Tasks: a task line is open from `valid_from` until its `valid_to`. The core never un-ticks or un-cancels a line: reopening a closed task writes a new task line with `[reopens:: ^<old id>]` and keeps the closed one. A task created on 2026-10-01, cancelled on 2026-11-02 and reopened on 2026-11-20 is therefore two lines: one open from 2026-10-01 to 2026-11-02, one open from 2026-11-20. "Open on date X" selects task lines with `valid_from <= X` and `valid_to` empty or later than X. A user who un-ticks a line by hand changes it in place; the index then knows only its current interval.
 
 ## 6. Current, historical, events, documents, derived, agent memory
 
@@ -130,6 +132,7 @@ CREATE INDEX links_dst ON links(dst, rel);
 CREATE VIRTUAL TABLE fts USING fts5(id UNINDEXED, kind UNINDEXED, note UNINDEXED, text, tokenize = 'unicode61 remove_diacritics 2');
 
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);      -- schema_version, vault_head, built_at
+CREATE TABLE daily_counts (date TEXT PRIMARY KEY, open INTEGER NOT NULL, done INTEGER NOT NULL);  -- loaded from tasks.csv on every rebuild
 -- optional (phase 8): CREATE TABLE embeddings (id TEXT PRIMARY KEY, model TEXT, vec BLOB);
 ```
 
@@ -143,11 +146,12 @@ WITH RECURSIVE hop(id, depth) AS (
   FROM links l JOIN hop ON l.src = hop.id OR l.dst = hop.id WHERE depth < 2)
 SELECT DISTINCT id FROM hop;
 
--- evidence per criterion in a half year, with and without effect
-SELECT json_extract(fields,'$.criterion') AS criterion,
-       count(*) AS wins, sum(json_extract(fields,'$.effect') IS NOT NULL) AS with_effect
-FROM items WHERE kind='achievement' AND occurred_on BETWEEN '2026-07-01' AND '2026-12-31'
-GROUP BY criterion;
+-- evidence per criterion in a half year, with and without effect; a win with two criteria counts in both
+SELECT c.value AS criterion,
+       count(*) AS wins, sum(json_extract(i.fields,'$.effect') IS NOT NULL) AS with_effect
+FROM items i, json_each(i.fields,'$.criterion') c
+WHERE i.kind='achievement' AND i.occurred_on BETWEEN '2026-07-01' AND '2026-12-31'
+GROUP BY c.value;
 ```
 
 ## 8. Tool interface examples (MCP / CLI / HTTP share these schemas)

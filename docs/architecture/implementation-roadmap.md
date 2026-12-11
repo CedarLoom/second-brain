@@ -41,7 +41,7 @@ Deliverables
 - Core write operations for every record type in data-model.md §8, with: lock file, mtime check, rules screen on new text, people consent check, roles-mode rewrite, duplicate check, block id, `(source: …)` enforcement, audit append, git commit per batch, typed events.
 - `preview` + `confirmation_token` for supersede, tick-on-behalf, forget, health fixes.
 - `sb` CLI exposing all operations with `--json`; `sb doctor` prints scheduler lines.
-- Port `vault.mjs`, `rules.mjs`, `health.mjs`, deterministic parts of `daily.mjs`, `obsidian.mjs`; delete `scripts/`.
+- Port `vault.mjs`, `rules.mjs`, `health.mjs`, deterministic parts of `daily.mjs`, `obsidian.mjs`, `tools.mjs`; switch `hooks/core.mjs` from `scripts/vault.mjs` to `packages/core`; delete the ported scripts. `scripts/dashboard.mjs` stays until P3 replaces it.
 - Skills (daily, weekly, ingest, ask, employer, templates, setup) rewritten to call `sb`.
 - Obsidian spike (Q4): Tasks plugin keeps `^id` on tick.
 
@@ -50,6 +50,7 @@ Acceptance
 - Two concurrent `sb task add` processes never lose a line (stress test, 1,000 writes).
 - Every agent write produces exactly one audit entry and appears in one git commit.
 - Existing skill evals pass at least at their previous rate.
+- Session-start and session-end hooks load and run on every supported host with the ported core (hook tests).
 
 ## P3. Index and retrieval (M–L)
 
@@ -59,7 +60,7 @@ Deliverables
 - `packages/index`: schema + migrations, full rebuild, incremental sync by mtime/hash and by core events.
 - `sb search`, `sb get`, `sb related`, `sb timeline`, `sb open`, `sb brief`.
 - `ask` skill switched to search/get with mandatory citations.
-- Dashboard generator reads the index (output parity with today's page).
+- Dashboard generator reads the index (output parity with today's page); the daily run and the dashboard command switch to it; delete `scripts/dashboard.mjs` and the `scripts/` folder.
 
 Acceptance
 - Rebuild of a 5,000-note synthetic vault < 10 s on a laptop; incremental update < 200 ms per changed file.
@@ -72,14 +73,15 @@ Depends on P3.
 
 Deliverables
 - `packages/mcp`: tools generated from schema; stdio and Streamable HTTP; spec 2026-07-28; scopes `read|propose|write|admin`; per-client tokens for HTTP; kind filters.
-- `hosts/*`: Claude Code, Codex, Antigravity, OpenCode, Cursor manifests generated from one source; session hooks via hook core; **vault write guard** (`PreToolUse` deny on vault paths) where the host supports deny hooks.
+- `hosts/*`: Claude Code, Codex, Antigravity, Copilot CLI, OpenCode, Cursor manifests generated from one source, each written to the path its host reads (Copilot CLI: `.github/plugin/plugin.json` with its `hooks` field naming `hooks/copilot.json`); session hooks via hook core; **vault write guard** (`PreToolUse` deny on vault paths) where the host supports deny hooks.
 - `sb mcp config <host>` prints the snippet for each host.
 
 Acceptance
 - MCP contract tests: every tool's input/output validates against its JSON Schema.
 - A `propose`-scoped client cannot create a task outside `inbox/` (test).
 - In Claude Code, `Write` to a vault file is denied with a message naming the MCP tool; Obsidian edits unaffected.
-- One recorded real session per supported host passes the capture → search flow (CedarLoom's host-support rule).
+- One recorded real session per supported host (Claude Code, Codex, Antigravity, Copilot CLI) passes the capture → search flow (CedarLoom's host-support rule).
+- `Write` guard limit documented: a shell command can still write into the vault; the guard steers agents to the tools and is not a security boundary.
 
 ## P5. Career merge (L)
 
@@ -108,7 +110,7 @@ Deliverables
   - **Entity page**: a project or person with its open items, decisions, wins, meetings, related entities, timeline.
   - **Graph**: Cytoscape.js view of projects, people, orgs, goals, criteria; filters by kind and period; click-through to entity pages; share mode hides names.
   - **Timeline**: decisions, meetings, wins, log by month.
-  - **Review**: evidence per criterion, gaps, missing effects.
+  - **Review**: evidence per criterion, gaps, missing effects. Needs P5's career schema and `evidence_report`; ships in the first P6 release after P5.
   - **Search**: one box over the index with facets.
 - Static dashboard kept for zero-install use.
 - CedarLoom app route embedding the UI (PR to CedarLoom/app).

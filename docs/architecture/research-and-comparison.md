@@ -25,7 +25,7 @@ Overlap with CedarLoom: the cedarloom coordinator/watcher orchestrates *coding* 
 
 ### OpenClaw
 
-Popular personal-agent runtime with persistent memory and a public skill registry. Security research reports weak trust boundaries between untrusted input and tool use, and an audit of 2,890+ registry skills found 41.7% with substantive vulnerabilities (Palo Alto Networks blog, Jan/Feb 2026; eSecurity Planet, Feb 2026). **Decision: do not adopt** as the runtime for a store holding employer and people data. Hermes covers the same needs with a smaller exposure; either way the MCP boundary keeps the vault safe. Conf. M.
+Popular personal-agent runtime with persistent memory and a public skill registry. Security research reports weak trust boundaries between untrusted input and tool use, and an audit of 2,890+ registry skills found 41.7% with substantive vulnerabilities (Palo Alto Networks blog, Jan/Feb 2026; eSecurity Planet, Feb 2026). **Decision: do not adopt** as the runtime for a store holding employer and people data. Hermes covers the same needs with a smaller exposure. MCP scope limits which tools an agent can call, but it does not stop an injected instruction from sending permitted vault text to chat; no control for that is designed yet (Q7 in target-architecture.md §5.15). Conf. M.
 
 ### Letta
 
@@ -86,7 +86,7 @@ Apache-2.0 temporal context graph: entities, facts with validity windows, episod
 | Ops for one user | none | none (embedded) | a server | a server | a server + LLM |
 | Local-first | yes | yes | possible | possible | heavy |
 
-**Conclusion:** files for truth, SQLite for queries. The weaknesses of Markdown (integrity, transactions, concurrency) are handled by routing all agent writes through one core with a lock and validation, and by the health check for human edits. A graph or vector database is not justified at personal scale: relationship traversal over a `links` table with recursive CTEs is sufficient for a few thousand notes, and semantic search, if needed, fits in the same SQLite file. Conf. H.
+**Conclusion:** files for truth, SQLite for queries. The weaknesses of Markdown (integrity, transactions, concurrency) are handled for agent writes by routing them through one core with a lock and validation. Concurrency with human edits stays open (Q6 in target-architecture.md §5.15): the lock does not bind the user's editor or a sync tool, and the health check reports damage after the fact, so it cannot show that no edit was lost. A graph or vector database is not justified at personal scale: relationship traversal over a `links` table with recursive CTEs is sufficient for a few thousand notes, and semantic search, if needed, fits in the same SQLite file. Conf. H.
 
 `node:sqlite`: release candidate (stability 1.2) in Node 26.x; marked stable in the Node 27 alpha line (Node docs; Node 27.0.0-alpha.0.2.0 notes). **Open:** confirm FTS5 is compiled in on all platforms. sqlite-vec: latest releases are pre-release alphas (`v0.1.10-alpha.4`), so vectors stay optional.
 
@@ -106,7 +106,7 @@ Apache-2.0 temporal context graph: entities, facts with validity windows, episod
 
 | Option | What it gives | Cost | Decision |
 |---|---|---|---|
-| Obsidian Bases + Tasks + Dataview | Tables, cards, task queries, kanban columns (core in 1.14 per changelog; plugins otherwise), editing | Already set up by brain-setup | Keep; refresh `.base` files from schema |
+| Obsidian Bases + Tasks + Dataview | Tables, cards, task queries, kanban columns (core in 1.14 per changelog; plugins otherwise), editing | Already set up by brain-setup | Keep; create missing `.base` files from schema, never overwrite an existing one |
 | Static `dashboard.html` (exists) | Home, Projects board, Tasks board, People, Review, Decisions; offline, 0600, share mode | Maintained today | Keep; feed from index JSON |
 | Local web app (`packages/ui` + `packages/server`) | Entity pages, kanban with drag → `task_set_state`, timeline, relationship graph, review evidence, search | New React app (reuse app stack) | Build in phase 6, optional install |
 | CedarLoom app embedding | One local UI for agents' work and knowledge | Route + data loader in app | Integrate (design already anticipates it) |

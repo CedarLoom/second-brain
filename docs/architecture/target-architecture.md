@@ -21,7 +21,7 @@ Labels used throughout: **[existing]** shipped today, **[verified]** an external
 4. **One interface, three transports**: the `sb` CLI, a local **MCP server** (for Claude Code, Codex, OpenCode, Cursor, Antigravity, Hermes) and an HTTP API (for the UI and remote Hermes). All three call the same core functions. Host adapters stay thin: hook manifests and skill packaging only.
 5. **Career tracking becomes a capability of the same product**: track-record's modes (log, digest, harvest, challenge, criteria, case, next, brag) become skills that read and write achievement lines in the vault through the core. Reports are derived documents, never a second record.
 6. **Hermes Agent is the optional always-on runtime**, not a dependency: messaging capture, cron, webhooks, proactive reminders and research run in Hermes and reach the knowledge only through the MCP server and the shared skills. Everything works without Hermes running (CLI, coding agents, OS scheduler, Obsidian).
-7. **UI is optional and layered** (§7): Obsidian (Bases, Tasks) for editing; the existing static dashboard for zero-install views; an optional local web app with entity pages, kanban with write-back, timeline and a relationship graph, embeddable in the CedarLoom app.
+7. **UI is optional and layered** (research-and-comparison.md §5): Obsidian (Bases, Tasks) for editing; the existing static dashboard for zero-install views; an optional local web app with entity pages, kanban with write-back, timeline and a relationship graph, embeddable in the CedarLoom app.
 8. **Adopt, don't build**: Hermes (runtime), Obsidian (editor), MCP and Agent Skills (interfaces), SQLite FTS5 (search), Cytoscape.js (graph), Chart.js (charts, already vendored). **Do not operate** Khoj, Graphiti, Letta, Mem0 or a vector database in the core design; each has a named revisit trigger in research-and-comparison.md.
 
 Repository result: `CedarLoom/second-brain` becomes a pnpm TypeScript monorepo holding the core, index, CLI, MCP server, optional UI, all skills (including the career skills) and host adapters. `CedarLoom/track-record` becomes a **generated distribution** of the career skills for standalone use (claude.ai upload, `~/.agents/skills`), built from the monorepo on release, with no logic of its own.
@@ -35,13 +35,13 @@ Repositories cloned at HEAD on 2026-12-11: second-brain `717abc1` (73 commits si
 
 ### 2.1 second-brain today [existing]
 
-- **Shape:** one plugin for Claude Code, Codex and Antigravity. Node.js ≥ 22 `.mjs` scripts (≈3,050 lines: `vault.mjs`, `daily.mjs`, `health.mjs`, `rules.mjs`, `dashboard.mjs`, `obsidian.mjs`, `tools.mjs`), Vitest tests, 9 skills (`ask`, `brain-setup`, `daily`, `dig`, `employer`, `ingest`, `poc`, `templates`, `weekly`), eval fixtures for 4 skills.
+- **Shape:** one plugin for Claude Code, Codex, Antigravity and Copilot CLI (manifests in `.claude-plugin/`, `.codex-plugin/`, `.antigravity-plugin/` and `.github/plugin/`; hooks in `hooks/hooks.json`, `hooks/codex.json`, the root `hooks.json` and `hooks/copilot.json`). Node.js ≥ 22 `.mjs` scripts (≈3,050 lines: `vault.mjs`, `daily.mjs`, `health.mjs`, `rules.mjs`, `dashboard.mjs`, `obsidian.mjs`, `tools.mjs`), Vitest tests, 9 skills (`ask`, `brain-setup`, `daily`, `dig`, `employer`, `ingest`, `poc`, `templates`, `weekly`), eval fixtures for 4 skills.
 - **Storage:** a Markdown vault (`inbox/`, `archive/`, `projects/`, `people/`, `daily/`, `research/`, `poc/`, `goals.md`, `rules.md`) with front matter and Dataview inline fields (`[owe:: ]`, `[due:: ]`, `[kind:: ]`, `[criterion:: ]` …). Every written line ends with `(source: …)`. Writes are additive; user lines never change.
 - **Contract:** `templates/core.md` (16 KB of prose) defines places, note shapes, fields, headings, the filing contract and the daily run. Template packs (`worklog`, `crm`, `commitments`, `where`) extend it.
 - **Pipeline:** session-end hooks drop session pointers into `inbox/`; an exports folder takes files from other assistants; `/daily` (run headless from cron/launchd) screens the inbox by `rules.md`, files items via the agent, deduplicates by content hash, archives raw files, runs a deterministic health check with undoable fixes, and appends a review.
 - **Privacy:** `rules.md` with employer and user rules, `Skip:`/`Skip line:`/`Lines:` screens, people notes opt-in (`crm`), roles mode (no names at all), "forget <person>", an `offline` switch, two-brains via `SECOND_BRAIN_HOME`, dashboard share mode.
 - **UI:** `dashboard.html` (static, offline, Chart.js) with Home, Projects board, Tasks board (To do / Doing / Done), People, Review and Decisions views; `--json` export of its data; Obsidian `Projects.base`, `People.base`, `Home.md` with Tasks and Dataview.
-- **Hooks:** a host-neutral hook core landed on 2026-12-11 (PR #158: `hooks/core.mjs` + one stdin entry `hook.mjs --host <name>`).
+- **Hooks:** a host-neutral hook core landed on 2026-12-11 (PR #158: `hooks/core.mjs` + one stdin entry `hook.mjs --host <name>`); Copilot CLI runs on it since PR #159.
 
 ### 2.2 track-record today [existing]
 
@@ -60,7 +60,7 @@ Repositories cloned at HEAD on 2026-12-11: second-brain `717abc1` (73 commits si
 
 | Class | Items |
 |---|---|
-| Existing | vault + core contract, 4 packs, daily filing with dedup and health, rules screen, roles mode, forget, dashboard (6 views), Obsidian setup, session pointers for 3 hosts, exports folder, dig/poc/ask/weekly/employer skills; track-record 8 modes, reminder hook, evals |
+| Existing | vault + core contract, 4 packs, daily filing with dedup and health, rules screen, roles mode, forget, dashboard (6 views), Obsidian setup, session pointers for 4 hosts, exports folder, dig/poc/ask/weekly/employer skills; track-record 8 modes, reminder hook, evals |
 | Partially implemented | Hermes support (track-record only, skills dir; no session capture, no knowledge access); the dashboard's Home tab redesign (#133, blocked by #132); archive rollups (#102) |
 | Planned | host integrations #124–#128 (#127 Hermes), MCP server #129 (deferred) |
 | Duplicated | **wins** (vault `## Wins` and `~/track-record/wins/`), **review criteria** (`goals.md ## Review criteria` via employer skill and `criteria.md` via track-record criteria mode), **reminders** (daily review vs `nudge.sh`), **host packaging** (two sets of manifests and hook scripts), **coding-agent orchestration** (cedarloom coordinator vs Hermes kanban/delegation) |
@@ -221,7 +221,7 @@ Every hit returns `{id, kind, note, line, text, occurred_on, source}` so answers
 
 ### 5.6 Agent interface
 
-One tool set, exposed as CLI subcommands, MCP tools and HTTP routes (examples in data-model.md §7):
+One tool set, exposed as CLI subcommands, MCP tools and HTTP routes (examples in data-model.md §8):
 
 | Group | Tools | Scope |
 |---|---|---|
@@ -242,7 +242,7 @@ One tool set, exposed as CLI subcommands, MCP tools and HTTP routes (examples in
 
 **Authorization:** stdio MCP is local and inherits the OS user; scope is fixed per launch (`sb mcp --scope read|propose|write|admin`), so each host's MCP config grants only what it needs (Hermes on a messaging channel: `propose` + `read` of non-people kinds by default). Streamable HTTP (for Hermes on another machine) requires a per-client bearer token mapped to a scope, bound to localhost or a private network; OAuth per the MCP 2026-07-28 authorization spec only if it is ever exposed beyond that [open].
 
-**Filesystem guard:** a `PreToolUse` hook in Claude Code (and the equivalents on Codex/OpenCode where available) denies `Write`/`Edit` on paths inside the vault, pointing the agent to the MCP tools. The same pattern as cedarloom's GitHub guard. Obsidian and the user's own editor are unaffected.
+**Filesystem guard:** a `PreToolUse` hook in Claude Code (and the equivalents on Codex, Copilot CLI and OpenCode where available) denies `Write`/`Edit` on paths inside the vault, pointing the agent to the MCP tools. The same pattern as cedarloom's GitHub guard. Obsidian and the user's own editor are unaffected. Limit: a shell command (`echo >> note.md`) bypasses the guard, and with it the rules screen, consent check and audit. The guard steers agents to the tools; it is not a security boundary. The core's guarantees hold for writes through the core only; a host that must not write into the vault gets no shell access to it (as for Hermes in §5.3).
 
 ### 5.7 Skills and workflows
 
@@ -269,11 +269,11 @@ Packs stay as the switch for *what* is filed (worklog, crm, commitments, where, 
 
 | Requirement | Today | Target |
 |---|---|---|
-| Personal vs employer separation | two brains via `SECOND_BRAIN_HOME` | keep; add `brain.kind: work|personal` in config, default capture policy per kind, and MCP server bound to one brain per process. Work brain: never exposed to a messaging gateway or remote host unless `rules.md` allows. |
-| Configurable capture | packs, `sessions` allow-list, `offline` | keep; add per-kind capture policy (`people: off|roles|names`, `meetings: outcomes-only`) checked by the core |
+| Personal vs employer separation | two brains via `SECOND_BRAIN_HOME` | keep; add `brain.kind: work\|personal` in config, default capture policy per kind, and MCP server bound to one brain per process. Work brain: never exposed to a messaging gateway or remote host unless `rules.md` allows. |
+| Configurable capture | packs, `sessions` allow-list, `offline` | keep; add per-kind capture policy (`people: off\|roles\|names`, `meetings: outcomes-only`) checked by the core |
 | Consent for people records | crm opt-in, person rules | keep; consent recorded with date in config; `person_ensure` refuses without it |
 | Data minimization | roles mode, share mode | keep; derived career docs always render roles (track-record rule) |
-| Sensitive exclusions | `Skip:`, `Skip line:`, `Lines:` at inbox | enforced on every write path, plus a secrets pattern set (from #87) |
+| Sensitive exclusions | `Skip:`, `Skip line:`, `Lines:` at inbox | enforced on every write through the core, plus a secrets pattern set (from #87) |
 | Source attribution | `(source: …)` on agent lines | required by schema; writes without source rejected |
 | Audit trail | Health ids for fixes only | `audit.jsonl` per call + git commit per batch |
 | Agent permissions | full file access | MCP scopes + vault write guard hook |
@@ -293,7 +293,7 @@ Packs stay as the switch for *what* is filed (worklog, crm, commitments, where, 
 
 | Layer | Choice | Why |
 |---|---|---|
-| Language | TypeScript, Node.js ≥ 24 LTS (target 26 to match the CedarLoom app) | Org standard; Node type stripping already used in cedarloom; one language for core, CLI, MCP, server, UI |
+| Language | TypeScript, Node.js 22 to 26 as today (24 LTS or later recommended; 26 matches the CedarLoom app; `node:sqlite` runs unflagged from 22.13) | Org standard; Node type stripping already used in cedarloom; one language for core, CLI, MCP, server, UI |
 | Package manager / repo | pnpm workspace, release-please, Conventional Commits | Same as cedarloom, app, directory |
 | Lint / format / test | biome, oxlint, knip, Vitest, Playwright + axe (UI) | Same as app |
 | Validation | zod | Already used by app; generates JSON Schema for MCP tool inputs |
@@ -325,7 +325,7 @@ second-brain/
 ├── skills/            Agent Skills: capture, daily, weekly, ask, research, meeting-*, decide,
 │                      commitments, career/ (+ references per mode), maintain, setup, employer, templates, poc
 ├── packs/             pack metadata + prose judgement rules (worklog, crm, commitments, where, research, career)
-├── hosts/             thin adapters: claude-code, codex, antigravity, opencode, cursor, hermes
+├── hosts/             thin adapters: claude-code, codex, antigravity, copilot-cli, opencode, cursor, hermes
 │                      (manifests, hook JSON, MCP config snippets, guard hook)
 ├── dist-templates/    templates for generated distributions (track-record standalone skill)
 ├── evals/             skill evals (merged second-brain + track-record), fixtures vaults
@@ -360,7 +360,7 @@ Detailed in [migration-plan.md](migration-plan.md) and [implementation-roadmap.m
 ### 5.14 Why this beats continuing the current architecture
 
 - **One record for career evidence** instead of two stores linked by an LLM diff routine; the career reports become queries.
-- **Rules become guarantees.** Formats, additive writes, sources, rule screening and people consent are enforced by code on every write path, not hoped for in a 16 KB prompt. Evals then test judgement, not formatting.
+- **Rules become guarantees.** Formats, additive writes, sources, rule screening and people consent are enforced by code on every write through the core, not hoped for in a 16 KB prompt. Evals then test judgement, not formatting.
 - **Any agent, same behaviour.** MCP + Agent Skills replace per-host logic; Hermes, Claude Code and Codex all hit the same tools with scopes.
 - **Queries instead of file crawling.** The index answers "what is connected to X", "what did I promise whom", "evidence per criterion this half" in milliseconds and with citations; the UI and the graph come almost for free.
 - **The data stays plain Markdown in git**, editable in Obsidian, with history and undo, and the index is disposable. No server to operate unless you want the optional UI or remote Hermes.
@@ -375,3 +375,4 @@ Detailed in [migration-plan.md](migration-plan.md) and [implementation-roadmap.m
 | Q4 | Obsidian block ids on Tasks-plugin lines: do Tasks/Dataview keep `^id` intact when ticking? | Spike with pinned Tasks 8.7.0 | phase 2 |
 | Q5 | Whether employer rules allow a work brain on a home server for Hermes | User decision per employer policy | Hermes deployment for work brain |
 | Q6 | Concurrency with Obsidian Sync/Syncthing writing while the core writes | Lock file + mtime check + conflict-copy detection (exists) ; soak test | phase 2 |
+| Q7 | Outbound disclosure: MCP scope limits which tools an agent calls, but an injected instruction can still make a read-scoped agent send permitted vault text to chat. No control is designed yet | Design a control, for example confirmation before a reply quotes vault text to a messaging channel | Hermes messaging capture |
