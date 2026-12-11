@@ -14,3 +14,7 @@ test('vt passes a matching test', () => {
 test('vt fails when no test matches', () => {
   assert.equal(vt('no test has this name').status, 1);
 });
+
+test('vt matches the name as written, not as a regular expression', () => {
+  assert.equal(vt('prints the versio.').status, 1);
+});
