@@ -150,7 +150,7 @@ Private or sensitive use, such as health, finances or hiring notes, belongs in a
 
 ## Requirements
 
-- [Node.js](https://nodejs.org/) 22 or later on the PATH. Check with `node --version`. The scripts use Node.js alone. Only the optional Obsidian round of setup installs anything, and only after your yes.
+- [Node.js](https://nodejs.org/) 24 or later on the PATH. Check with `node --version`. The scripts use Node.js alone. Only the optional Obsidian round of setup installs anything, and only after your yes.
 - Claude Code, Codex, Antigravity (`agy` 1.5.25 or later, which sends `rootConversationId` to hooks) or Copilot CLI (1.0.115 or later, which ends a `copilot -p` run with one session end and a session closed before its first prompt with none).
 
 ## Install
