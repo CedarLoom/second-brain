@@ -7,13 +7,14 @@
 // counts only the group labels of GROUPS, so no person name reaches it outside a decision's or task's text, and drops the
 // per-person views.
 // The page holds names, dates, counts, the fixed values of fields and the text of each decision and of each task line in
-// a project note: no log or win text, and no aliases or mail addresses outside a decision's or task's text. It inlines
-// the libraries of vendor/ and scripts/dashboard-page.js, allows only them by hash and loads nothing.
+// a project note or another note of a folder project, and outside roles mode the paths of those notes: no log or win text,
+// and no aliases or mail addresses outside a decision's or task's text. It inlines the libraries of vendor/ and
+// scripts/dashboard-page.js, allows only them by hash and loads nothing.
 import { createHash } from 'node:crypto';
 import { appendFileSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, isAbsolute, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { configPath, DUE, GROUPS, homeDir, isDate, levels, loadConfig, localDate, notePaths, uncomment } from './vault.mjs';
+import { configPath, DUE, GROUPS, homeDir, isDate, levels, loadConfig, localDate, notePaths, projectNotes as projectPaths, uncomment } from './vault.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const SCRIPTS = ['vendor/chart.js/chart.umd.min.js', 'vendor/chartjs-chart-matrix/chartjs-chart-matrix.min.js', 'vendor/cytoscape/cytoscape.min.js', 'scripts/dashboard-page.js'];
@@ -31,9 +32,9 @@ const FRONT = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/;
 // A line's text as the page shows it: no fields, and a [[link]] as its target, not its display text.
 const plain = (text) => text.replace(FIELD, '').replace(/\[\[([^\]|]*)(?:\|[^\]]*)?\]\]/g, '$1').replace(/\s+/g, ' ').trim();
 
-// The .md notes of a vault folder and its subfolders, each with its path in the folder and its name; a missing folder has
-// none. The dashboard creates nothing in the vault.
-function notes(vault, dir) {
+// The .md notes of a vault folder and its subfolders, or of the top of the folder alone, each with its path in the folder
+// and its name; a missing folder has none. The dashboard creates nothing in the vault.
+function notes(vault, dir, top = false) {
   let entries;
   try {
     entries = notePaths(vault, dir);
@@ -42,7 +43,7 @@ function notes(vault, dir) {
     throw e;
   }
   return entries
-    .filter((e) => e.file)
+    .filter((e) => e.file && !(top && e.path.includes('/')))
     .map(({ path }) => ({ path: path.normalize('NFC'), name: basename(path, '.md').normalize('NFC'), text: readFileSync(join(vault, dir, path), 'utf8') }));
 }
 
@@ -129,10 +130,11 @@ function collect(vault, today, roles) {
   // A list splits at commas outside [[links]], so [[Doe, Jane]] stays one person.
   const persons = (raw) => [...new Set((String(raw).match(/(?:\[\[[^\]]*\]\]|[^,])+/g) ?? []).map((v) => person(v)).filter((p) => p >= 0))];
 
-  // A project note is projects/<name>.md, or <name>/<name>.md of a folder project, whose other notes belong to it and are
-  // listed by their path in the folder. A note whose path holds a mail address stays out, as in people/.
+  // The project notes as vault.mjs finds them; a folder project's other notes belong to it and are listed by their path in
+  // the folder. A note whose path holds a mail address stays out, as in people/.
   const inProjects = notes(vault, 'projects').filter((n) => !n.path.includes('@'));
-  const projectNotes = inProjects.filter((n) => n.path === `${n.name}.md` || (n.path === `${n.name}/${n.name}.md` && !inProjects.some((x) => x.path === `${n.name}.md`)));
+  const found = inProjects.length ? projectPaths(vault).map((p) => p.normalize('NFC')) : [];
+  const projectNotes = inProjects.filter((n) => found.includes(n.path));
   const projects = projectNotes.map((n) => n.name);
   const projectKeys = new Map(projects.map((p, i) => [key(p), i]));
   // The project of each note in projects/: its own, or the folder project's; a note of a folder without one is left out.
@@ -153,7 +155,8 @@ function collect(vault, today, roles) {
   const contact = (p, d, s, j) => p >= 0 && isDate(d) && interactions.push({ p, d, s, j });
 
   // People notes first, so their aliases resolve the names in fields and meetings. In roles mode only the group notes.
-  const peopleNotes = notes(vault, 'people').filter((n) => !n.path.includes('@') && (!roles || byKey.has(key(n.name))));
+  // In roles mode only the label notes at the top of people/.
+  const peopleNotes = notes(vault, 'people', roles).filter((n) => !n.path.includes('@') && (!roles || byKey.has(key(n.name))));
   const aliases = [];
   for (const n of peopleNotes) {
     const fm = frontMatter(n.text);
@@ -193,7 +196,7 @@ function collect(vault, today, roles) {
   const commitments = [];
   const meetings = [];
   // Daily notes at the top of daily/ only.
-  for (const [dir, list] of [['projects', [...projectNotes, ...folderNotes]], ['daily', notes(vault, 'daily').filter((n) => !n.path.includes('/'))]]) {
+  for (const [dir, list] of [['projects', [...projectNotes, ...folderNotes]], ['daily', notes(vault, 'daily', true)]]) {
     for (const n of list) {
       const noteDate = dir === 'daily' && isDate(n.name) ? n.name : null;
       const noteProject = dir === 'projects' ? owner(n) : project(frontMatter(n.text).project);
@@ -231,7 +234,7 @@ function collect(vault, today, roles) {
           }
           if (h2 === 'Tasks' && TASK_STATES[item[1]]) {
             const m = own.match(DUE);
-            const t = { j: noteProject, text: plain(own.replace(/^- \[.\] /, '').replace(DUE, ' ')), state: TASK_STATES[item[1]], due: [m?.[1], m?.[2]].find(isDate) ?? null, note: `projects/${n.path}` };
+            const t = { j: noteProject, text: plain(own.replace(/^- \[.\] /, '').replace(DUE, ' ')), state: TASK_STATES[item[1]], due: [m?.[1], m?.[2]].find(isDate) ?? null, note: `projects/${(roles ? projectNotes[noteProject] : n).path}` };
             tasks.push(t);
             if (t.state !== 'done') open.push(t);
           }

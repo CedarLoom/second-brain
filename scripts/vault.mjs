@@ -374,14 +374,31 @@ export function notePaths(vault, dir, skipped = []) {
   return out.sort((a, b) => (a.path < b.path ? -1 : 1));
 }
 
+// Whether the note's front matter sets merged_into: a merge of the health check folded it into the note it names. A note
+// that cannot be read counts as not merged.
+export function mergedAway(file) {
+  let text;
+  try {
+    text = readFileSync(file, 'utf8');
+  } catch {
+    return false;
+  }
+  return /^merged_into:/m.test(text.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/)?.[1] ?? '');
+}
+
 // The project notes as paths in projects/: a flat <name>.md, or <name>/<name>.md of a folder project, whose other notes
-// belong to it. Beside a flat note of the same name, a folder is no project; the health check reports the pair.
+// belong to it. A merged note is none, and beside a flat note of the same name a folder is no project; the health check
+// reports the pair.
 export function projectNotes(vault) {
-  const files = notePaths(vault, 'projects').filter((n) => n.file).map((n) => n.path);
-  return files.filter((path) => {
-    const [first, second, ...rest] = path.split('/');
-    return !rest.length && (second === undefined || (second === `${first}.md` && !files.includes(`${first}.md`)));
-  });
+  const nfc = (s) => s.normalize('NFC');
+  const live = notePaths(vault, 'projects')
+    .filter(({ path, file }) => {
+      const [first, second, ...rest] = path.split('/');
+      return file && !rest.length && (second === undefined || nfc(second) === nfc(`${first}.md`));
+    })
+    .map((n) => n.path)
+    .filter((path) => !mergedAway(join(vault, 'projects', path)));
+  return live.filter((path) => !path.includes('/') || !live.some((p) => nfc(p) === nfc(`${path.split('/')[0]}.md`)));
 }
 
 // The path among the paths whose file name is the name with .md, exactly or else up to Unicode normalization, the

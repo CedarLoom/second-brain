@@ -1015,3 +1015,44 @@ test('an inbox file files into a flat or a folder project note, and the review l
   ].join('\n'));
   assert.deepEqual(readdirSync(join(vault, 'inbox')).sort(), ['big', 'flat']);
 });
+
+test('a name two notes share is refused, a merged note is passed over, and Home.md keeps a folder project in name order', () => {
+  const { at, apply } = scratch(['crm']);
+  for (const d of ['people/team', 'people/customer', 'projects/big']) mkdirSync(at(d), { recursive: true });
+  writeFileSync(at('people/team/Sam.md'), '# Sam\n');
+  writeFileSync(at('people/customer/Sam.md'), '# Sam\n');
+  // A merge kept the folder project's note; the flat one names it.
+  writeFileSync(at('projects/big.md'), '---\nmerged_into: "[[projects/big/big]]"\n---\n# big\n');
+  writeFileSync(at('projects/big/big.md'), '# big\n');
+  writeFileSync(at('Home.md'), '# Home\n\n## Tasks by project\n\n### [[projects/big-data|big-data]]\n\n![[projects/big-data#Tasks]]\n');
+  mkdirSync(at('inbox/big'));
+  writeFileSync(at('inbox/big/a.txt'), 'A\n');
+  writeFileSync(at('inbox/b.txt'), 'B\n');
+  writeFileSync(at('inbox/c.txt'), 'C\n');
+  const entry = (file, note, line) => ({ file, source: `file ${file} 2020-01-01`, add: [{ note, heading: 'Log', lines: [line] }] });
+
+  const both = apply({ files: [entry('b.txt', 'people/Sam.md', '- 2020-01-01 B')] });
+  assert.equal(both.status, 1);
+  assert.match(both.stderr, /people\/Sam\.md names people\/customer\/Sam\.md and people\/team\/Sam\.md: name the note by its path/);
+  assert.equal(readFileSync(at('people/team/Sam.md'), 'utf8'), '# Sam\n');
+
+  const r = apply({ files: [entry('big/a.txt', 'projects/big.md', '- 2020-01-01 A'), entry('b.txt', 'people/customer/Sam.md', '- 2020-01-01 B'), entry('c.txt', 'projects/apex/apex.md', '- 2020-01-01 C')] });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(readFileSync(at('projects/big/big.md'), 'utf8'), '# big\n\n## Log\n\n- 2020-01-01 A (source: file big/a.txt 2020-01-01)\n');
+  assert.doesNotMatch(readFileSync(at('projects/big.md'), 'utf8'), /## Log/);
+  assert.equal(readFileSync(at('people/customer/Sam.md'), 'utf8'), '# Sam\n\n## Log\n\n- 2020-01-01 B (source: file b.txt 2020-01-01)\n');
+  assert.equal(readFileSync(at('Home.md'), 'utf8'), '# Home\n\n## Tasks by project\n\n### [[projects/apex/apex|apex]]\n\n![[projects/apex/apex#Tasks]]\n\n### [[projects/big-data|big-data]]\n\n![[projects/big-data#Tasks]]\n');
+});
+
+test('in roles mode a label note in a folder is no match: the plan files into the label note at the top of people/', () => {
+  const { home, at, apply } = scratch(['crm']);
+  const file = join(home, '.config/second-brain/config.json');
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), people: 'roles' }));
+  mkdirSync(at('people/Sam Lee'));
+  writeFileSync(at('people/Sam Lee/team.md'), '# team\n');
+  writeFileSync(at('inbox/a.txt'), 'a');
+  const r = apply({ files: [{ file: 'a.txt', source: 'file a.txt 2020-01-01', add: [{ note: 'people/team.md', heading: 'Log', lines: ['- 2020-01-01 A'] }] }] });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(readFileSync(at('people/Sam Lee/team.md'), 'utf8'), '# team\n');
+  assert.equal(readFileSync(at('people/team.md'), 'utf8'), '# team\n\n## Log\n\n- 2020-01-01 A (source: file a.txt 2020-01-01)\n');
+});

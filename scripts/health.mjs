@@ -496,9 +496,10 @@ export function check(vault, config, { date = localDate(), all = false, filed = 
     notes.filter((n) => ['people', 'projects', 'research', 'poc'].includes(n.folder) && !merged(n) && !linked.has(n.path))
       .sort((a, b) => a.mtime - b.mtime || a.path.localeCompare(b.path)).slice(0, 5).forEach((n) => find('orphan', n.path, ''));
 
-    // Active projects with no dated line for staleProjectDays.
-    for (const n of notes.filter((x) => x.folder === 'projects' && !merged(x) && x.fm?.keys?.status === 'active')) {
-      const dates = n.rows.filter((r) => /^\s*[-*+] /.test(r)).flatMap((r) => r.match(/\d{4}-\d{2}-\d{2}/g) ?? []).filter((d) => isDate(d) && d <= date);
+    // Active projects with no dated line for staleProjectDays, in the project note or another note of its folder.
+    for (const n of notes.filter((x) => projectNote(x) && !merged(x) && x.fm?.keys?.status === 'active')) {
+      const own = n.path.includes('/') ? notes.filter((x) => x.path.startsWith(`projects/${n.name}/`)) : [n];
+      const dates = own.flatMap((x) => x.rows).filter((r) => /^\s*[-*+] /.test(r)).flatMap((r) => r.match(/\d{4}-\d{2}-\d{2}/g) ?? []).filter((d) => isDate(d) && d <= date);
       const last = dates.sort().at(-1) ?? since(n);
       if (last >= minus(date, t.staleProjectDays)) continue;
       find('project-stale', n.path, '', { ask: `Set status: paused in ${n.path}? It has no dated line since ${last}.`, change: [{ op: 'change', path: n.path, from: n.fm.raw.status, to: `status: paused${comment(n.fm.raw.status)}` }] });

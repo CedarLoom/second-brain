@@ -26,7 +26,7 @@ import { basename, dirname, extname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { check, CONFLICT, frontMatter, healthRows } from './health.mjs';
 import { audit, inboxFiles } from './rules.mjs';
-import { configuredVault, DUE, GROUPS, homeDir, isDate, isGeneral, isSkipped, levels, loadConfig, localDate, moveInto, named, notePaths, packs, projectNotes } from './vault.mjs';
+import { configuredVault, DUE, GROUPS, homeDir, isDate, isGeneral, isSkipped, levels, loadConfig, localDate, mergedAway, moveInto, named, notePaths, packs, projectNotes } from './vault.mjs';
 
 // The files the daily run reads in inbox/ and its folders; session pointers are .json files.
 const INGEST = /\.(eml|msg|txt|md|json)$/i;
@@ -152,7 +152,7 @@ const lines = (value, what, task) => {
 
 // Checks the whole plan before anything is written, so a bad plan changes nothing.
 // Each file entry becomes its writes: { note, fresh (the text of a new note), path (headings) and lines, or fix (the whole note) }.
-function checkPlan(vault, plan, active, people) {
+function checkPlan(vault, plan, active, roles) {
   if (!plan || typeof plan !== 'object' || Array.isArray(plan)) throw new Error('the plan must be a JSON object');
   const crm = active.some((p) => p.id === 'crm');
   // The files the rules screen covers, so the daily run takes no file it passed over, such as a symlink or one in skipped/.
@@ -160,12 +160,16 @@ function checkPlan(vault, plan, active, people) {
   const seen = new Set();
   const slugs = new Set();
   // A project or person note by its name: the stored note, else the path the plan first gave that name, else the path as
-  // given, so no name gets a second note in another folder. A note in a folder that is no real folder, such as a symlink
-  // that could lead out of the vault, is refused.
-  const stored = { projects: projectNotes(vault), people: notePaths(vault, 'people').filter((n) => n.file).map((n) => n.path) };
+  // given, so no name gets a second note in another folder. A name of two stored notes must be given by its path. A merged
+  // note is no match, and in roles mode only a label note at the top of people/ is. A note in a folder that is no real
+  // folder, such as a symlink that could lead out of the vault, is refused.
+  const people = notePaths(vault, 'people').filter((n) => n.file && (roles !== 'roles' || !n.path.includes('/'))).map((n) => n.path);
+  const stored = { projects: projectNotes(vault), people: people.filter((p) => !mergedAway(join(vault, 'people', p))) };
   const planned = new Map();
   const resolve = (dir, name, path) => {
     const own = path.slice(dir.length + 1);
+    const same = stored[dir].filter((p) => basename(p, '.md').normalize('NFC') === name.normalize('NFC'));
+    if (!stored[dir].includes(own) && same.length > 1) throw new Error(`${path} names ${same.map((p) => `${dir}/${p}`).join(' and ')}: name the note by its path`);
     const at = stored[dir].includes(own) ? own : named(stored[dir], name);
     const key = `${dir}/${name.normalize('NFC')}`;
     const note = at ? `${dir}/${at}` : planned.get(key) ?? path;
@@ -207,13 +211,13 @@ function checkPlan(vault, plan, active, people) {
       // A note one folder down: a folder project's note, or a person in a group folder.
       const m = note.match(/^(projects|people|daily)\/(?:([^/\\]+)\/)?([^/\\]+)\.md$/);
       if (CONFLICT.test(basename(note))) throw new Error(`${w}.note is a sync conflict copy: merge it by hand: ${note}`);
-      if (!m || [m[2], m[3]].some((s) => s?.startsWith('.')) || (m[2] !== undefined && (m[1] === 'daily' || (m[1] === 'projects' && m[2] !== m[3])))) {
+      if (!m || [m[2], m[3]].some((s) => s?.startsWith('.')) || (m[2] !== undefined && (m[1] === 'daily' || (m[1] === 'projects' && m[2].normalize('NFC') !== m[3].normalize('NFC'))))) {
         throw new Error(`${w}.note must be projects/<name>.md, projects/<name>/<name>.md, people/<name>.md, people/<group>/<name>.md or daily/<date>.md: ${note}`);
       }
       if (m[1] === 'daily' && !isDate(m[3])) throw new Error(`${w}.note must name a date YYYY-MM-DD: ${note}`);
       if (m[1] === 'people' && !crm) throw new Error(`${w}.note: people/ notes are written only while the crm pack is on`);
       // In roles mode a folder name could be a person's.
-      if (m[1] === 'people' && people === 'roles' && (m[2] !== undefined || !GROUPS.includes(m[3]))) throw new Error(`${w}.note: people is "roles", so a people/ note is one of ${GROUPS.join(', ')}: ${note}`);
+      if (m[1] === 'people' && roles === 'roles' && (m[2] !== undefined || !GROUPS.includes(m[3]))) throw new Error(`${w}.note: people is "roles", so a people/ note is one of ${GROUPS.join(', ')}: ${note}`);
       const target = m[1] === 'daily' ? note : resolve(m[1], m[3], note);
       if (m[1] === 'projects' && project && target.normalize('NFC') !== project.normalize('NFC')) throw new Error(`${w}.note: a file in inbox/${folder}/ files into ${project}: ${note}`);
       const heading = oneLine(a.heading, `${w}.heading`);
@@ -423,7 +427,8 @@ function archiveDir(vault, date, folder) {
 // a folder project, billing/billing. A missing note, a note without the section or with a heading of the project stays as it is.
 function homeChange(name) {
   const heading = `### [[projects/${name}|${basename(name)}]]`;
-  // A project heading by its wikilink or Markdown link target, with or without projects/ and .md; any other heading by its text.
+  // A project heading by its wikilink or Markdown link target, with or without projects/ and .md, a folder project's
+  // <name>/<name> as <name>; any other heading by its text.
   const key = (row) => {
     const body = row.trim().replace(/^###\s+/, '');
     const [, wiki, angled, bare] = body.match(/^\[\[(?:projects\/)?([^|\]#^]*?)(?:\.md)?(?:\]\]|[|#^])|^\[[^\]]*\]\((?:<(?:projects\/)?([^>#]*?)(?:\.md)?[>#]|(?:projects\/)?([^)#\s]*?)(?:\.md)?[)#\s])/) ?? [];
@@ -431,7 +436,7 @@ function homeChange(name) {
     let target = wiki ?? path ?? body;
     // A Markdown link's path is URL-encoded; a malformed escape leaves the path as written.
     if (path !== undefined) try { target = decodeURIComponent(path); } catch {}
-    return target.normalize('NFC');
+    return target.replace(/^([^/]+)\/\1$/, '$1').normalize('NFC');
   };
   return (text) => {
     if (text === null) return null;
@@ -442,7 +447,7 @@ function homeChange(name) {
     if (start < 0) return text;
     const end = level.findIndex((l, k) => k > start && l > 0 && l <= 2);
     const subs = [...rows.keys()].filter((k) => k > start && (end < 0 || k < end) && level[k] === 3);
-    const own = name.normalize('NFC');
+    const own = basename(name).normalize('NFC');
     if (subs.some((k) => key(rows[k]) === own)) return text;
     // A heading's key drops .md, so a name ending in it would pose as another project.
     if (/[[\]#^|]/.test(name) || name.endsWith('.md')) throw new Error(`${name} holds a character a link cannot carry, or ends in .md: rename the note, then add its entry by hand`);
