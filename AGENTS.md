@@ -16,15 +16,16 @@ Commands run on the host. The dev container in `.devcontainer/` holds the toolch
 ## Repo rules
 
 - Critical:
-  - A script or hook change that adds or alters a move or a delete of a file in the vault. The vault holds the user's notes; a run's own temporary file is not one.
+  - A script or hook change that adds or alters a move or a delete in the vault. The vault holds the user's notes.
   - A change to the guard of vault writes: `writeNew` and `ensureVault` in `scripts/vault.mjs`; `update`, `readNote`, `writeAll`, `addLines` and `homeChange` in `scripts/daily.mjs`.
-  - A script or hook that writes in the vault in any other way than the elevated item names. Examples: it changes or removes a note's lines, or appends outside `update`, as to `skipped.log`.
+  - A change that loosens the path or line checks of `checkPlan` or `inside` in `scripts/daily.mjs`.
+  - A script or hook change that adds or alters a write in the vault other than the ones the elevated items name. Examples: changing or removing a note's lines, or appending outside `update`, as to `skipped.log`.
   - A script that writes, moves or deletes in the exports folder. Another assistant writes there; the plugin moves its files to `_done/` and writes only `topics.txt`.
   - A change that lets a session pointer, a log line or a note carry transcript or file content.
   - A change to which rule `node scripts/rules.mjs screen` applies to an inbox file.
-- Elevated:
-  - A script or hook that creates a missing note outside `inbox/` and `archive/` through `ensureVault` or `update`. Its tests run it against a scratch `HOME`.
-  - A script or hook that adds lines to such a note through `update` with `addLines`, `homeChange` or an append at the note's end. Its tests run it against a scratch `HOME`.
+- Elevated, for a note outside `inbox/` and `archive/`, and only when the change's tests run it against a scratch `HOME` (else critical):
+  - A script or hook change that creates a missing note through a new entry in `FILES` of `ensureVault`, or through `update`.
+  - A script or hook change that adds lines through `update` with `addLines` or `homeChange`.
 - Every action is pinned to a full commit SHA with its version comment; each job gets the least `permissions` it needs.
 - No em dashes or emojis in tracked text.
 
