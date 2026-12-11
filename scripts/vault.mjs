@@ -28,6 +28,44 @@ export function homeDir() {
 
 export const configPath = () => join(homeDir(), 'config.json');
 
+// A session id goes into file names, so it may hold no path.
+export const isSessionId = (id) => typeof id === 'string' && /^[\w.-]+$/.test(id) && !/^\.+$/.test(id);
+
+// A host's folder, from its variable when set, else from the home folder.
+function hostDir(variable, fallback) {
+  const dir = process.env[variable];
+  if (dir && !isAbsolute(dir)) throw new Error(`${variable} must be an absolute path: ${dir}`);
+  return dir || join(homedir(), fallback);
+}
+
+// The transcript of a session whose host gave no path, where the host keeps it, or null. Names are compared whole, never as a pattern.
+// Claude Code: <config>/projects/<folder>/<id>.jsonl. Codex: <home>/sessions/<y>/<m>/<d>/rollout-<time>-<id>.jsonl, or archived_sessions/.
+export function findTranscript(host, id) {
+  if (!isSessionId(id)) return null;
+  // The entries of a folder that pass keep, as sorted paths. A folder that is not there, or that this user cannot read,
+  // holds no transcript the daily run could read.
+  const entries = (dir, keep) => {
+    try {
+      return readdirSync(dir, { withFileTypes: true }).filter(keep).map((e) => join(dir, e.name)).sort();
+    } catch (e) {
+      if (['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM'].includes(e.code)) return [];
+      throw e;
+    }
+  };
+  const list = (dir) => entries(dir, (e) => e.isDirectory());
+  const files = (dir, match) => entries(dir, (e) => e.isFile() && match(e.name));
+  if (host === 'claude-code') {
+    return list(join(hostDir('CLAUDE_CONFIG_DIR', '.claude'), 'projects')).flatMap((d) => files(d, (n) => n === `${id}.jsonl`))[0] ?? null;
+  }
+  if (host === 'codex') {
+    const root = hostDir('CODEX_HOME', '.codex');
+    const days = list(join(root, 'sessions')).flatMap(list).flatMap(list);
+    const rollout = (n) => n.match(/^rollout-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-(.+)\.jsonl$/)?.[1] === id;
+    return [...days, join(root, 'archived_sessions')].flatMap((d) => files(d, rollout))[0] ?? null;
+  }
+  return null;
+}
+
 // The local date of a time as YYYY-MM-DD, by default today.
 export const localDate = (time = Date.now()) => new Date(time - new Date(time).getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 

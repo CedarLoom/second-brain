@@ -32,6 +32,28 @@ test('a rule "no notes from channel X" makes the screen skip a fixture file and 
   }
 });
 
+test('a pointer without a transcript path is screened with the path the resolver finds', () => {
+  const home = mkdtempSync(join(tmpdir(), 'second-brain-'));
+  try {
+    const run = (file, args) => spawnSync(process.execPath, [file, ...args], { env: { PATH: process.env.PATH, HOME: home }, encoding: 'utf8' });
+    assert.equal(run(vaultScript, ['init', '--vault', '~/brain']).status, 0);
+    const vault = join(home, 'brain');
+    writeFileSync(join(vault, 'rules.md'), '# Rules\n\n## No client work\nSkip: secret-client\n');
+    mkdirSync(join(home, '.claude/projects/-w-secret-client'), { recursive: true });
+    writeFileSync(join(home, '.claude/projects/-w-secret-client/s9.jsonl'), '{}\n');
+    const pointer = (id) => JSON.stringify({ agent: 'claude-code', project: 'web', session_id: id, transcript_path: null, ended_at: '2026-12-06T17:30:00.000Z' });
+    writeFileSync(join(vault, 'inbox/a.json'), pointer('s9'));
+    writeFileSync(join(vault, 'inbox/b.json'), pointer('s8'));
+
+    const r = run(rulesScript, ['screen']);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /^\d{4}-\d{2}-\d{2}\ta\.json\tNo client work\n$/);
+    assert.deepEqual(readdirSync(join(vault, 'inbox')).sort(), ['b.json', 'skipped']);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
 test('screen also skips forbidden files in project folders and general/, but leaves skipped/ and symlinked folders alone', () => {
   const home = mkdtempSync(join(tmpdir(), 'second-brain-'));
   try {

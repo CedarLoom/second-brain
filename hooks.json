@@ -1,6 +1,6 @@
 {
   "second-brain": {
-    "SessionStart": [{ "type": "command", "command": "node ./hooks/session-start.mjs antigravity" }],
-    "Stop": [{ "type": "command", "command": "node ./hooks/session-end.mjs antigravity" }]
+    "SessionStart": [{ "type": "command", "command": "node ./hooks/hook.mjs --host antigravity start" }],
+    "Stop": [{ "type": "command", "command": "node ./hooks/hook.mjs --host antigravity end" }]
   }
 }

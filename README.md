@@ -398,9 +398,9 @@ When an agent session ends, or on Antigravity after the first turn that finds th
 }
 ```
 
-`project` is the name of the folder the session ran in, or `null` for an Antigravity conversation without a workspace. The pointer copies nothing from the transcript. Without a config the plugin writes nothing. `sessions` in the [config](#config) turns the pointers off or limits them to listed folders.
+`project` is the name of the folder the session ran in, or `null` when the agent names no folder. `transcript_path` is `null` when the agent gives no transcript path at session end. The daily run then looks for the transcript where the agent keeps it: Claude Code in `~/.claude/projects/`, Codex in `~/.codex/sessions/` and `~/.codex/archived_sessions/` (or `CLAUDE_CONFIG_DIR` and `CODEX_HOME` when set). The rules screen matches such a pointer with the path it finds. The pointer copies nothing from the transcript. Without a config the plugin writes nothing. `sessions` in the [config](#config) turns the pointers off or limits them to listed folders.
 
-Each agent fires the hook in its own way:
+Every agent runs the same hook, `node hooks/hook.mjs --host <name> start|end`, with its JSON payload on standard input. It reads the session id from `session_id`, `sessionId`, `conversation_id` or `conversationId`, and the transcript path from `transcript_path` or `transcriptPath`. Each agent fires the hook in its own way:
 
 - Claude Code: the `SessionEnd` hook, when the session exits or is cleared.
 - Codex: the `SessionEnd` hook, when Codex closes, when a conversation is archived or deleted, or after 30 idle minutes with no client showing it. Codex runs a plugin's hooks only after you trust them with `/hooks`.
