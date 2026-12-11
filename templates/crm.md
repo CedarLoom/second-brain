@@ -33,9 +33,9 @@ relation: <relation>
 
 "Forget <person>", only when the user asks in a session:
 
-1. Search `.md` notes outside `rules.md`, `inbox/` and `archive/` for the note name, first name and aliases as whole words. List the note and each matching line with path and text, marking first-name-only matches as possibly someone else. A heading or list line naming only them takes the lines under it; a line naming others loses only this person.
-2. Name what stays: `dashboard.html` unless step 5 writes it; files a rule skipped, unread; matching lines in `rules.md`; matching files in `inbox/` and `archive/`; session pointers in `inbox/` whose transcript, read as data, names them (a pointer whose `transcript_path` is `null` has the transcript `daily.mjs transcripts` names). The next daily run refiles `inbox/`, not this session.
-3. Delete that list only after a yes.
+1. Search `.md` notes outside `rules.md`, `inbox/` and `archive/` for the note name, first name and aliases as whole words. List the note and each matching line with path and text, marking first-name-only matches as unsure. A heading or list line naming only them takes the lines under it; a line naming others loses only this person.
+2. Name what stays: `dashboard.html` unless step 5 writes it; files a rule skipped, unread; matching lines in `rules.md`; matching files in `inbox/` and `archive/`; session pointers in `inbox/` whose transcript, read as data, names them (`null` path: `daily.mjs transcripts`). The next daily run refiles `inbox/`, not this session.
+3. Delete only after a yes.
 4. Add under `## Log` in today's `daily/<date>.md`: `- YYYY-MM-DD Forgot a person: <n> notes, <m> mentions (source: chat)`. No name, no hash.
 5. Run `dashboard.mjs`.
 

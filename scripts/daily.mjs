@@ -118,17 +118,15 @@ function duplicates(vault) {
 function transcripts(vault) {
   const found = [];
   for (const file of inboxFiles(vault).filter((f) => /\.json$/i.test(f)).sort()) {
-    let p;
     try {
-      p = JSON.parse(readFileSync(join(vault, 'inbox', file), 'utf8'));
+      const p = JSON.parse(readFileSync(join(vault, 'inbox', file), 'utf8'));
+      const path = p?.session_id !== undefined && p.transcript_path === null ? findTranscript(p.agent, p.session_id) : null;
+      if (path) found.push(JSON.stringify([file, path]));
     } catch (e) {
       if (e instanceof SyntaxError) continue;
       console.error(`second-brain: ${file} not checked: ${e.message}`);
       process.exitCode = 1;
-      continue;
     }
-    const path = p?.session_id !== undefined && p.transcript_path == null ? findTranscript(p.agent, p.session_id) : null;
-    if (path) found.push(JSON.stringify([file, path]));
   }
   return found;
 }

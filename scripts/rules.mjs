@@ -105,7 +105,7 @@ function screened(name, content) {
   } catch {
     return content;
   }
-  return p?.session_id !== undefined && p.transcript_path == null ? `${content}\n${findTranscript(p.agent, p.session_id) ?? ''}` : content;
+  return p?.session_id !== undefined && p.transcript_path === null ? `${content}\n${findTranscript(p.agent, p.session_id) ?? ''}` : content;
 }
 
 // The files inboxFiles lists. A Skip term anywhere skips the file whole; so does a Skip line term in its name, or in a file

@@ -60,6 +60,9 @@ const inside = (dir, path) => {
   return up.split(sep)[0] !== '..' && !isAbsolute(up);
 };
 
+// A host name goes into file names, so it may hold no path.
+export const isHost = (host) => typeof host === 'string' && /^[a-z0-9-]+$/.test(host);
+
 // Leaves one pointer to the session in inbox/.
 // folders: every folder the session names; under allow each must lie in a listed one, and a session without one writes
 // nothing. A session outside touches neither the vault nor the config folder.
@@ -69,6 +72,7 @@ export function onSessionEnd({ host, sessionId: id, transcriptPath, cwd, folders
   const config = loadConfig();
   if (!config || config.sessions === 'off') return;
   if (config.sessions && !(folders.length && folders.every((f) => typeof f === 'string' && isAbsolute(f) && config.sessions.allow.some((dir) => inside(dir, f))))) return;
+  if (!isHost(host)) throw new Error(`unusable host: ${JSON.stringify(host)}`);
   if (!isSessionId(id)) throw new Error(`unusable session id: ${JSON.stringify(id)}`);
   const mark = once ? join(homeDir(), host, id) : null;
   // A later end has nothing to write, so it needs no vault.
@@ -89,7 +93,7 @@ export function onSessionEnd({ host, sessionId: id, transcriptPath, cwd, folders
       agent: host,
       project: (typeof cwd === 'string' && basename(cwd)) || null,
       session_id: id,
-      transcript_path: transcriptPath ?? null,
+      transcript_path: (typeof transcriptPath === 'string' && transcriptPath) || null,
       ended_at: ended,
     };
     const file = join(inbox, `session-${ended.replace(/[:.]/g, '-')}-${host}-${id}.json`);

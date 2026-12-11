@@ -477,12 +477,17 @@ test('a pointer written without a transcript path is completed by the daily reso
   const claude = join(home, '.claude/projects/-w-p/a1.jsonl');
   const codex = join(home, '.codex/sessions/2026/12/09/rollout-2026-12-09T10-00-00-x1.jsonl');
   const archived = join(home, '.codex/archived_sessions/rollout-2026-12-01T10-00-00-x2.jsonl');
-  for (const f of [claude, codex, archived]) {
+  // A rollout whose id only ends in x4 is another session's.
+  const decoy = join(home, '.codex/sessions/2026/12/09/rollout-2026-12-09T11-00-00-other-x4.jsonl');
+  for (const f of [claude, codex, archived, decoy]) {
     mkdirSync(join(f, '..'), { recursive: true });
     writeFileSync(f, '{}\n');
   }
-  for (const [host, id] of [['claude-code', 'a1'], ['codex', 'x1'], ['codex', 'x2'], ['codex', 'x3']]) {
-    const r = run(entry, ['--host', host, 'end'], home, {}, JSON.stringify({ hook_event_name: 'SessionEnd', session_id: id, cwd: '/w/p' }));
+  // A day folder this user cannot read holds back no other pointer.
+  mkdirSync(join(home, '.codex/sessions/2026/12/10'), { mode: 0o000 });
+  // An empty transcript path counts as none.
+  for (const [host, id] of [['claude-code', 'a1'], ['codex', 'x1'], ['codex', 'x2'], ['codex', 'x3'], ['codex', 'x4']]) {
+    const r = run(entry, ['--host', host, 'end'], home, {}, JSON.stringify({ hook_event_name: 'SessionEnd', session_id: id, transcript_path: id === 'x2' ? '' : undefined, cwd: '/w/p' }));
     assert.equal(r.status, 0, r.stderr);
   }
   // A pointer with its path, and hand-written ones whose id is a path or a pattern, get no line.
@@ -500,6 +505,7 @@ test('a pointer written without a transcript path is completed by the daily reso
     [pointers.x2[0], archived],
   ].sort());
   assert.deepEqual(readdirSync(inbox).sort().map((f) => [f, readFileSync(join(inbox, f), 'utf8')]), before);
+  chmodSync(join(home, '.codex/sessions/2026/12/10'), 0o700);
 });
 
 // A vault at ~/brain whose config has the given sessions value.

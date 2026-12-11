@@ -1,7 +1,8 @@
 // The hook entry of every host: node hooks/hook.mjs --host <name> start|end, with the host's JSON payload on standard input.
-// Each host's manifest calls it on session start and session end; a new host whose hooks follow Claude Code's shape needs only its manifest.
+// Each host's manifest calls it on session start and session end. A new host whose hooks follow Claude Code's shape and
+// end a session once needs only its manifest; one that differs gets an entry in HOSTS.
 import { readFileSync } from 'node:fs';
-import { onSessionEnd, onSessionStart } from './core.mjs';
+import { isHost, onSessionEnd, onSessionStart } from './core.mjs';
 
 // Hosts that differ from Claude Code's shape. Antigravity takes context as an injected system message, has no session end
 // and runs its end hook on Stop after every turn, whose output requires a decision; any value but "continue" lets it stop.
@@ -17,7 +18,7 @@ function session(host, p) {
   return {
     host,
     sessionId: p.session_id ?? p.sessionId ?? p.conversation_id ?? p.conversationId,
-    transcriptPath: p.transcript_path ?? p.transcriptPath,
+    transcriptPath: p.transcript_path || p.transcriptPath,
     cwd,
     // Every folder the session names: the folder it ends in, each workspace and, on Claude Code, the folder it started in (cwd follows cd).
     folders: [cwd, ...workspaces, ...(host === 'claude-code' && process.env.CLAUDE_PROJECT_DIR ? [process.env.CLAUDE_PROJECT_DIR] : [])],
@@ -26,7 +27,7 @@ function session(host, p) {
 }
 
 const [flag, host, step, ...rest] = process.argv.slice(2);
-if (flag !== '--host' || !/^[a-z0-9-]+$/.test(host ?? '') || !['start', 'end'].includes(step) || rest.length) {
+if (flag !== '--host' || !isHost(host) || !['start', 'end'].includes(step) || rest.length) {
   console.error('second-brain: usage: hook.mjs --host <name> start|end');
   process.exit(1);
 }
