@@ -208,6 +208,9 @@ test('--json prints the data the page embeds and writes no file', () => {
   const html = readFileSync(join(home, 'config/dashboard.html'), 'utf8');
   const data = JSON.parse(html.match(/<script type="application\/json" id="data">(.*?)<\/script>/s)[1]);
   assert.deepEqual(JSON.parse(r.stdout), data);
+  // The Obsidian links name the vault by its folder name, never by its path.
+  assert.equal(data.vault, 'brain');
+  assert.ok(!html.includes(home));
 });
 
 test('each run appends its task counts to tasks.csv and the page shows the last counts of each week', () => {
@@ -278,9 +281,16 @@ test('the page allows only its own inline scripts, by hash, and loads nothing', 
   const csp = html.match(/http-equiv="Content-Security-Policy" content="([^"]*)"/)[1];
   assert.match(csp, /^default-src 'none'; script-src /);
   const scripts = [...html.matchAll(/<script>(.*?)<\/script[^>]*>/gis)].map((m) => `'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`);
-  assert.equal(scripts.length, 4);
+  assert.equal(scripts.length, 2);
   assert.equal(csp.split('; ')[1], `script-src ${scripts.join(' ')}`);
   assert.doesNotMatch(html, /<script[^>]*\ssrc=|<link\b/);
+  // One style element, allowed by its hash; it carries the brand fonts as data, so it loads no file.
+  const styles = [...html.matchAll(/<style>(.*?)<\/style>/gis)].map((m) => m[1]);
+  assert.equal(styles.length, 1);
+  assert.equal(csp.split('; ')[2], `style-src 'sha256-${createHash('sha256').update(styles[0]).digest('base64')}'`);
+  assert.equal(csp.split('; ')[3], 'font-src data:');
+  assert.equal(styles[0].match(/url\("data:font\/woff2;base64,/g).length, 4);
+  assert.doesNotMatch(styles[0], /url\((?!"data:font\/woff2;base64,)/);
 });
 
 test('in roles mode the page counts only the group labels and holds no person name', () => {
