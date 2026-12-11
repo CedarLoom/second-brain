@@ -19,7 +19,7 @@ Agents write vault files directly by a 16 KB prose contract in `templates/core.m
 
 - Formats, additive writes, sources, rule screening and consent become guarantees for writes through the core, not hopes in a prompt.
 - The guard steers agents; it is not a security boundary. A shell command bypasses it and with it the screen, consent check and audit. A host that must not write into the vault gets no shell access to it.
-- Every agent write yields exactly one audit entry and one git commit, which gives undo through `git revert`.
+- Every write through the core yields exactly one audit entry and lands in its batch's git commit, which gives undo through `git revert`.
 - `scripts/*.mjs` are ported into `packages/core` and deleted; scheduler lines change to `sb` subcommands ([migration-plan.md §5](../architecture/migration-plan.md)).
 
 ## Rejected options

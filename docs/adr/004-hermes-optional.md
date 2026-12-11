@@ -12,7 +12,7 @@ An always-on assistant adds capture from a phone, schedules, webhooks, proactive
 - Hermes reaches the knowledge only through the MCP server ([ADR-003](003-mcp-and-skills.md)) and the shared skills directory. It gets no file access to the vault.
 - Hermes runs capture, the morning brief, the daily run, the weekly draft, the career digest, review-date reminders, webhook intake into `inbox/` and research.
 - These stay outside Hermes: the data model, rules, ids, validation and audit (the core); the user's tasks and commitments (the vault, not the Hermes kanban); knowledge facts (not Hermes memory providers, whose `MEMORY.md` and `USER.md` hold only assistant preferences).
-- A Hermes on a messaging channel gets the `propose` and `read` scopes by default.
+- A Hermes on a messaging channel gets `propose`, and `read` of non-people kinds only, by default. A work brain is never exposed to a messaging gateway or remote host unless `rules.md` allows it.
 
 ## Consequences
 
