@@ -7,8 +7,8 @@ import { afterEach, test } from 'vitest';
 import { fileURLToPath } from 'node:url';
 
 const script = fileURLToPath(new URL('../scripts/vault.mjs', import.meta.url));
-const hook = fileURLToPath(new URL('../hooks/session-start.mjs', import.meta.url));
-const endHook = fileURLToPath(new URL('../hooks/session-end.mjs', import.meta.url));
+const entry = fileURLToPath(new URL('../hooks/hook.mjs', import.meta.url));
+const daily = fileURLToPath(new URL('../scripts/daily.mjs', import.meta.url));
 const dirs = [];
 afterEach(() => dirs.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true })));
 
@@ -347,19 +347,19 @@ test('an exports folder that holds or lies in the vault or the config folder, is
 test('the hook fills in the configured vault, refuses a missing one, or says none is set up', () => {
   const home = scratch();
   const event = JSON.stringify({ hook_event_name: 'SessionStart' });
-  const none = JSON.parse(run(hook, [], home, {}, event).stdout).hookSpecificOutput;
+  const none = JSON.parse(run(entry, ['--host', 'claude-code', 'start'], home, {}, event).stdout).hookSpecificOutput;
   assert.equal(none.hookEventName, 'SessionStart');
   assert.match(none.additionalContext, /no vault set up yet/);
   assert.equal(run(script, ['init', '--vault', '~/brain'], home).status, 0);
   rmSync(join(home, 'brain/rules.md'));
   writeFileSync(join(home, 'brain/goals.md'), '# Goals\n\n## Launch the billing page\n');
-  const some = JSON.parse(run(hook, [], home, {}, event).stdout).hookSpecificOutput;
+  const some = JSON.parse(run(entry, ['--host', 'claude-code', 'start'], home, {}, event).stdout).hookSpecificOutput;
   assert.ok(some.additionalContext.includes(`vault: ${join(home, 'brain')}`), some.additionalContext);
   assert.ok(some.additionalContext.includes('## Launch the billing page'), some.additionalContext);
   assert.ok(some.additionalContext.includes("under your employer's rules"), some.additionalContext);
   assert.ok(existsSync(join(home, 'brain/rules.md')));
   rmSync(join(home, 'brain'), { recursive: true });
-  const gone = JSON.parse(run(hook, [], home, {}, event).stdout).hookSpecificOutput;
+  const gone = JSON.parse(run(entry, ['--host', 'claude-code', 'start'], home, {}, event).stdout).hookSpecificOutput;
   assert.match(gone.additionalContext, /is missing/);
   assert.ok(!existsSync(join(home, 'brain')));
 });
@@ -367,17 +367,17 @@ test('the hook fills in the configured vault, refuses a missing one, or says non
 test('the end hook writes one pointer into the configured inbox, and nothing without a config or with a path as session id', () => {
   const home = scratch();
   const event = (id) => JSON.stringify({ hook_event_name: 'SessionEnd', session_id: id, transcript_path: '/t/abc.jsonl', cwd: '/work/web-shop', reason: 'exit' });
-  const none = run(endHook, [], home, {}, event('abc'));
+  const none = run(entry, ['--host', 'claude-code', 'end'], home, {}, event('abc'));
   assert.equal(none.status, 0, none.stderr);
   assert.equal(none.stdout, '');
   assert.deepEqual(readdirSync(home), []);
   assert.equal(run(script, ['init', '--vault', '~/brain'], home).status, 0);
-  const bad = run(endHook, [], home, {}, event('../../x'));
+  const bad = run(entry, ['--host', 'claude-code', 'end'], home, {}, event('../../x'));
   assert.equal(bad.status, 1);
-  assert.match(bad.stderr, /unusable session_id/);
-  assert.equal(run(endHook, [], home, {}, event('..')).status, 1);
+  assert.match(bad.stderr, /unusable session id/);
+  assert.equal(run(entry, ['--host', 'claude-code', 'end'], home, {}, event('..')).status, 1);
   assert.deepEqual(readdirSync(join(home, 'brain/inbox')), []);
-  const r = run(endHook, [], home, {}, event('abc'));
+  const r = run(entry, ['--host', 'claude-code', 'end'], home, {}, event('abc'));
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.stdout, '');
   const [file, ...rest] = readdirSync(join(home, 'brain/inbox'));
@@ -391,7 +391,7 @@ test('the end hook writes one pointer into the configured inbox, and nothing wit
 test('on Antigravity the first Stop of a conversation writes its one pointer, marked outside the vault', () => {
   const home = scratch();
   const stop = (id, extra = {}) => JSON.stringify({ hookEventName: 'Stop', conversationId: id, transcriptPath: '/t/c1/transcript.jsonl', cwd: '/work/web-shop', executionNum: 0, fullyIdle: true, ...extra });
-  const none = run(endHook, ['antigravity'], home, {}, stop('c1'));
+  const none = run(entry, ['--host', 'antigravity', 'end'], home, {}, stop('c1'));
   assert.equal(none.status, 0, none.stderr);
   assert.equal(none.stdout, '{"decision":"stop"}');
   assert.deepEqual(readdirSync(home), []);
@@ -399,13 +399,13 @@ test('on Antigravity the first Stop of a conversation writes its one pointer, ma
   const inbox = join(home, 'brain/inbox');
   // A missing vault fails the Stop and leaves no mark, so the next Stop after it is back writes the pointer.
   rmSync(join(home, 'brain'), { recursive: true });
-  const gone = run(endHook, ['antigravity'], home, {}, stop('c1'));
+  const gone = run(entry, ['--host', 'antigravity', 'end'], home, {}, stop('c1'));
   assert.equal(gone.status, 1);
   assert.match(gone.stderr, /is missing/);
   assert.ok(!existsSync(join(home, '.config/second-brain/antigravity/c1')));
   mkdirSync(join(home, 'brain'));
   for (const extra of [{}, { executionNum: 1 }, {}]) {
-    const r = run(endHook, ['antigravity'], home, {}, stop('c1', extra));
+    const r = run(entry, ['--host', 'antigravity', 'end'], home, {}, stop('c1', extra));
     assert.equal(r.status, 0, r.stderr);
     assert.equal(r.stdout, '{"decision":"stop"}');
   }
@@ -418,31 +418,88 @@ test('on Antigravity the first Stop of a conversation writes its one pointer, ma
   assert.deepEqual(readdirSync(join(home, '.config/second-brain/antigravity')), ['c1']);
   // Once the daily run moved the pointer out of inbox/, a later Stop still writes nothing.
   rmSync(join(inbox, file));
-  assert.equal(run(endHook, ['antigravity'], home, {}, stop('c1')).status, 0);
+  assert.equal(run(entry, ['--host', 'antigravity', 'end'], home, {}, stop('c1')).status, 0);
   assert.deepEqual(readdirSync(inbox), []);
   // A conversation that has its pointer needs no vault on later Stops.
   rmSync(join(home, 'brain'), { recursive: true });
-  assert.equal(run(endHook, ['antigravity'], home, {}, stop('c1')).status, 0);
+  assert.equal(run(entry, ['--host', 'antigravity', 'end'], home, {}, stop('c1')).status, 0);
   mkdirSync(join(home, 'brain'));
   // Another conversation gets its own pointer; without cwd its project is the workspace folder, never the plugin folder.
-  assert.equal(run(endHook, ['antigravity'], home, {}, stop('c2', { rootConversationId: 'c2', cwd: undefined, workspacePaths: ['/work/api'] })).status, 0);
+  assert.equal(run(entry, ['--host', 'antigravity', 'end'], home, {}, stop('c2', { rootConversationId: 'c2', cwd: undefined, workspacePaths: ['/work/api'] })).status, 0);
   const [other] = readdirSync(inbox);
   assert.equal(JSON.parse(readFileSync(join(inbox, other), 'utf8')).project, 'api');
   // A subagent's Stop in that conversation writes nothing.
-  assert.equal(run(endHook, ['antigravity'], home, {}, stop('s1', { rootConversationId: 'c2' })).status, 0);
+  assert.equal(run(entry, ['--host', 'antigravity', 'end'], home, {}, stop('s1', { rootConversationId: 'c2' })).status, 0);
   assert.deepEqual(readdirSync(inbox), [other]);
   // A pointer that cannot be written takes its mark back, so a later Stop retries.
   chmodSync(inbox, 0o500);
   try {
-    assert.equal(run(endHook, ['antigravity'], home, {}, stop('c3')).status, 1);
+    assert.equal(run(entry, ['--host', 'antigravity', 'end'], home, {}, stop('c3')).status, 1);
   } finally {
     chmodSync(inbox, 0o700);
   }
-  const bad = run(endHook, ['antigravity'], home, {}, stop('../x'));
+  const bad = run(entry, ['--host', 'antigravity', 'end'], home, {}, stop('../x'));
   assert.equal(bad.status, 1);
-  assert.match(bad.stderr, /unusable conversationId/);
+  assert.match(bad.stderr, /unusable session id/);
   assert.deepEqual(readdirSync(join(home, '.config/second-brain')).sort(), ['antigravity', 'config.json']);
   assert.deepEqual(readdirSync(join(home, '.config/second-brain/antigravity')).sort(), ['c1', 'c2']);
+});
+
+test('a host the entry has no shape for writes the same pointer from sessionId, conversation_id and transcriptPath', () => {
+  const home = scratch();
+  assert.equal(run(script, ['init', '--vault', '~/brain'], home).status, 0);
+  const inbox = join(home, 'brain/inbox');
+  for (const [host, payload] of [
+    ['gemini', { hook_event_name: 'SessionEnd', sessionId: 's1', transcriptPath: '/t.jsonl', cwd: '/w/p' }],
+    ['cursor', { hook_event_name: 'stop', conversation_id: 's1', transcript_path: '/t.jsonl', cwd: '/w/p' }],
+  ]) {
+    const r = run(entry, ['--host', host, 'end'], home, {}, JSON.stringify(payload));
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout, '');
+    const [file] = readdirSync(inbox).filter((f) => f.endsWith(`-${host}-s1.json`));
+    const { ended_at, ...pointer } = JSON.parse(readFileSync(join(inbox, file), 'utf8'));
+    assert.deepEqual(pointer, { agent: host, project: 'p', session_id: 's1', transcript_path: '/t.jsonl' });
+  }
+  const start = JSON.parse(run(entry, ['--host', 'gemini', 'start'], home, {}, '{"hook_event_name":"SessionStart"}').stdout);
+  assert.match(start.hookSpecificOutput.additionalContext, /^second-brain vault: /);
+  for (const args of [[], ['--host'], ['--host', '../x', 'end'], ['--host', 'codex'], ['--host', 'codex', 'stop'], ['--host', 'codex', 'end', 'more']]) {
+    const r = run(entry, args, home, {}, '{}');
+    assert.equal(r.status, 1, args.join(' '));
+    assert.match(r.stderr, /usage: hook\.mjs --host <name> start\|end/);
+  }
+  assert.equal(readdirSync(inbox).length, 2);
+});
+
+test('a pointer written without a transcript path is completed by the daily resolver, which changes nothing', () => {
+  const home = scratch();
+  assert.equal(run(script, ['init', '--vault', '~/brain'], home).status, 0);
+  const inbox = join(home, 'brain/inbox');
+  const claude = join(home, '.claude/projects/-w-p/a1.jsonl');
+  const codex = join(home, '.codex/sessions/2026/12/09/rollout-2026-12-09T10-00-00-x1.jsonl');
+  const archived = join(home, '.codex/archived_sessions/rollout-2026-12-01T10-00-00-x2.jsonl');
+  for (const f of [claude, codex, archived]) {
+    mkdirSync(join(f, '..'), { recursive: true });
+    writeFileSync(f, '{}\n');
+  }
+  for (const [host, id] of [['claude-code', 'a1'], ['codex', 'x1'], ['codex', 'x2'], ['codex', 'x3']]) {
+    const r = run(entry, ['--host', host, 'end'], home, {}, JSON.stringify({ hook_event_name: 'SessionEnd', session_id: id, cwd: '/w/p' }));
+    assert.equal(r.status, 0, r.stderr);
+  }
+  // A pointer with its path, and hand-written ones whose id is a path or a pattern, get no line.
+  writeFileSync(join(inbox, 'given.json'), JSON.stringify({ agent: 'claude-code', session_id: 'a1', transcript_path: '/t.jsonl' }));
+  for (const id of ['../a1', '*', 'a*']) writeFileSync(join(inbox, `odd-${id.replace(/\W/g, '_')}.json`), JSON.stringify({ agent: 'claude-code', session_id: id, transcript_path: null }));
+  writeFileSync(join(inbox, 'notes.json'), 'not json');
+  const before = readdirSync(inbox).sort().map((f) => [f, readFileSync(join(inbox, f), 'utf8')]);
+  const pointers = Object.fromEntries(before.filter(([f]) => f.startsWith('session-')).map(([f, text]) => [JSON.parse(text).session_id, [f, JSON.parse(text)]]));
+  for (const [, p] of Object.values(pointers)) assert.equal(p.transcript_path, null);
+  const r = run(daily, ['transcripts'], home);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(r.stdout.trim().split('\n').map((l) => JSON.parse(l)).sort(), [
+    [pointers.a1[0], claude],
+    [pointers.x1[0], codex],
+    [pointers.x2[0], archived],
+  ].sort());
+  assert.deepEqual(readdirSync(inbox).sort().map((f) => [f, readFileSync(join(inbox, f), 'utf8')]), before);
 });
 
 // A vault at ~/brain whose config has the given sessions value.
@@ -460,11 +517,11 @@ test('with sessions off no agent writes a pointer or a mark, and a missing vault
   const home = brainWith('off');
   rmSync(join(home, 'brain'), { recursive: true });
   for (const [args, input, stdout] of [
-    [[], endEvent('a1', '/work/web'), ''],
+    [['claude-code'], endEvent('a1', '/work/web'), ''],
     [['codex'], endEvent('x1', '/work/web'), ''],
     [['antigravity'], stopEvent('c1', { cwd: '/work/web' }), '{"decision":"stop"}'],
   ]) {
-    const r = run(endHook, args, home, {}, input);
+    const r = run(entry, ['--host', ...args, 'end'], home, {}, input);
     assert.equal(r.status, 0, r.stderr);
     assert.equal(r.stdout, stdout);
   }
@@ -476,11 +533,11 @@ test('with sessions allow only a session whose every folder lies in a listed fol
   const home = brainWith({ allow: ['~/work/web/', '/srv/api'] });
   const inbox = join(home, 'brain/inbox');
   for (const [args, input, env] of [
-    [[], endEvent('a1', join(home, 'work/web')), { CLAUDE_PROJECT_DIR: join(home, 'work/web') }],
+    [['claude-code'], endEvent('a1', join(home, 'work/web')), { CLAUDE_PROJECT_DIR: join(home, 'work/web') }],
     [['codex'], endEvent('x1', '/srv/api/sub'), {}],
     [['antigravity'], stopEvent('c1', { cwd: '/srv/api', workspacePaths: ['/srv/api'] }), {}],
   ]) {
-    const r = run(endHook, args, home, env, input);
+    const r = run(entry, ['--host', ...args, 'end'], home, env, input);
     assert.equal(r.status, 0, r.stderr);
   }
   assert.deepEqual(readdirSync(inbox).map((f) => f.replace(/^session-[\dT-]+Z-/, '')).sort(), ['antigravity-c1.json', 'claude-code-a1.json', 'codex-x1.json']);
@@ -490,18 +547,18 @@ test('with sessions allow only a session whose every folder lies in a listed fol
   mkdirSync(join(home, 'secret'));
   symlinkSync(join(home, 'secret'), join(home, 'work/web/client'));
   for (const [args, input, env] of [
-    [[], endEvent('a2', join(home, 'work/web-shop')), {}],
-    [[], endEvent('a3', `${join(home, 'work/web')}/../hr`), {}],
+    [['claude-code'], endEvent('a2', join(home, 'work/web-shop')), {}],
+    [['claude-code'], endEvent('a3', `${join(home, 'work/web')}/../hr`), {}],
     // A symlink in the listed folder that leads out of it.
-    [[], endEvent('a6', join(home, 'work/web/client')), {}],
-    [[], endEvent('a4', 'work/web'), {}],
+    [['claude-code'], endEvent('a6', join(home, 'work/web/client')), {}],
+    [['claude-code'], endEvent('a4', 'work/web'), {}],
     // Started in the home folder, then cd into the listed one.
-    [[], endEvent('a5', join(home, 'work/web')), { CLAUDE_PROJECT_DIR: home }],
+    [['claude-code'], endEvent('a5', join(home, 'work/web')), { CLAUDE_PROJECT_DIR: home }],
     [['codex'], endEvent('x2', '/srv/apis'), {}],
     [['antigravity'], stopEvent('c2', {}), {}],
     [['antigravity'], stopEvent('c3', { cwd: '/srv/api', workspacePaths: ['/srv/api', '/home/secret'] }), {}],
   ]) {
-    const r = run(endHook, args, home, env, input);
+    const r = run(entry, ['--host', ...args, 'end'], home, env, input);
     assert.equal(r.status, 0, `${input}: ${r.stderr}`);
   }
   assert.ok(!existsSync(join(home, 'brain')));
@@ -513,7 +570,7 @@ test('a listed folder that no longer resolves leaves the others in force', () =>
   // stale is a file, so stale/project fails to resolve with ENOTDIR.
   writeFileSync(join(home, 'stale'), '');
   for (const [id, cwd] of [['a1', join(home, 'work/web')], ['a2', join(home, 'other')]]) {
-    const r = run(endHook, ['codex'], home, {}, endEvent(id, cwd));
+    const r = run(entry, ['--host', 'codex', 'end'], home, {}, endEvent(id, cwd));
     assert.equal(r.status, 0, r.stderr);
   }
   assert.deepEqual(readdirSync(join(home, 'brain/inbox')).map((f) => f.replace(/^session-[\dT-]+Z-/, '')), ['codex-a1.json']);
@@ -522,7 +579,7 @@ test('a listed folder that no longer resolves leaves the others in force', () =>
 test('a sessions value other than off or a list of absolute folders stops the end hook before it writes', () => {
   for (const sessions of ['on', [], {}, null, { allow: '/w' }, { allow: [1] }, { allow: ['work/web'] }, { allow: [''] }, { allow: ['/w'], deny: ['/x'] }]) {
     const home = brainWith(sessions);
-    const r = run(endHook, [], home, {}, endEvent('a1', '/w'));
+    const r = run(entry, ['--host', 'claude-code', 'end'], home, {}, endEvent('a1', '/w'));
     assert.equal(r.status, 1, JSON.stringify(sessions));
     assert.match(r.stderr, /sessions must be "off" or \{"allow"/);
     assert.deepEqual(readdirSync(join(home, 'brain/inbox')), []);
@@ -571,7 +628,7 @@ test('an offline value other than true or false stops ensure --online', () => {
 test('the hook names roles mode only while people is roles', () => {
   const home = brainWith(undefined);
   const event = JSON.stringify({ hook_event_name: 'SessionStart' });
-  const context = () => JSON.parse(run(hook, [], home, {}, event).stdout).hookSpecificOutput.additionalContext;
+  const context = () => JSON.parse(run(entry, ['--host', 'claude-code', 'start'], home, {}, event).stdout).hookSpecificOutput.additionalContext;
   assert.doesNotMatch(context(), /people: roles/);
   const file = join(home, '.config/second-brain/config.json');
   writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), people: 'roles' }));

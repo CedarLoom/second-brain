@@ -28,6 +28,36 @@ export function homeDir() {
 
 export const configPath = () => join(homeDir(), 'config.json');
 
+// A session id goes into file names, so it may hold no path.
+export const isSessionId = (id) => typeof id === 'string' && /^[\w.-]+$/.test(id) && !/^\.+$/.test(id);
+
+// The transcript of a session whose host gave no path, where the host keeps it, or null. Names are compared exactly, never as a pattern.
+// Claude Code: <config>/projects/<folder>/<id>.jsonl. Codex: <home>/sessions/<y>/<m>/<d>/rollout-<time>-<id>.jsonl, or archived_sessions/.
+export function findTranscript(host, id) {
+  if (!isSessionId(id)) return null;
+  // The entries of a folder that pass keep, as paths; a folder that is not there has none.
+  const entries = (dir, keep) => {
+    try {
+      return readdirSync(dir, { withFileTypes: true }).filter(keep).map((e) => join(dir, e.name));
+    } catch (e) {
+      if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return [];
+      throw e;
+    }
+  };
+  const list = (dir) => entries(dir, (e) => e.isDirectory());
+  const files = (dir, match) => entries(dir, (e) => e.isFile() && match(e.name));
+  if (host === 'claude-code') {
+    const root = join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'projects');
+    return list(root).flatMap((d) => files(d, (n) => n === `${id}.jsonl`))[0] ?? null;
+  }
+  if (host === 'codex') {
+    const root = process.env.CODEX_HOME || join(homedir(), '.codex');
+    const days = list(join(root, 'sessions')).flatMap(list).flatMap(list);
+    return [...days, join(root, 'archived_sessions')].flatMap((d) => files(d, (n) => n.startsWith('rollout-') && n.endsWith(`-${id}.jsonl`)))[0] ?? null;
+  }
+  return null;
+}
+
 // The local date of a time as YYYY-MM-DD, by default today.
 export const localDate = (time = Date.now()) => new Date(time - new Date(time).getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 

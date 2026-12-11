@@ -45,6 +45,7 @@ test('each agent\'s SessionStart hook command runs and returns context in its ag
       ['Antigravity', antigravity('SessionStart'), {}, (o) => o.injectSteps[0].systemMessage.systemMessage],
     ];
     for (const [agent, command, env, context] of cases) {
+      assert.match(command, /hooks\/hook\.mjs"? --host [a-z-]+ start$/, agent);
       const r = spawnSync('sh', ['-c', command], { cwd: root, env: { PATH: process.env.PATH, HOME: home, ...env }, input: '{"hook_event_name":"SessionStart","hookEventName":"SessionStart"}', encoding: 'utf8' });
       assert.equal(r.status, 0, `${agent}: ${r.stderr}`);
       assert.match(context(JSON.parse(r.stdout)), /^second-brain/, agent);
@@ -54,8 +55,9 @@ test('each agent\'s SessionStart hook command runs and returns context in its ag
   }
 });
 
-// Codex also sets CLAUDE_PLUGIN_ROOT for compatibility. Antigravity writes its pointer on Stop.
-test('each agent\'s session end hook command writes a pointer that names its agent', () => {
+// One fixture payload per host, in its own shape, runs through the shared entry to the same pointer. Codex also sets
+// CLAUDE_PLUGIN_ROOT for compatibility. Antigravity writes its pointer on Stop.
+test('each host\'s session end command runs the shared entry and writes the same pointer', () => {
   const [claude] = read('hooks/hooks.json').hooks.SessionEnd[0].hooks;
   const [codex] = read('hooks/codex.json').hooks.SessionEnd[0].hooks;
   const home = mkdtempSync(join(tmpdir(), 'second-brain-'));
@@ -63,16 +65,18 @@ test('each agent\'s session end hook command writes a pointer that names its age
     const env = { PATH: process.env.PATH, HOME: home };
     assert.equal(spawnSync(process.execPath, [join(root, 'scripts/vault.mjs'), 'init', '--vault', '~/brain'], { env }).status, 0);
     const cases = [
-      ['claude-code', claude.command, { CLAUDE_PLUGIN_ROOT: root }, { hook_event_name: 'SessionEnd', session_id: 'claude-code', transcript_path: '/t.jsonl', cwd: '/w/p' }, ''],
-      ['codex', codex.command, { PLUGIN_ROOT: root, CLAUDE_PLUGIN_ROOT: root }, { hook_event_name: 'SessionEnd', session_id: 'codex', transcript_path: '/t.jsonl', cwd: '/w/p' }, ''],
-      ['antigravity', antigravity('Stop'), {}, { hookEventName: 'Stop', conversationId: 'antigravity', transcriptPath: '/t.jsonl', cwd: '/w/p', executionNum: 0, fullyIdle: true }, '{"decision":"stop"}'],
+      ['claude-code', claude.command, { CLAUDE_PLUGIN_ROOT: root }, { hook_event_name: 'SessionEnd', session_id: 's1', transcript_path: '/t.jsonl', cwd: '/w/p', reason: 'exit' }, ''],
+      ['codex', codex.command, { PLUGIN_ROOT: root, CLAUDE_PLUGIN_ROOT: root }, { hook_event_name: 'SessionEnd', session_id: 's1', transcript_path: '/t.jsonl', cwd: '/w/p' }, ''],
+      ['antigravity', antigravity('Stop'), {}, { hookEventName: 'Stop', conversationId: 's1', transcriptPath: '/t.jsonl', cwd: '/w/p', executionNum: 0, fullyIdle: true }, '{"decision":"stop"}'],
     ];
-    for (const [agent, command, extra, event, stdout] of cases) {
+    for (const [host, command, extra, event, stdout] of cases) {
+      assert.match(command, new RegExp(`hooks/hook\\.mjs"? --host ${host} end$`), host);
       const r = spawnSync('sh', ['-c', command], { cwd: root, env: { ...env, ...extra }, input: JSON.stringify(event), encoding: 'utf8' });
-      assert.equal(r.status, 0, `${agent}: ${r.stderr}`);
-      assert.equal(r.stdout, stdout, agent);
-      const [file] = readdirSync(join(home, 'brain/inbox')).filter((f) => f.endsWith(`-${agent}.json`));
-      assert.equal(JSON.parse(readFileSync(join(home, 'brain/inbox', file), 'utf8')).agent, agent);
+      assert.equal(r.status, 0, `${host}: ${r.stderr}`);
+      assert.equal(r.stdout, stdout, host);
+      const [file] = readdirSync(join(home, 'brain/inbox')).filter((f) => f.endsWith(`-${host}-s1.json`));
+      const { ended_at, ...pointer } = JSON.parse(readFileSync(join(home, 'brain/inbox', file), 'utf8'));
+      assert.deepEqual(pointer, { agent: host, project: 'p', session_id: 's1', transcript_path: '/t.jsonl' }, host);
     }
     assert.equal(readdirSync(join(home, 'brain/inbox')).length, 3);
   } finally {

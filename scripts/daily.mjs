@@ -7,6 +7,8 @@
 //   node scripts/daily.mjs weekly <plan.json>  write only the weekly status of a plan that holds only "weekly"
 //   node scripts/daily.mjs duplicates          print each inbox file whose content was filed before, or matches an earlier
 //                                              file of the list, as the JSON ["<file>", "<file it matches>"]; changes nothing
+//   node scripts/daily.mjs transcripts         print each inbox session pointer whose host gave no transcript path, with the path
+//                                              its transcript is found at, as the JSON ["<file>", "<transcript>"]; changes nothing
 //   node scripts/daily.mjs answer <id> yes|no  record the answer to a Health question; a yes makes its change
 //   node scripts/daily.mjs undo <id>           reverse the changes with the id and record the answer no
 // The plan is a JSON object; every key but files[].file and files[].source is optional. A file that duplicates lists is
@@ -26,7 +28,7 @@ import { basename, dirname, extname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { check, CONFLICT, frontMatter, healthRows } from './health.mjs';
 import { audit, inboxFiles } from './rules.mjs';
-import { configuredVault, DUE, GROUPS, homeDir, isDate, isGeneral, isSkipped, levels, loadConfig, localDate, mergedAway, moveInto, named, notePaths, packs, projectNotes, projectShaped } from './vault.mjs';
+import { configuredVault, DUE, findTranscript, GROUPS, homeDir, isDate, isGeneral, isSkipped, levels, loadConfig, localDate, mergedAway, moveInto, named, notePaths, packs, projectNotes, projectShaped } from './vault.mjs';
 
 // The files the daily run reads in inbox/ and its folders; session pointers are .json files.
 const INGEST = /\.(eml|msg|txt|md|json)$/i;
@@ -107,6 +109,26 @@ function duplicates(vault) {
     }
     if (hash && seen.has(hash)) found.push(JSON.stringify([file, seen.get(hash)]));
     else if (hash) seen.set(hash, `inbox/${file}`);
+  }
+  return found;
+}
+
+// The inbox session pointers without a transcript path whose transcript is found, each as the JSON ["<file>", "<transcript>"].
+// A .json file that is no pointer is left out; a file it cannot read is reported and the list goes on.
+function transcripts(vault) {
+  const found = [];
+  for (const file of inboxFiles(vault).filter((f) => /\.json$/i.test(f)).sort()) {
+    let p;
+    try {
+      p = JSON.parse(readFileSync(join(vault, 'inbox', file), 'utf8'));
+    } catch (e) {
+      if (e instanceof SyntaxError) continue;
+      console.error(`second-brain: ${file} not checked: ${e.message}`);
+      process.exitCode = 1;
+      continue;
+    }
+    const path = p?.session_id !== undefined && p.transcript_path == null ? findTranscript(p.agent, p.session_id) : null;
+    if (path) found.push(JSON.stringify([file, path]));
   }
   return found;
 }
@@ -833,9 +855,10 @@ function undo(vault, id, date) {
 }
 
 function main([command, arg, value, ...rest]) {
-  const usage = 'usage: daily.mjs apply|weekly <plan.json> | daily.mjs duplicates | daily.mjs answer <id> yes|no | daily.mjs undo <id>';
+  const usage = 'usage: daily.mjs apply|weekly <plan.json> | daily.mjs duplicates | daily.mjs transcripts | daily.mjs answer <id> yes|no | daily.mjs undo <id>';
   if (rest.length) throw new Error(usage);
   if (command === 'duplicates' && arg === undefined) return duplicates(configuredVault());
+  if (command === 'transcripts' && arg === undefined) return transcripts(configuredVault());
   if (command === 'answer' && ID.test(arg ?? '') && ['yes', 'no'].includes(value)) return answer(configuredVault(), loadConfig(), arg, value, localDate());
   if (command === 'undo' && ID.test(arg ?? '') && value === undefined) return undo(configuredVault(), arg, localDate());
   if (!['apply', 'weekly'].includes(command) || !arg || value !== undefined) throw new Error(usage);

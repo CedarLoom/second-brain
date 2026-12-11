@@ -13,7 +13,7 @@ import { isUtf8 } from 'node:buffer';
 import { appendFileSync, existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { configuredVault, isSkipped, localDate, moveInto, writeNew } from './vault.mjs';
+import { configuredVault, findTranscript, isSkipped, localDate, moveInto, writeNew } from './vault.mjs';
 
 export function readRules(vault) {
   const rules = [];
@@ -95,6 +95,19 @@ function dropLines(vault, src, buf, rules, heading) {
   return line;
 }
 
+// The text a rule is matched against: a session pointer whose host gave no transcript path is matched with the path its
+// transcript is found at, as if the host had given it, so a rule on the path skips it either way.
+function screened(name, content) {
+  if (!/\.json$/i.test(name)) return content;
+  let p;
+  try {
+    p = JSON.parse(content);
+  } catch {
+    return content;
+  }
+  return p?.session_id !== undefined && p.transcript_path == null ? `${content}\n${findTranscript(p.agent, p.session_id) ?? ''}` : content;
+}
+
 // The files inboxFiles lists. A Skip term anywhere skips the file whole; so does a Skip line term in its name, or in a file
 // other than valid UTF-8 .txt or .md: mail wraps a sentence over lines, JSON breaks, a session pointer stands for a whole
 // transcript and binary formats corrupt. An unreadable file is reported and the screen goes on; an unreadable folder stops it.
@@ -106,7 +119,7 @@ export function screen(vault) {
       try {
         const path = join(inbox, name);
         const buf = readFileSync(path);
-        const content = buf.toString('utf8');
+        const content = screened(name, buf.toString('utf8'));
         const plain = /\.(txt|md)$/i.test(name) && isUtf8(buf);
         const rule = ruleFor(rules, name, content, ['terms']) ?? ruleFor(rules, name, plain ? '' : content, ['lineTerms']);
         if (rule) return [skip(vault, path, rule.heading)];

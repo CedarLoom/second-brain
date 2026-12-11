@@ -1,4 +1,4 @@
-// Switching template packs on and off in config.json, and the session-start lines that name the active packs.
+// Switching template packs on and off in config.json, and the session start lines that name the active packs.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { cpSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -38,7 +38,7 @@ test('the hook names the core and each active pack in list order, and skips an i
   const { home, plugin } = scratch();
   mkdirSync(join(home, 'brain'));
   writeConfig(home, { vault: '~/brain', templates: ['wins', 'crm'] });
-  const hook = (input) => JSON.parse(run(home, join(plugin, 'hooks/session-start.mjs'), [], input).stdout).hookSpecificOutput.additionalContext;
+  const hook = (input) => JSON.parse(run(home, join(plugin, 'hooks/hook.mjs'), ['--host', 'claude-code', 'start'], input).stdout).hookSpecificOutput.additionalContext;
   const lines = (text) => text.split('\n\n')[0].split('\n').slice(1);
   assert.deepEqual(lines(hook('{}')), [
     `second-brain core: file ${join(plugin, 'templates/core.md')}.`,
