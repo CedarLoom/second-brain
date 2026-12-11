@@ -194,7 +194,7 @@ td.n, th.n { text-align: right; }
 .col-head small { font-weight: 400; color: var(--cl-ink-2); font-size: var(--cl-type-caption-font-size); }
 .col-body { display: grid; gap: var(--cl-space-xs); }
 .kcard { display: block; background: var(--card); border: 1px solid var(--cl-line); border-radius: var(--cl-radius-md); padding: var(--cl-space-sm-md); text-decoration: none; box-shadow: 0 1px 1px rgb(0 0 0 / .03); transition: border-color .15s, transform .15s, box-shadow .15s; }
-.kcard:hover { border-color: var(--cl-control-line); transform: translateY(-1px); box-shadow: var(--cl-shadow-raised); }
+a.kcard:hover, .pcard:has(.stretch):hover { border-color: var(--cl-control-line); transform: translateY(-1px); box-shadow: var(--cl-shadow-raised); }
 .kcard:focus-visible { outline-offset: 1px; }
 .kcard.is-overdue { border-left: 3px solid var(--cl-danger); }
 .kcard-title { font-weight: 600; display: flex; align-items: center; justify-content: space-between; gap: 8px; }

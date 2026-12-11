@@ -605,12 +605,15 @@
       return el(
         'article',
         { class: 'kcard pcard' },
-        el(
-          'div',
-          { class: 'kcard-title' },
-          el('a', { class: 'stretch', href: noteHref(projectNote(j)), 'aria-label': `${p.name}: ${p.open} open, ${p.overdue} overdue, ${plural(w, 'win')} in the ${periodName()}${OBSIDIAN}`, text: p.name }),
-          el('span', { class: 'go' }, icon('ext')),
-        ),
+        // The shared view's cards carry no link.
+        share
+          ? el('div', { class: 'kcard-title', text: p.name })
+          : el(
+              'div',
+              { class: 'kcard-title' },
+              el('a', { class: 'stretch', href: noteHref(projectNote(j)), 'aria-label': `${p.name}: ${p.open} open, ${p.overdue} overdue, ${plural(w, 'win')} in the ${periodName()}${OBSIDIAN}`, text: p.name }),
+              el('span', { class: 'go' }, icon('ext')),
+            ),
         el(
           'div',
           { class: 'stats' },
@@ -659,14 +662,16 @@
       { class: 'select', id: 'task-project', on: { change: () => ((state.taskProject = Number(select.value)), fill()) } },
       [-1, ...data.projects.keys()].map((j) => el('option', { value: String(j), text: j < 0 ? 'All projects' : data.projects[j].name, selected: j === state.taskProject })),
     );
-    const board = el('div', { class: 'board-scroll' });
+    // Without links in the shared view, the board itself takes the tab stop, so the keyboard can scroll it.
+    const board = el('div', { class: 'board-scroll', tabindex: share ? 0 : null, role: share ? 'group' : null, 'aria-label': share ? 'Tasks by state' : null });
     const eyebrow = el('p', { class: 'eyebrow' });
     const taskCard = (t) => {
       const due = t.due ? `${t.state === 'done' && t.due < today ? 'was due' : 'due'} ${fmt(t.due)}` : 'no due date';
+      // The shared view's cards carry no link.
       return el(
-        'a',
-        { class: `kcard${t.overdue ? ' is-overdue' : ''}`, href: noteHref(t.note) },
-        el('span', { class: 'kcard-title' }, el('span', { class: `kcard-text${share ? ' hidden' : ''}`, text: share ? 'Task text hidden' : t.text }), el('span', { class: 'go' }, icon('ext'))),
+        share ? 'div' : 'a',
+        { class: `kcard${t.overdue ? ' is-overdue' : ''}`, href: !share && noteHref(t.note) },
+        el('span', { class: 'kcard-title' }, el('span', { class: `kcard-text${share ? ' hidden' : ''}`, text: share ? 'Task text hidden' : t.text }), !share && el('span', { class: 'go' }, icon('ext'))),
         el(
           'span',
           { class: 'kcard-meta' },
@@ -675,7 +680,7 @@
           el('span', { class: 'proj', text: data.projects[t.j].name }),
           el('span', { text: due }),
         ),
-        sr(OBSIDIAN),
+        !share && sr(OBSIDIAN),
       );
     };
     const fill = () => {
