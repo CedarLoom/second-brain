@@ -151,7 +151,6 @@ a.att-row:hover .go, a.att-row:focus-visible .go { color: var(--cl-ink); }
 .key.dash { background: repeating-linear-gradient(90deg, var(--k) 0 5px, transparent 5px 8px); }
 .key.outline { background: color-mix(in srgb, var(--k) 18%, transparent); box-shadow: inset 0 0 0 1.5px var(--k); }
 .chart { position: relative; height: 230px; }
-.chart.short { height: 180px; }
 details.values { margin-top: var(--cl-space-sm-md); border-top: 1px solid var(--cl-line); padding-top: var(--cl-space-xs); }
 details.values summary { cursor: pointer; font-size: var(--cl-type-ui-small-font-size); color: var(--cl-ink-2); font-weight: 500; list-style: none; display: inline-flex; align-items: center; gap: 6px; padding: 2px 0; }
 details.values summary::-webkit-details-marker { display: none; }
@@ -292,7 +291,7 @@ footer p { margin: 0; }
   .seg .sm { display: inline; }
   .seg span { padding: 4px 10px; }
   .icon-btn { width: 44px; height: 44px; }
-  .seg span, .fchip, .more, .select, details.values summary, .plist button, .to-tasks { min-height: 44px; display: inline-flex; align-items: center; }
+  .seg span, .fchip, .more, .select, details.values summary, .plist button, .to-tasks, a.proj { min-height: 44px; display: inline-flex; align-items: center; }
   .plist button { display: grid; }
   .to-tasks { padding: 0 10px; margin-right: -10px; }
 }

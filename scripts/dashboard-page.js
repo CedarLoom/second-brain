@@ -85,9 +85,10 @@
     inbox: svg(22, '<path d="M2 9.5 3.8 3.5h8.4L14 9.5V13H2V9.5Z"/><path d="M2 9.5h3.5l.8 1.5h3.4l.8-1.5H14"/>', 1.2),
   };
   // A fixed icon; no vault text ever passes through this markup.
-  const icon = (n) => {
+  const icon = (n, cls) => {
     const t = document.createElement('template');
     t.innerHTML = ICON[n];
+    if (cls) t.content.firstChild.setAttribute('class', cls);
     return t.content.firstChild;
   };
   const chip = (kind, ic, text) => el('span', { class: `chip chip-${kind}` }, ic && icon(ic), text);
@@ -161,6 +162,8 @@
   // Each chart keeps its builder, so a theme change rebuilds it in its canvas with the new colors and no animation.
   let charts = [];
   function chart(canvas, make) {
+    // A later render may have replaced the canvas before this chart was due.
+    if (!canvas.isConnected) return;
     const c = { canvas, make };
     c.chart = new Chart(canvas, make(true));
     charts.push(c);
@@ -250,7 +253,9 @@
     },
   };
   // A chart in its canvas; the canvas names the chart and points to its values.
-  const canvas = (label, cls = 'chart') => el('div', { class: cls }, el('canvas', { role: 'img', 'aria-label': `${label}. Show values lists the values.` }));
+  const canvas = (label, height) => el('div', { class: 'chart', style: height ? { height: `${height}px` } : {} }, el('canvas', { role: 'img', 'aria-label': `${label}. Show values lists the values.` }));
+  // A horizontal bar chart grows with its rows, so no label is skipped or drawn over another.
+  const rowsHeight = (n, least) => Math.max(least, 60 + n * 28);
 
   // A legend entry: kind line, dash (dashed line) or outline (outlined bar), else a solid bar.
   const legend = (items) =>
@@ -300,16 +305,19 @@
     const min = Math.min(0, ...nums);
     const X = (i) => pad + (i * (w - 2 * pad)) / Math.max(1, vals.length - 1);
     const Y = (v) => h - pad - ((v - min) * (h - 2 * pad)) / (max - min || 1);
+    // One line and one area per run of weeks between gaps.
     let d = '';
-    let pen = false;
+    let area = '';
+    let start = -1;
     vals.forEach((v, i) => {
-      if (v === null) return (pen = false);
-      d += `${pen ? 'L' : 'M'}${X(i).toFixed(1)},${Y(v).toFixed(1)}`;
-      pen = true;
+      if (v === null) return (start = -1);
+      if (start < 0) start = i;
+      const pt = `${start === i ? 'M' : 'L'}${X(i).toFixed(1)},${Y(v).toFixed(1)}`;
+      d += pt;
+      area += pt;
+      if (i === vals.length - 1 || vals[i + 1] === null) area += `L${X(i).toFixed(1)},${h - pad}L${X(start).toFixed(1)},${h - pad}Z`;
     });
     const li = vals.findLastIndex((v) => v !== null);
-    const fi = vals.findIndex((v) => v !== null);
-    const area = d ? `${d}L${X(li).toFixed(1)},${h - pad}L${X(fi).toFixed(1)},${h - pad}Z` : '';
     const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     s.setAttribute('class', 'spark');
     s.setAttribute('viewBox', `0 0 ${w} ${h}`);
@@ -348,7 +356,7 @@
     const tiles = [
       { label: 'Open tasks', icon: 'list', value: openTasks.length, note: `${openTasks.length - doing.length} to do, ${doing.length} doing`, spark: spark(openTrend, `Open tasks per week, ${plural(rows.length, 'week')}: ${openTrend.map((v) => v ?? 'no run').join(', ')}.`) },
       { label: 'Doing', icon: 'play', value: doing.length, note: `in ${plural(new Set(doing.map((t) => t.j)).size, 'project')}`, spark: spark(weekly(doing.map((t) => t.due), 8, 2), byDue('Tasks in progress')) },
-      { label: 'Overdue', icon: 'clock', value: overdueTasks.length, danger: overdueTasks.length > 0, note: oldest ? `oldest due ${fmt(oldest)}` : 'all on time', spark: spark(overdueTrend, 'Tasks overdue today, counted by the week their due date passed, last 8 weeks.', 'danger') },
+      { label: 'Overdue', icon: 'clock', value: overdueTasks.length, danger: overdueTasks.length > 0, note: oldest ? `oldest due ${fmt(oldest)}` : 'all on time', spark: spark(overdueTrend, 'Tasks overdue today, counted by the week their due date passed, last 8 weeks.', overdueTasks.length ? 'danger' : null) },
       { label: 'I owe', icon: 'out', value: owe.length, note: nextOwe ? `next due ${fmt(nextOwe)}` : 'nothing due', spark: spark(weekly(owe.map((c) => c.due), 8, 2), byDue('Commitments you owe')) },
       { label: 'I wait for', icon: 'in', value: wait.length, note: waitLate ? chip('warn', 'alert', `${waitLate} past due`) : 'all on time', spark: spark(weekly(wait.map((c) => c.due), 8, 2), byDue('Commitments you wait for')) },
       { label: 'Wins', icon: 'star', value: wins.length, note: periodName(), spark: spark(weekly(wins.map((w) => w.d), winWeeks), `Wins per week, last ${winWeeks} weeks.`) },
@@ -502,10 +510,15 @@
         ctx.font = `600 12px ${css('--cl-font-family')}`;
         ctx.fillStyle = css('--cl-ink');
         ctx.textBaseline = 'middle';
+        let above = -Infinity;
         c.data.datasets.forEach((ds, k) => {
           const i = ds.data.length - 1;
           const pt = c.getDatasetMeta(k).data[i];
-          if (ds.data[i] !== null && pt) ctx.fillText(`${ds.data[i]} ${ds.label.toLowerCase()}`, pt.x + 9, pt.y);
+          if (ds.data[i] === null || !pt) return;
+          // Two lines that end close together get their labels apart.
+          const y = Math.abs(pt.y - above) < 14 ? above + 14 : pt.y;
+          ctx.fillText(`${ds.data[i]} ${ds.label.toLowerCase()}`, pt.x + 9, y);
+          above = y;
         });
         ctx.restore();
       },
@@ -717,12 +730,12 @@
     const quietWeeks = weeks.filter((_, k) => heat.every((r) => r[k] === 0)).length;
     const heatTake = `${plural(ints.length, 'interaction')} in ${plural(weeks.length, 'week')}${quietWeeks ? `; ${plural(quietWeeks, 'week')} without any` : ''}.`;
 
-    const dsl = card('dsl', 'Days since last contact', dslTake, canvas('Bar chart of days since last contact per person, with lines at 14 and 30 days'), values('dsl', 'Days since last contact', ['Person', 'Last contact', 'Days', 'Status'], lc.map((p) => [name[p], last[p] ? fmt(last[p]) : 'never', daysSince(p) ?? '', band(daysSince(p))])));
+    const dsl = card('dsl', 'Days since last contact', dslTake, canvas('Bar chart of days since last contact per person, with lines at 14 and 30 days', rowsHeight(lc.length, 230)), values('dsl', 'Days since last contact', ['Person', 'Last contact', 'Days', 'Status'], lc.map((p) => [name[p], last[p] ? fmt(last[p]) : 'never', daysSince(p) ?? '', band(daysSince(p))])));
     const src = card(
       'src',
       'Interactions by source',
       srcTake,
-      used.length ? [legend(used.map(([s, k]) => [SOURCES[s], series(k)])), canvas('Stacked bar chart of interactions per person by source')] : empty('No interactions', 'Nothing logged in this period.'),
+      used.length ? [legend(used.map(([s, k]) => [SOURCES[s], series(k)])), canvas('Stacked bar chart of interactions per person by source', rowsHeight(order.length, 230))] : empty('No interactions', 'Nothing logged in this period.'),
       values('src', 'Interactions per person by source', ['Person', ...used.map(([s]) => SOURCES[s]), 'Total'], ints.length ? order.map((p) => [name[p], ...used.map(([, k]) => bySrc[p][k]), totals[p]]) : []),
     );
 
@@ -753,9 +766,12 @@
       const to = { ArrowRight: i + 1, ArrowLeft: i - 1, ArrowDown: i + n, ArrowUp: i - n, Home: i - (i % n), End: i - (i % n) + n - 1 }[e.key];
       if (to === undefined || to < 0 || to >= cells.length || (e.key === 'ArrowRight' && to % n === 0) || (e.key === 'ArrowLeft' && i % n === 0)) return;
       e.preventDefault();
-      e.target.tabIndex = -1;
-      cells[to].tabIndex = 0;
       cells[to].focus();
+    });
+    // The focused cell, by keyboard, click or tap, holds the one tab stop.
+    grid.addEventListener('focusin', (e) => {
+      if (!cells.includes(e.target)) return;
+      for (const c of cells) c.tabIndex = c === e.target ? 0 : -1;
     });
     const heatScroll = el('div', { class: 'heat-scroll', role: 'group', 'aria-label': 'Contact per person and week; the arrow keys move between weeks and people' }, grid);
     const heatCard = card(
@@ -821,7 +837,7 @@
           indexAxis: 'y',
           layout: { padding: { top: 18, right: 48 } },
           scales: { x: { max, ticks: { stepSize: 10 } }, y: { grid: { display: false }, beginAtZero: false } },
-          plugins: { tooltip: { callbacks: { label: (c) => ` ${c.raw} days since ${fmt(last[lc[c.dataIndex]])}` } } },
+          plugins: { tooltip: { callbacks: { label: (c) => (c.raw === null ? ' never contacted' : ` ${c.raw} days since ${fmt(last[lc[c.dataIndex]])}`) } } },
         }),
       }));
       if (used.length) {
@@ -852,13 +868,13 @@
     if (wins.length) {
       if (sorted.length && sorted[0].total) {
         const tops = sorted.filter((p) => p.total === sorted[0].total);
-        const projs = new Set(wins.filter((w) => tops.some((t) => t.c === w.c)).map((w) => w.j)).size;
+        const projs = new Set(wins.filter((w) => w.j >= 0 && tops.some((t) => t.c === w.c)).map((w) => w.j)).size;
         const names = tops.map((p) => data.criteria[p.c]).join(' and ');
         strengths.push(tops.length > 1 ? `${names} lead with ${plural(tops[0].total, 'win')} each, across ${plural(projs, 'project')}.` : `${names} is your strongest criterion: ${plural(tops[0].total, 'win')} across ${plural(projs, 'project')}.`);
       }
       const seen = wins.filter((w) => w.seen.some((s) => data.audience.includes(s))).length;
-      if (aud.length && seen === wins.length) strengths.push(`Every win has been seen by ${aud.join(', ')}, your review audience.`);
-      else if (aud.length) gaps.push(`${plural(wins.length - seen, 'win')} not seen by ${aud.join(', ')} yet.`);
+      if (aud.length && seen === wins.length) strengths.push(`Every win has been seen by someone in your review audience (${aud.join(', ')}).`);
+      else if (aud.length) gaps.push(`${plural(wins.length - seen, 'win')} not seen by anyone in your review audience (${aud.join(', ')}) yet.`);
       const withE = wins.filter((w) => w.e).length;
       if (withE === 0) gaps.push(`None of your ${plural(wins.length, 'win')} has a measured effect. Add a number to the strongest ones before the review.`);
       else if (withE / wins.length < 0.5) gaps.push(`Only ${withE} of ${plural(wins.length, 'win')} have a measured effect.`);
@@ -869,13 +885,14 @@
     const insights = (cls, ic, items, none) => (items.length ? el('ul', { class: 'insights' }, items.map((s) => el('li', {}, el('span', { class: `ic ${cls}` }, icon(ic)), el('span', { text: s })))) : el('p', { class: 'sub', text: none }));
     const list = wins.slice().sort((a, b) => b.d.localeCompare(a.d));
     const best = sorted[0];
-    const critTake = best?.total ? `${data.criteria[best.c]} leads; ${sum(per.map((p) => p.with))} of ${plural(wins.length, 'win')} have a measured effect.` : `No win in the ${periodName()}.`;
+    const effect = `${sum(per.map((p) => p.with))} of ${plural(wins.length, 'win')} have a measured effect.`;
+    const critTake = !wins.length ? `No win in the ${periodName()}.` : best?.total ? `${data.criteria[best.c]} leads; ${effect}` : `No win names a review criterion; ${effect}`;
     const crit = card(
       'crit',
       'Wins per criterion',
       critTake,
       legend([['With measured effect', series(0)], ['Without effect', series(0), 'outline']]),
-      canvas('Stacked bar chart of wins per criterion, with and without a measured effect', 'chart short'),
+      canvas('Stacked bar chart of wins per criterion, with and without a measured effect', rowsHeight(per.length, 180)),
       values('crit', 'Wins per criterion', ['Criterion', 'With effect', 'Without', 'Total'], wins.length ? per.map((p) => [criterion(p.c), p.with, p.without, p.total]) : []),
     );
     queueMicrotask(() =>
@@ -1025,11 +1042,11 @@
     ({
       projects: [data.projects.length, 'projects'],
       tasks: [openTasks.length, 'open tasks'],
-      decisions: [data.decisions.filter((x) => inPeriod(x.d)).length, `decisions in the ${periodName()}`],
+      decisions: [data.decisions.filter((x) => x.d === null || inPeriod(x.d)).length, `decisions in the ${periodName()} or undated`],
     })[id];
 
   const tabs = el('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Views' });
-  const themeBtn = el('button', { type: 'button', class: 'icon-btn', id: 'theme' }, icon('moon'), icon('sun'));
+  const themeBtn = el('button', { type: 'button', class: 'icon-btn', id: 'theme' }, icon('moon', 'moon'), icon('sun', 'sun'));
   const periodGroup = el(
     'div',
     { class: 'seg', role: 'radiogroup', 'aria-labelledby': 'period-label', id: 'period' },
@@ -1139,7 +1156,7 @@
   main.addEventListener('focusin', (e) => showTip(e.target.closest(TIP)));
   main.addEventListener('focusout', () => showTip(null));
   document.addEventListener('click', (e) => showTip(e.target.closest?.(TIP) ?? null));
-  addEventListener('scroll', () => showTip(null), { passive: true });
+  addEventListener('scroll', () => showTip(null), { passive: true, capture: true });
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
     showTip(null);

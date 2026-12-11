@@ -344,7 +344,7 @@ function main(args) {
   const up = relative(realpathSync.native(config.vault), home);
   if (up.split(sep)[0] !== '..' && !isAbsolute(up)) throw new Error(`the config folder ${home} lies in the vault; the dashboard is written outside the vault only`);
   const today = localDate();
-  const data = { ...collect(config.vault, today, config.people === 'roles'), vault: basename(config.vault) };
+  const data = { ...collect(config.vault, today, config.people === 'roles'), vault: basename(realpathSync.native(config.vault)) };
   // Done tasks carry no date, so the trend comes from the counts each run appends; --json shows today's row unwritten.
   const history = join(home, 'tasks.csv');
   const csv = read(history);
