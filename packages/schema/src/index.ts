@@ -3,13 +3,15 @@
 import { z } from 'zod';
 
 export const IsoDate = z.iso.date();
-// A value of one line: a line break would write further lines or headings into a note.
-const text = z.string().trim().regex(/^[^\r\n]+$/);
+// A value of one line without surrounding blanks: a line break would write further lines or headings into a note.
+// A pattern, not a trim, so the JSON Schema refuses what zod refuses.
+const text = z.string().regex(/^\S(?:[^\r\n]*\S)?$/);
 // A person as a note writes them: a name, a [[link]] while crm is on, or a group label in roles mode.
 export const Person = text;
-// A goal's id in goals.md, such as g-cust.
+// A goal's id in goals.md without its caret, such as g-cust.
 export const GoalId = z.string().regex(/^g-[0-9a-z-]+$/);
-// A line's block id without its caret: the record's prefix and a base36 number.
+// A line's block id without its caret: the record's prefix and a base36 number. A reference in a field, such as
+// [supersedes:: ^d1a2b3], holds the id without its caret too: the parser strips it.
 const blockId = (prefix: string) => z.string().regex(new RegExp(`^${prefix}[0-9a-z]+$`));
 export const BlockId = blockId('[tcdlakm]');
 // What a line's `(source: …)` holds, such as `mail 2026-12-05 "Billing draft"`, `chat` or a URL.

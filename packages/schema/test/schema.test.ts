@@ -48,8 +48,14 @@ test.each(Object.entries(examples))('line without source fails: %s', (_, record)
   expect(LineRecord.safeParse(rest).success).toBe(false);
 });
 
-test.each(['text', 'source'])('a line break fails: %s', (key) => {
-  expect(LineRecord.safeParse({ ...examples.task, [key]: 'chat\n## Tasks' }).success).toBe(false);
+test.each([
+  ['text', 'chat\n## Tasks'],
+  ['source', 'chat\n## Tasks'],
+  ['source', ' chat'],
+  ['source', ' '],
+])('not one line fails: %s %j', (key, value) => {
+  expect(LineRecord.safeParse({ ...examples.task, [key]: value }).success).toBe(false);
+  expect(jsonSchema(Task).properties[key].pattern).toBe('^\\S(?:[^\\r\\n]*\\S)?$');
 });
 
 test('config today: the config vault.mjs init writes validates', () => {
