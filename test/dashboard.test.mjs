@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { closeSync, fstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, fstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, test } from 'vitest';
@@ -149,8 +149,8 @@ test('the dashboard embeds the counts and decisions of the vault and none of its
     plain('Doe, Jane'),
   ]);
   assert.deepEqual(data.projects, [
-    { name: 'billing', status: null, open: 0, overdue: 0, done: 0, last: '2026-11-25', notes: [] },
-    { name: 'web-shop', status: 'active', open: 4, overdue: 2, done: 1, last: '2026-12-05', notes: [] },
+    { name: 'billing', status: null, open: 0, overdue: 0, done: 0, last: '2026-11-25', note: 'projects/billing.md', notes: [] },
+    { name: 'web-shop', status: 'active', open: 4, overdue: 2, done: 1, last: '2026-12-05', note: 'projects/web-shop.md', notes: [] },
   ]);
   // Newest first, one date in the notes' order reversed, undated last.
   assert.deepEqual(data.decisions, [
@@ -208,6 +208,22 @@ test('--json prints the data the page embeds and writes no file', () => {
   const html = readFileSync(join(home, 'config/dashboard.html'), 'utf8');
   const data = JSON.parse(html.match(/<script type="application\/json" id="data">(.*?)<\/script>/s)[1]);
   assert.deepEqual(JSON.parse(r.stdout), data);
+  // The Obsidian links name the vault by its folder name, never by its path.
+  assert.equal(data.vault, 'brain');
+  assert.ok(!html.includes(home));
+});
+
+test('the Obsidian links name a linked vault by its link', () => {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'second-brain-')));
+  dirs.push(home);
+  mkdirSync(join(home, 'storage/id123'), { recursive: true });
+  symlinkSync(join(home, 'storage/id123'), join(home, 'Work'));
+  const env = { PATH: process.env.PATH, HOME: home, SECOND_BRAIN_HOME: join(home, 'config') };
+  const run = (script, args = []) => spawnSync(process.execPath, [join(root, 'scripts', script), ...args], { env, encoding: 'utf8' });
+  assert.equal(run('vault.mjs', ['init', '--vault', '~/Work']).status, 0);
+  const r = run('dashboard.mjs', ['--json']);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(JSON.parse(r.stdout).vault, 'Work');
 });
 
 test('each run appends its task counts to tasks.csv and the page shows the last counts of each week', () => {
@@ -278,9 +294,16 @@ test('the page allows only its own inline scripts, by hash, and loads nothing', 
   const csp = html.match(/http-equiv="Content-Security-Policy" content="([^"]*)"/)[1];
   assert.match(csp, /^default-src 'none'; script-src /);
   const scripts = [...html.matchAll(/<script>(.*?)<\/script[^>]*>/gis)].map((m) => `'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`);
-  assert.equal(scripts.length, 4);
+  assert.equal(scripts.length, 2);
   assert.equal(csp.split('; ')[1], `script-src ${scripts.join(' ')}`);
   assert.doesNotMatch(html, /<script[^>]*\ssrc=|<link\b/);
+  // One style element, allowed by its hash; it carries the brand fonts as data, so it loads no file.
+  const styles = [...html.matchAll(/<style>(.*?)<\/style>/gis)].map((m) => m[1]);
+  assert.equal(styles.length, 1);
+  assert.equal(csp.split('; ')[2], `style-src 'sha256-${createHash('sha256').update(styles[0]).digest('base64')}'`);
+  assert.equal(csp.split('; ')[3], 'font-src data:');
+  assert.equal(styles[0].match(/url\("data:font\/woff2;base64,/g).length, 4);
+  assert.doesNotMatch(styles[0], /url\((?!"data:font\/woff2;base64,)/);
 });
 
 test('in roles mode the page counts only the group labels and holds no person name', () => {
@@ -349,8 +372,8 @@ test('a folder project counts with its notes and lists them under it; a person i
   assert.equal(r.status, 0, r.stderr);
   const data = JSON.parse(r.stdout);
   assert.deepEqual(data.projects, [
-    { name: 'big', status: 'active', open: 2, overdue: 1, done: 1, last: '2026-11-02', notes: ['designs/cart', 'kickoff'] },
-    { name: 'flat', status: null, open: 1, overdue: 0, done: 0, last: null, notes: [] },
+    { name: 'big', status: 'active', open: 2, overdue: 1, done: 1, last: '2026-11-02', note: 'projects/big/big.md', notes: ['designs/cart', 'kickoff'] },
+    { name: 'flat', status: null, open: 1, overdue: 0, done: 0, last: null, note: 'projects/flat.md', notes: [] },
   ]);
   assert.deepEqual(data.tasks.map((t) => [t.j, t.text, t.note]), [
     [0, 'Big task', 'projects/big/big.md'],

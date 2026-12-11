@@ -6,18 +6,19 @@
 // While the config's dashboard is "off", both write and print nothing but that. While its people is "roles", the page
 // counts only the group labels of GROUPS, so no person name reaches it outside a decision's or task's text, and drops the
 // per-person views.
-// The page holds names, dates, counts, the fixed values of fields and the text of each decision and of each task line in
-// a project note or another note of a folder project, and outside roles mode the paths of those notes: no log or win text,
-// and no aliases or mail addresses outside a decision's or task's text. It inlines the libraries of vendor/ and
-// scripts/dashboard-page.js, allows only them by hash and loads nothing.
+// The page holds names, dates, counts, the fixed values of fields, the vault's folder name for its Obsidian links and the
+// text of each decision and of each task line in a project note or another note of a folder project, and outside roles
+// mode the paths of those notes: no log or win text, and no aliases or mail addresses
+// outside a decision's or task's text. It inlines Chart.js from vendor/, scripts/dashboard-page.js, the CedarLoom tokens
+// and fonts of brand/ and scripts/dashboard.css, allows only them by hash or as data and loads nothing.
 import { createHash } from 'node:crypto';
-import { appendFileSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, lstatSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, isAbsolute, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { configPath, DUE, GROUPS, homeDir, isDate, levels, loadConfig, localDate, notePaths, projectNotes as projectPaths, uncomment } from './vault.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const SCRIPTS = ['vendor/chart.js/chart.umd.min.js', 'vendor/chartjs-chart-matrix/chartjs-chart-matrix.min.js', 'vendor/cytoscape/cytoscape.min.js', 'scripts/dashboard-page.js'];
+const SCRIPTS = ['vendor/chart.js/chart.umd.min.js', 'scripts/dashboard-page.js'];
 const KINDS = ['delivery', 'collaboration', 'docs', 'company', 'learned'];
 const RELATIONS = ['manager', 'report', 'peer', 'stakeholder', 'external'];
 const STATUSES = ['active', 'paused', 'done'];
@@ -279,7 +280,7 @@ function collect(vault, today, roles) {
       const open = own.filter((t) => t.state !== 'done');
       // In roles mode a note's name could be a person's.
       const listed = roles ? [] : folderNotes.filter((n) => owner(n) === j).map((n) => n.path.slice(name.length + 1, -3));
-      return { name, status, open: open.length, overdue: open.filter((t) => t.due && t.due < today).length, done: own.length - open.length, last, notes: listed };
+      return { name, status, open: open.length, overdue: open.filter((t) => t.due && t.due < today).length, done: own.length - open.length, last, note: `projects/${projectNotes[j].path}`, notes: listed };
     }),
     // Newest first and undated last. A note appends new lines, so one date and the undated keep the notes' order reversed.
     decisions: decisions.reverse().sort((a, b) => (b.d ?? '').localeCompare(a.d ?? '')),
@@ -293,20 +294,10 @@ function collect(vault, today, roles) {
   };
 }
 
-const CSS = `:root{color-scheme:light dark;--bg:#fff;--fg:#1f2328;--muted:#59636e;--grid:#d1d9e0;--tile:#f6f8fa;--c1:#2563eb;--c2:#d97706;--c3:#059669;--c4:#db2777;--c5:#7c3aed;--c6:#6b7280;--ok:#059669;--warn:#d97706;--bad:#dc2626;--heat:37,99,235}
-@media (prefers-color-scheme:dark){:root{--bg:#0d1117;--fg:#e6edf3;--muted:#9198a1;--grid:#3d444d;--tile:#161b22;--c1:#60a5fa;--c2:#fbbf24;--c3:#34d399;--c4:#f472b6;--c5:#a78bfa;--c6:#9ca3af;--ok:#34d399;--warn:#fbbf24;--bad:#f87171;--heat:96,165,250}}
-body{margin:0 auto;max-width:72rem;padding:1rem;background:var(--bg);color:var(--fg);font:15px/1.4 system-ui,sans-serif}
-header{display:flex;flex-wrap:wrap;gap:1rem;align-items:center;justify-content:space-between}
-h1{font-size:1.4rem;margin:0}h2{font-size:1.1rem;margin:2rem 0 .5rem}
-[role=tablist] button{font:inherit;padding:.4rem .8rem;border:1px solid var(--grid);background:var(--bg);color:var(--fg);cursor:pointer}
-[role=tablist] button[aria-selected=true]{background:var(--tile);font-weight:600}
-select{font:inherit}.muted{color:var(--muted)}
-.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(10rem,1fr));gap:.75rem;margin:1rem 0}
-.tile{background:var(--tile);border:1px solid var(--grid);border-radius:.4rem;padding:.75rem}.tile b{display:block;font-size:1.6rem}
-.chart{position:relative}.graph{height:420px;border:1px solid var(--grid)}
-table{border-collapse:collapse;margin:.5rem 0;font-size:.9rem}caption{text-align:left;color:var(--muted)}
-th,td{border-bottom:1px solid var(--grid);padding:.2rem .6rem;text-align:left}td.n{text-align:right}
-.__________cytoscape_container{position:relative}`;
+// The tokens with each font of brand/fonts inlined as data, then the page's own rules.
+const css = () =>
+  readFileSync(join(root, 'brand/tokens.css'), 'utf8').replace(/url\("fonts\/([\w-]+\.woff2)"\)/g, (_, f) => `url("data:font/woff2;base64,${readFileSync(join(root, 'brand/fonts', f)).toString('base64')}")`) +
+  readFileSync(join(root, 'scripts/dashboard.css'), 'utf8');
 
 // A row of tasks.csv: date, open tasks, done tasks.
 const TREND_ROW = /^(\d{4}-\d{2}-\d{2}),(\d+),(\d+)$/;
@@ -330,9 +321,10 @@ const hash = (text) => `'sha256-${createHash('sha256').update(text, 'utf8').dige
 
 function page(data) {
   const scripts = SCRIPTS.map((f) => readFileSync(join(root, f), 'utf8'));
+  const style = css();
   // The data script is not run, so the policy needs no hash for it; < is escaped so no text can end it.
   const json = JSON.stringify(data).replace(/</g, '\\u003c');
-  const csp = `default-src 'none'; script-src ${scripts.map(hash).join(' ')}; style-src ${hash(CSS)}; base-uri 'none'; form-action 'none'`;
+  const csp = `default-src 'none'; script-src ${scripts.map(hash).join(' ')}; style-src ${hash(style)}; font-src data:; base-uri 'none'; form-action 'none'`;
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -341,7 +333,7 @@ function page(data) {
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Second brain dashboard</title>
-<style id="__________cytoscape_stylesheet">${CSS}</style>
+<style>${style}</style>
 </head>
 <body>
 <noscript>The dashboard needs JavaScript.</noscript>
@@ -363,7 +355,9 @@ function main(args) {
   const up = relative(realpathSync.native(config.vault), home);
   if (up.split(sep)[0] !== '..' && !isAbsolute(up)) throw new Error(`the config folder ${home} lies in the vault; the dashboard is written outside the vault only`);
   const today = localDate();
-  const data = collect(config.vault, today, config.people === 'roles');
+  // Obsidian names a vault by the folder it opened: a linked vault by its link, any other by its name in the case on disk.
+  const vault = basename(lstatSync(config.vault).isSymbolicLink() ? config.vault : realpathSync.native(config.vault));
+  const data = { ...collect(config.vault, today, config.people === 'roles'), vault };
   // Done tasks carry no date, so the trend comes from the counts each run appends; --json shows today's row unwritten.
   const history = join(home, 'tasks.csv');
   const csv = read(history);
