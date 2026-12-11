@@ -34,15 +34,18 @@ const FRONT = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/;
 const plain = (text) => text.replace(FIELD, '').replace(/\[\[([^\]|]*)(?:\|[^\]]*)?\]\]/g, '$1').replace(/\s+/g, ' ').trim();
 
 // The .md notes of a vault folder and its subfolders, or of the top of the folder alone, each with its path in the folder
-// and its name; a missing folder has none. The dashboard creates nothing in the vault.
+// and its name; a missing folder has none. A subfolder that cannot be read stops the run, so no partial count is recorded.
+// The dashboard creates nothing in the vault.
 function notes(vault, dir, top = false) {
   let entries;
+  const skipped = [];
   try {
-    entries = notePaths(vault, dir);
+    entries = notePaths(vault, dir, skipped);
   } catch (e) {
     if (e.code === 'ENOENT') return [];
     throw e;
   }
+  if (skipped.length && !top) throw new Error(`cannot read ${skipped.map((s) => `${dir}/${s.path} (${s.code})`).join(', ')}: fix its permissions, then run again`);
   return entries
     .filter((e) => e.file && !(top && e.path.includes('/')))
     .map(({ path }) => ({ path: path.normalize('NFC'), name: basename(path, '.md').normalize('NFC'), text: readFileSync(join(vault, dir, path), 'utf8') }));

@@ -1055,6 +1055,29 @@ test('a name two notes share is refused, a merged note is passed over, and Home.
   assert.equal(readFileSync(at('Home.md'), 'utf8'), '# Home\n\n## Tasks by project\n\n### [[projects/apex/apex|apex]]\n\n![[projects/apex/apex#Tasks]]\n\n### [[projects/big-data|big-data]]\n\n![[projects/big-data#Tasks]]\n');
 });
 
+test('a new project of an inbox folder gets the folder form the plan names, and Home.md sorts a folder project in another Unicode form by its name', () => {
+  const { at, apply } = scratch();
+  mkdirSync(at('projects/Cafe\u0301'));
+  writeFileSync(at('projects/Cafe\u0301/Caf\u00e9.md'), '# Caf\u00e9\n');
+  writeFileSync(at('Home.md'), '# Home\n\n## Tasks by project\n\n### [[projects/Cafe\u0301/Caf\u00e9|Caf\u00e9]]\n\n![[projects/Cafe\u0301/Caf\u00e9#Tasks]]\n');
+  mkdirSync(at('inbox/fresh'));
+  writeFileSync(at('inbox/fresh/a.txt'), 'A\n');
+  writeFileSync(at('inbox/fresh/c.txt'), 'C\n');
+  writeFileSync(at('inbox/b.txt'), 'B\n');
+  const entry = (file, note, line) => ({ file, source: `file ${file} 2020-01-01`, add: [{ note, heading: 'Log', lines: [line] }] });
+  // An earlier entry of the folder without a project line does not pick the form.
+  const r = apply({ files: [{ file: 'fresh/c.txt', source: 'file c.txt 2020-01-01' }, entry('fresh/a.txt', 'projects/fresh/fresh.md', '- 2020-01-01 A'), entry('b.txt', 'projects/Caf\u00e9-a.md', '- 2020-01-01 B')] });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(readFileSync(at('projects/fresh/fresh.md'), 'utf8'), '# fresh\n\n## Log\n\n- 2020-01-01 A (source: file fresh/a.txt 2020-01-01)\n');
+  assert.equal(existsSync(at('projects/fresh.md')), false);
+  assert.equal(readFileSync(at('Home.md'), 'utf8'), [
+    '# Home', '', '## Tasks by project', '',
+    '### [[projects/Cafe\u0301/Caf\u00e9|Caf\u00e9]]', '', '![[projects/Cafe\u0301/Caf\u00e9#Tasks]]', '',
+    '### [[projects/Caf\u00e9-a|Caf\u00e9-a]]', '', '![[projects/Caf\u00e9-a#Tasks]]', '',
+    '### [[projects/fresh/fresh|fresh]]', '', '![[projects/fresh/fresh#Tasks]]', '',
+  ].join('\n'));
+});
+
 test('in roles mode a label note in a folder is no match: the plan files into the label note at the top of people/', () => {
   const { home, at, apply } = scratch(['crm']);
   const file = join(home, '.config/second-brain/config.json');

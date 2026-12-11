@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { closeSync, fstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, test } from 'vitest';
@@ -394,4 +394,17 @@ test('a folder project counts with its notes and lists them under it; a person i
   // A task names its project note in place of its own note.
   assert.deepEqual(JSON.parse(roles.stdout).tasks.map((t) => t.note), ['projects/big/big.md', 'projects/flat.md', 'projects/big/big.md', 'projects/big/big.md']);
   assert.doesNotMatch(roles.stdout, /cart|kickoff/);
+});
+
+test('a folder in projects/ that cannot be read stops the run, and no counts are recorded', () => {
+  const { home, run, write } = scratch();
+  write('projects/big/big.md', '# big\n\n## Tasks\n- [ ] Big task\n');
+  write('projects/big/private/plan.md', '# plan\n\n## Tasks\n- [ ] Plan task\n');
+  const locked = join(home, 'brain/projects/big/private');
+  chmodSync(locked, 0o000);
+  const r = run('dashboard.mjs');
+  chmodSync(locked, 0o700);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /cannot read projects\/big\/private \(EACCES\)/);
+  assert.equal(existsSync(join(home, 'config/tasks.csv')), false);
 });

@@ -354,6 +354,10 @@ test('a folder project note gets its project key without a yes, and duplicate na
   write('projects/small/notes.md', '---\nproject: small\n---\n# notes\n');
   write('people/team/Sam.md', '# Sam\n\nWorks on billing.\n');
   write('people/customer/Sam.md', '# Sam\n');
+  // A path a [[link]] cannot carry gets no merge question.
+  mkdirSync(at('people/team#1'));
+  write('people/team#1/Kim.md', '# Kim\n\nWorks on billing.\n');
+  write('people/Kim.md', '# Kim\n');
   // An active folder project is stale only when no note of its folder has a recent dated line; another note's status counts not.
   mkdirSync(at('projects/live'));
   write('projects/live/live.md', '---\nproject: live\nstatus: active\n---\n# live\n');
@@ -368,6 +372,7 @@ test('a folder project note gets its project key without a yes, and duplicate na
   ]);
   // The merge links the kept note by its path, as another note has its name; notes.md in two folders is no duplicate.
   assert.deepEqual(pick('duplicate'), [
+    ['people/Kim.md', 'people/team#1/Kim.md', null, null],
     ['people/customer/Sam.md', 'people/team/Sam.md', null, [{ op: 'add', path: 'people/customer/Sam.md', line: 'merged_into: "[[people/team/Sam]]"' }]],
     ['projects/flat/flat.md', 'projects/flat.md', null, [{ op: 'add', path: 'projects/flat/flat.md', line: 'merged_into: "[[projects/flat]]"' }]],
   ]);

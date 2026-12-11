@@ -373,8 +373,12 @@ export function check(vault, config, { date = localDate(), all = false, filed = 
   // people/<group>/; of projects/, the project notes, flat or of a folder project.
   const names = (n) => [n.name, ...asList(n.fm?.keys?.aliases)];
   const entity = { people: () => true, projects: projectNote };
-  // A merge links the kept note by name, or by its path while another note has that name, so the link names one note.
-  const linkTo = (n) => (notes.filter((x) => x.name.toLowerCase() === n.name.toLowerCase()).length > 1 ? n.path.slice(0, -3) : n.name);
+  // A merge links the kept note by name, or by its path while another note has that name, so the link names one note; null
+  // when the target holds a character a [[link]] cannot carry.
+  const linkTo = (n) => {
+    const to = notes.filter((x) => x.name.toLowerCase() === n.name.toLowerCase()).length > 1 ? n.path.slice(0, -3) : n.name;
+    return /[[\]#^|]/.test(to) ? null : to;
+  };
   // A note whose front matter a change may touch: none, or a block that is not broken.
   const editable = (n) => n.fm === null || n.fm.ok;
   const mails = (n) => new Set(n.text.toLowerCase().match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g) ?? []);
@@ -390,10 +394,11 @@ export function check(vault, config, { date = localDate(), all = false, filed = 
         pairs.add(`${a.path}\0${b.path}`);
         const [kept, dup] = b.rows.length > a.rows.length ? [b, a] : [a, b];
         // The aliases first: a merge that stops after them still counts as a duplicate, so its question stays open.
-        const change = [...addAliases(kept, names(dup)), { op: 'add', path: dup.path, line: `merged_into: ${JSON.stringify(`[[${linkTo(kept)}]]`)}` }];
+        const link = linkTo(kept);
+        const change = [...addAliases(kept, names(dup)), { op: 'add', path: dup.path, line: `merged_into: ${JSON.stringify(`[[${link}]]`)}` }];
         const ask = `Merge ${dup.path} into ${kept.path}? ${dup.path} gets merged_into and keeps its text; its names become aliases of ${kept.path}.`;
         // The duplicate's path, then the kept one's: a question whose direction changed gets a new id.
-        find('duplicate', dup.path, kept.path, editable(a) && editable(b) ? { ask, change } : {});
+        find('duplicate', dup.path, kept.path, editable(a) && editable(b) && link !== null ? { ask, change } : {});
       }
     }
   }

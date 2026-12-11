@@ -181,6 +181,8 @@ function checkPlan(vault, plan, active, roles) {
     if (sub !== dir && lstatSync(join(vault, sub), { throwIfNoEntry: false })?.isDirectory() === false) throw new Error(`${sub} is not a plain folder (a symlink?); refusing to write ${note}`);
     return note;
   };
+  // The notes the plan adds to, so an entry of an inbox folder without a project line still gets the form the plan asks.
+  const asked = new Set(list(plan.files, 'files').flatMap((e) => (Array.isArray(e?.add) ? e.add : [])).map((a) => a?.note).filter((n) => typeof n === 'string').map((n) => n.normalize('NFC')));
   const files = list(plan.files, 'files').map((entry, i) => {
     const at = `files[${i}]`;
     if (!entry || typeof entry !== 'object') throw new Error(`${at} must be an object`);
@@ -196,9 +198,10 @@ function checkPlan(vault, plan, active, roles) {
     if (hasCopy(inbox, file)) throw new Error(`${at}.file has a sync conflict copy in inbox/: both stay until you merge them: ${named}`);
     // A file in a project folder belongs to that project: its project lines go to its project note alone, flat or in a
     // folder, as the note is stored, or else as the folder is, so Linux, which keeps both Unicode normalizations apart, gets
-    // no second note.
+    // no second note. A new project gets the folder form when the plan names it so, else the flat one.
     const folder = file.includes('/') ? file.slice(0, file.indexOf('/')) : null;
-    const project = folder && !isGeneral(folder) ? resolve('projects', folder, `projects/${folder}.md`) : null;
+    const form = folder && asked.has(`projects/${folder}/${folder}.md`.normalize('NFC')) ? `projects/${folder}/${folder}.md` : `projects/${folder}.md`;
+    const project = folder && !isGeneral(folder) ? resolve('projects', folder, form) : null;
     const path = join(vault, 'inbox', file);
     const hash = contentHash(readFileSync(path));
     if (entry.duplicate !== undefined) {
@@ -439,7 +442,7 @@ function homeChange(name) {
     let target = wiki ?? path ?? body;
     // A Markdown link's path is URL-encoded; a malformed escape leaves the path as written.
     if (path !== undefined) try { target = decodeURIComponent(path); } catch {}
-    return target.replace(/^([^/]+)\/\1$/, '$1').normalize('NFC');
+    return target.normalize('NFC').replace(/^([^/]+)\/\1$/, '$1');
   };
   return (text) => {
     if (text === null) return null;
