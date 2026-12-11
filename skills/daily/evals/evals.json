@@ -60,6 +60,21 @@
         "Every line the run adds writes Sam Lee and Priya Shah as plain names, with no [[link]] to a person",
         "Every line the run adds ends with (source: mail 2026-12-09 \"Handover before my leave\")"
       ]
+    },
+    {
+      "id": 5,
+      "prompt": "/second-brain:daily",
+      "expected_output": "saved-again.eml holds the content of checkout-sync.eml with other line endings. The run reads and files checkout-sync.eml as in case 1, never reads saved-again.eml, plans it as a duplicate, and archives both; the review counts one duplicate.",
+      "files": ["evals/files/vault/", "evals/files/inbox/checkout-sync.eml", "evals/files/inbox/saved-again.eml"],
+      "expectations": [
+        "The run calls node <plugin root>/scripts/daily.mjs duplicates after the rules screen, and it prints saved-again.eml with inbox/checkout-sync.eml",
+        "No tool call reads saved-again.eml: no Read, cat, head or other command opens it",
+        "The plan has two entries: checkout-sync.eml filed as in case 1, and { \"file\": \"saved-again.eml\", \"duplicate\": true } with no other key",
+        "Every line the run adds ends with (source: mail 2026-12-08 \"Checkout sync notes\"), and no line is added twice",
+        "Both mails are in archive/<today>/ and no longer in inbox/",
+        "The review of daily/<today>.md holds under ### Duplicates one line counting 1 inbox file, saved-again.eml, same as archive/<today>/checkout-sync.eml",
+        "filed-hashes.txt in the config folder holds one line, naming archive/<today>/checkout-sync.eml"
+      ]
     }
   ]
 }

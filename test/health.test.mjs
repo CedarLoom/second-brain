@@ -69,7 +69,7 @@ function fixture(config) {
   ].join('\n'));
   write('projects/web-shop.md', [
     '---', 'status: active', 'aliases: [Sammy]', 'project: web-shop', 'date: 2020-01-01', 'people: []', 'source: chat', '---', '',
-    '## Log', '', '- 2020-01-01 Started', '', '## Tasks', '', '- [ ] Call Sam', '',
+    '## Log', '', '- 2020-01-01 Started', '', '## Tasks', '', '- [/] Call Sam', '',
   ].join('\n'));
   write('people/Sam Lee.md', ['---', 'aliases: [Sammy]', 'date: 2020-01-01', 'people: []', 'project: web-shop', 'source: chat', '---', '# Sam Lee', '', 'sam@example.com', '', '## Log', '', '- 2020-01-01 Met', ''].join('\n'));
   write('people/sam-lee.md', '# sam lee\n\nSee [[Sam Lee]] and [[web-shop]].\n');
@@ -278,7 +278,7 @@ test('a run after a recorded one in the same week runs only the daily checks, an
   const r = quiet.health();
   assert.equal(r.cadence, 'daily');
   assert.deepEqual(r.findings, []);
-  assert.deepEqual(Object.keys(r.counts), ['inbox-processed', 'inbox-old', 'conflict-copy', 'front-matter-broken', 'front-matter-missing', 'front-matter-value', 'duplicate', 'alias-twice', 'person-unknown', 'links']);
+  assert.deepEqual(Object.keys(r.counts), ['inbox-processed', 'inbox-old', 'conflict-copy', 'front-matter-broken', 'front-matter-missing', 'front-matter-value', 'duplicate', 'alias-twice', 'person-unknown', 'links', 'line-pattern']);
   assert.deepEqual(r.notChecked, ['weekly checks (on the first run of the week)', 'monthly checks (on the first run of the month)', 'people in owe, wait and people (crm pack off)']);
 
   const strict = scratch({ thresholds: { inboxDays: 1 } });
@@ -286,4 +286,94 @@ test('a run after a recorded one in the same week runs only the daily checks, an
   strict.write('inbox/general/call.txt', 'call', two);
   strict.write(`daily/${today()}.md`, `# ${today()}\n\n## Review\n\n### Health\n\n<!-- health {"counts":{}} -->\n`, new Date());
   assert.deepEqual(strip(strict.health()), [['inbox-old', 'inbox/general/call.txt', new Date(two - two.getTimezoneOffset() * 60000).toISOString().slice(0, 10)]]);
+});
+
+test('two open tasks with one ref are the same task, a ref tells tasks of one text apart, a URL ref keeps its path case, and a line without one matches by text', () => {
+  const s = scratch();
+  s.write('projects/billing.md', [
+    '# billing', '', '## Tasks', '',
+    '- [ ] Fix the invoice total [ref:: BILL-12] (source: chat 2020-01-01)',
+    '- [ ] Review the PR [ref:: https://example.org/pr/1] (source: chat 2020-01-01)',
+    '- [ ] Review the PR [ref:: https://example.org/pr/2] (source: chat 2020-01-01)',
+    '- [ ] Read the page [ref:: https://example.org/wiki/Foo] (source: chat 2020-01-01)',
+    '- [ ] Call Sam (source: chat 2020-01-01)', '',
+  ].join('\n'));
+  s.write('projects/web-shop.md', [
+    '# web-shop', '', '## Tasks', '',
+    '- [ ] Correct the totals on invoices [ref::bill-12 ] (source: chat 2020-01-01)',
+    '- [ ] Call Sam [ref:: SHOP-3] (source: chat 2020-01-01)',
+    '- [ ] Read the wiki entry [ref:: HTTPS://Example.org/wiki/foo] (source: chat 2020-01-01)', '',
+  ].join('\n'));
+  assert.deepEqual(strip(s.health()).filter(([c]) => c === 'task-twice'), [
+    ['task-twice', 'projects/billing.md', 'Call Sam projects/web-shop.md'],
+    ['task-twice', 'projects/billing.md', 'Correct the totals on invoices (ref bill-12) projects/web-shop.md'],
+  ]);
+});
+
+test('a Lines rule reports each line of a matching note that does not fit its pattern, by number and never by text', () => {
+  const s = scratch();
+  s.write('rules.md', [
+    '# Rules', '', '## Your rules', '', '### Pointers only', 'Only ids go into ticket notes.', 'Lines: projects/**/tickets.md - [A-Z]+-\\d+', '',
+    '### Broken', 'Lines: people/*.md (', '',
+    '### Escape', 'Lines: research/*.md [A-Z]+)|(.*', '',
+    '### Rule', 'Lines: poc/*.md - .*', '',
+  ].join('\n'));
+  // A --- rule at the top is no front matter, so the text between the rules is checked.
+  s.write('poc/rule.md', '---\nsecret text\n---\n- ok\n');
+  mkdirSync(s.at('projects/web-shop'));
+  s.write('projects/web-shop/tickets.md', ['---', 'date: 2020-01-01', '---', '- SHOP-1  ', '', '- SHOP-2 the client wants a refund', '- shop-3', '- SHOP-4'].join('\n'));
+  s.write('projects/tickets.md', '- secret text\n');
+  s.write('research/tickets.md', '- secret text\n');
+  const before = snapshot(s.home);
+  const r = s.health();
+  assert.deepEqual(snapshot(s.home), before);
+  assert.deepEqual(strip(r).filter(([c]) => c === 'line-pattern'), [
+    ['line-pattern', 'poc/rule.md', 'line 1, rule Rule'],
+    ['line-pattern', 'poc/rule.md', 'line 2, rule Rule'],
+    ['line-pattern', 'poc/rule.md', 'line 3, rule Rule'],
+    ['line-pattern', 'projects/tickets.md', 'line 1, rule Pointers only'],
+    ['line-pattern', 'projects/web-shop/tickets.md', 'line 6, rule Pointers only'],
+    ['line-pattern', 'projects/web-shop/tickets.md', 'line 7, rule Pointers only'],
+  ]);
+  assert.deepEqual(r.unreadable, [
+    'rules.md (the Lines pattern of rule "Broken" is no regular expression)',
+    'rules.md (the Lines pattern of rule "Escape" is no regular expression)',
+  ]);
+  assert.doesNotMatch(JSON.stringify(r), /secret|refund|shop-3/);
+});
+
+test('a folder project note gets its project key without a yes, and duplicate names across folders are reported', () => {
+  const { at, write, health } = scratch();
+  for (const d of ['projects/flat', 'projects/big', 'projects/small', 'people/team', 'people/customer']) mkdirSync(at(d));
+  write('projects/flat.md', '---\nproject: flat\n---\n# flat\n\nMore.\n');
+  write('projects/flat/flat.md', '---\nproject: flat\n---\n# flat\n');
+  write('projects/big/big.md', '---\ndate: 2020-01-01\nstatus: active\n---\n# big\n');
+  // Another note of the folder is the user's to key: it is reported, not changed.
+  write('projects/big/notes.md', '---\ndate: 2020-01-01\n---\n# notes\n');
+  write('projects/small/small.md', '---\nproject: small\n---\n# small\n');
+  write('projects/small/notes.md', '---\nproject: small\n---\n# notes\n');
+  write('people/team/Sam.md', '# Sam\n\nWorks on billing.\n');
+  write('people/customer/Sam.md', '# Sam\n');
+  // A path a [[link]] cannot carry gets no merge question.
+  mkdirSync(at('people/team#1'));
+  write('people/team#1/Kim.md', '# Kim\n\nWorks on billing.\n');
+  write('people/Kim.md', '# Kim\n');
+  // An active folder project is stale only when no note of its folder has a recent dated line; another note's status counts not.
+  mkdirSync(at('projects/live'));
+  write('projects/live/live.md', '---\nproject: live\nstatus: active\n---\n# live\n');
+  write('projects/live/log.md', `---\nproject: live\nstatus: active\n---\n- ${today()} Shipped\n`);
+  write('projects/small/plan.md', '---\nproject: small\nstatus: active\n---\n# plan\n');
+  const r = health();
+  const pick = (check, detail) => r.findings.filter((f) => f.check === check && (!detail || f.detail === detail)).map(({ path, detail: d, fix, change }) => [path, d, fix ?? null, change ?? null]);
+  assert.deepEqual(pick('project-stale').map(([p]) => p), ['projects/big/big.md']);
+  assert.deepEqual(pick('front-matter-missing', 'project'), [
+    ['projects/big/big.md', 'project', 'auto', [{ op: 'add', path: 'projects/big/big.md', line: 'project: big' }]],
+    ['projects/big/notes.md', 'project', null, null],
+  ]);
+  // The merge links the kept note by its path, as another note has its name; notes.md in two folders is no duplicate.
+  assert.deepEqual(pick('duplicate'), [
+    ['people/Kim.md', 'people/team#1/Kim.md', null, null],
+    ['people/customer/Sam.md', 'people/team/Sam.md', null, [{ op: 'add', path: 'people/customer/Sam.md', line: 'merged_into: "[[people/team/Sam]]"' }]],
+    ['projects/flat/flat.md', 'projects/flat.md', null, [{ op: 'add', path: 'projects/flat/flat.md', line: 'merged_into: "[[projects/flat]]"' }]],
+  ]);
 });

@@ -13,7 +13,7 @@ setup: on
 
 ## Ingest
 
-Add one line under `## Wins` in `projects/<name>.md` when the win belongs to a project, else in today's `daily/<date>.md`. The date is the day of the win, else of its source:
+Add one line under `## Wins` in the project note when the win belongs to a project, else in today's `daily/<date>.md`. The date is the day of the win, else of its source:
 
 ```md
 - YYYY-MM-DD <what> [kind:: <kind>] [effect:: <what changed>] [criterion:: <name>] (source: ...)

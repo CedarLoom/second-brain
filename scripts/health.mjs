@@ -7,12 +7,12 @@ import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { inboxFiles } from './rules.mjs';
+import { inboxFiles, readRules } from './rules.mjs';
 import { tools } from './tools.mjs';
 import { DUE, homeDir, isDate, levels, loadConfig, localDate, packs, templatesDir, uncomment } from './vault.mjs';
 
 const THRESHOLDS = { inboxDays: 7, staleProjectDays: 90, undatedTaskDays: 90, overdueTaskDays: 30, quietPersonDays: 180, noteLines: 1000 };
-const DAILY = ['inbox-processed', 'inbox-old', 'conflict-copy', 'front-matter-broken', 'front-matter-missing', 'front-matter-value', 'duplicate', 'alias-twice', 'person-unknown', 'links'];
+const DAILY = ['inbox-processed', 'inbox-old', 'conflict-copy', 'front-matter-broken', 'front-matter-missing', 'front-matter-value', 'duplicate', 'alias-twice', 'person-unknown', 'links', 'line-pattern'];
 const WEEKLY = ['link-unresolved', 'orphan', 'project-stale', 'task-undated', 'task-overdue', 'task-twice', 'note-long'];
 const MONTHLY = ['person-quiet'];
 // The files the daily run reads in inbox/ and its folders; other dot files (.DS_Store) are not the user's.
@@ -25,6 +25,8 @@ const RECORD = /^<!-- health (\{.*\}) -->\s*$/;
 // the copy belongs to.
 export const CONFLICT = /(\.sync-conflict-[^./]*| \((?:[^()/]|\([^()/]*\))*conflicted copy(?:[^()/]|\([^()/]*\))*\)(?: \(\d+\))?)(?=\.[^./]*$|$)/i;
 
+// A glob over vault paths: * and ? within one folder, ** across folders.
+const globRe = (g) => new RegExp(`^${g.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*\*\/|\*\*|\*|\?/g, (m) => ({ '**/': '(?:.*/)?', '**': '.*', '*': '[^/]*', '?': '[^/]' })[m])}$`);
 const findingId = (check, path, detail) => `H-${createHash('sha256').update(`${check}\0${path}\0${detail}`).digest('hex').slice(0, 8)}`;
 // The days are capped at 100,000 (about 270 years), so a huge threshold means never instead of an invalid date.
 const minus = (date, days) => new Date(Date.parse(`${date}T00:00:00Z`) - Math.min(days, 1e5) * 864e5).toISOString().slice(0, 10);
@@ -331,15 +333,16 @@ export function check(vault, config, { date = localDate(), all = false, filed = 
 
   // Front matter.
   const fields = coreFields();
+  // A project note: projects/<name>.md, or projects/<name>/<name>.md of a folder project.
+  const projectNote = (n) => /^projects\/([^/]+)(?:\/\1)?\.md$/.test(n.path.normalize('NFC'));
   for (const n of notes.filter((x) => x.fm)) {
     if (!n.fm.ok) {
       find('front-matter-broken', n.path, '');
       continue;
     }
     for (const f of fields.filter((x) => x.every && !(x.name in n.fm.keys))) {
-      // The two keys the note itself gives: a daily note's date and a project note's name, for notes at the top of their folder.
-      const top = n.path.split('/').length === 2;
-      const own = top && f.name === 'date' && n.folder === 'daily' && isDate(n.name) ? n.name : top && f.name === 'project' && n.folder === 'projects' ? n.name : null;
+      // The two keys the note itself gives: the date of a daily note at the top of daily/, and a project note's name.
+      const own = f.name === 'date' && dailyNote(n) ? n.name : f.name === 'project' && projectNote(n) ? n.name : null;
       find('front-matter-missing', n.path, f.name, own === null ? {} : { fix: 'auto', change: [{ op: 'add', path: n.path, line: row(f.name, own) }] });
     }
     const valued = fields.filter((x) => (x.list || x.date) && (x.every || x.folder === n.folder));
@@ -366,14 +369,22 @@ export function check(vault, config, { date = localDate(), all = false, filed = 
     }
   }
 
-  // Duplicate people and projects, and aliases on two notes.
+  // Duplicate people and projects, and aliases on two notes. People notes count in any folder of people/, such as
+  // people/<group>/; of projects/, the project notes, flat or of a folder project.
   const names = (n) => [n.name, ...asList(n.fm?.keys?.aliases)];
+  const entity = { people: () => true, projects: projectNote };
+  // A merge links the kept note by name, or by its path while another note has that name, so the link names one note; null
+  // when the target holds a character a [[link]] cannot carry.
+  const linkTo = (n) => {
+    const to = notes.filter((x) => x.name.toLowerCase() === n.name.toLowerCase()).length > 1 ? n.path.slice(0, -3) : n.name;
+    return /[[\]#^|]/.test(to) ? null : to;
+  };
   // A note whose front matter a change may touch: none, or a block that is not broken.
   const editable = (n) => n.fm === null || n.fm.ok;
   const mails = (n) => new Set(n.text.toLowerCase().match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g) ?? []);
   const pairs = new Set();
   for (const folder of ['people', 'projects']) {
-    const group = notes.filter((n) => n.folder === folder && n.path.split('/').length === 2 && !merged(n));
+    const group = notes.filter((n) => n.folder === folder && entity[folder](n) && !merged(n));
     for (const [i, a] of group.entries()) {
       for (const b of group.slice(i + 1)) {
         // The same name, or a name or alias of one among the other's, or a shared mail address.
@@ -383,10 +394,11 @@ export function check(vault, config, { date = localDate(), all = false, filed = 
         pairs.add(`${a.path}\0${b.path}`);
         const [kept, dup] = b.rows.length > a.rows.length ? [b, a] : [a, b];
         // The aliases first: a merge that stops after them still counts as a duplicate, so its question stays open.
-        const change = [...addAliases(kept, names(dup)), { op: 'add', path: dup.path, line: `merged_into: ${JSON.stringify(`[[${kept.name}]]`)}` }];
+        const link = linkTo(kept);
+        const change = [...addAliases(kept, names(dup)), { op: 'add', path: dup.path, line: `merged_into: ${JSON.stringify(`[[${link}]]`)}` }];
         const ask = `Merge ${dup.path} into ${kept.path}? ${dup.path} gets merged_into and keeps its text; its names become aliases of ${kept.path}.`;
         // The duplicate's path, then the kept one's: a question whose direction changed gets a new id.
-        find('duplicate', dup.path, kept.path, editable(a) && editable(b) ? { ask, change } : {});
+        find('duplicate', dup.path, kept.path, editable(a) && editable(b) && link !== null ? { ask, change } : {});
       }
     }
   }
@@ -448,6 +460,36 @@ export function check(vault, config, { date = localDate(), all = false, filed = 
   }
   counts.links = unresolved;
 
+  // The notes a rule's `Lines: <glob> <pattern>` names: each line after the front matter that is not blank must match the
+  // pattern as a whole, trailing whitespace aside. A finding names the line by its number and the rule, never the line's text.
+  let rules = [];
+  try {
+    if (existsSync(join(vault, 'rules.md'))) rules = readRules(vault);
+  } catch (e) {
+    unreadable.push(`rules.md (${e.code ?? e.message})`);
+  }
+  for (const { heading, lines } of rules) {
+    for (const { glob, pattern } of lines) {
+      let re;
+      try {
+        // Compiled alone first, so a pattern such as `a)|(.*` cannot close the anchoring group and match any line.
+        new RegExp(pattern);
+        re = new RegExp(`^(?:${pattern})$`);
+      } catch {
+        unreadable.push(`rules.md (the Lines pattern of rule "${heading}" is no regular expression)`);
+        continue;
+      }
+      const named = globRe(glob);
+      for (const n of notes.filter((x) => named.test(x.path))) {
+        const from = n.fm?.ok ? n.fm.end + 1 : 0;
+        for (const [k, r] of n.rows.entries()) {
+          const text = r.trimEnd();
+          if (k >= from && text && !re.test(text)) find('line-pattern', n.path, `line ${k + 1}, rule ${heading}`);
+        }
+      }
+    }
+  }
+
   // The day a note without dated lines began: its front matter date, else the day it last changed.
   const since = (n) => (isDate(n.fm?.keys?.date) && n.fm.keys.date <= date ? n.fm.keys.date : localDate(n.mtime));
   if (cadence !== 'daily') {
@@ -459,23 +501,25 @@ export function check(vault, config, { date = localDate(), all = false, filed = 
     notes.filter((n) => ['people', 'projects', 'research', 'poc'].includes(n.folder) && !merged(n) && !linked.has(n.path))
       .sort((a, b) => a.mtime - b.mtime || a.path.localeCompare(b.path)).slice(0, 5).forEach((n) => find('orphan', n.path, ''));
 
-    // Active projects with no dated line for staleProjectDays.
-    for (const n of notes.filter((x) => x.folder === 'projects' && !merged(x) && x.fm?.keys?.status === 'active')) {
-      const dates = n.rows.filter((r) => /^\s*[-*+] /.test(r)).flatMap((r) => r.match(/\d{4}-\d{2}-\d{2}/g) ?? []).filter((d) => isDate(d) && d <= date);
+    // Active projects with no dated line for staleProjectDays, in the project note or another note of its folder.
+    for (const n of notes.filter((x) => projectNote(x) && !merged(x) && x.fm?.keys?.status === 'active')) {
+      const own = n.path.split('/').length > 2 ? notes.filter((x) => x.path.startsWith(n.path.slice(0, n.path.lastIndexOf('/') + 1))) : [n];
+      const dates = own.flatMap((x) => x.rows).filter((r) => /^\s*[-*+] /.test(r)).flatMap((r) => r.match(/\d{4}-\d{2}-\d{2}/g) ?? []).filter((d) => isDate(d) && d <= date);
       const last = dates.sort().at(-1) ?? since(n);
       if (last >= minus(date, t.staleProjectDays)) continue;
       find('project-stale', n.path, '', { ask: `Set status: paused in ${n.path}? It has no dated line since ${last}.`, change: [{ op: 'change', path: n.path, from: n.fm.raw.status, to: `status: paused${comment(n.fm.raw.status)}` }] });
     }
 
-    // Open tasks: undated, overdue, twice.
-    const tasks = new Map();
+    // Open tasks: undated, overdue, twice. A ref names the item in a tracker or wiki: two lines with one ref are one task
+    // whatever their text, and two lines with other refs are two tasks; a line without a ref matches by its text.
+    const byRef = new Map(), byText = new Map(), unrefd = new Map();
     for (const n of notes) {
       const level = levels(n.rows);
       let heading = null;
       for (const [k, r] of n.rows.entries()) {
         if (level[k] === null) continue;
         if (level[k] === 2) heading = r.replace(/^#+\s+/, '').trim();
-        const m = level[k] === 0 && r.match(/^\s*[-*+] \[ \] (.*)/);
+        const m = level[k] === 0 && r.match(/^\s*[-*+] \[[ /]\] (.*)/);
         if (!m) continue;
         const src = m[1].match(/\(source: ([^()]*)\)\s*$/);
         const own = m[1].replace(/\s*\(source: [^()]*\)\s*$/, '');
@@ -486,9 +530,16 @@ export function check(vault, config, { date = localDate(), all = false, filed = 
         if (due && due < minus(date, t.overdueTaskDays)) find('task-overdue', n.path, text, more);
         const since = src?.[1].match(/\d{4}-\d{2}-\d{2}/)?.[0] ?? (n.folder === 'daily' && isDate(n.name) ? n.name : null);
         if (!due && since && since < minus(date, t.undatedTaskDays)) find('task-undated', n.path, text, more);
+        const id = own.match(/\[ref::\s*([^\]]*?)\s*\]/)?.[1];
+        // A bare id matches in any case; a URL keeps its path and query case, which name other pages.
+        const ref = id && (URL.canParse(id) && id.includes('://') ? new URL(id).href : id.toLowerCase());
         const key = text.toLowerCase();
-        if (tasks.has(key)) find('task-twice', tasks.get(key), `${text} ${n.path}`, more);
-        else tasks.set(key, n.path);
+        const first = ref ? byRef.get(ref) : byText.get(key);
+        const twice = first ?? (ref ? unrefd.get(key) : undefined);
+        if (twice) find('task-twice', twice, `${text}${first && ref ? ` (ref ${id})` : ''} ${n.path}`, more);
+        if (ref && !byRef.has(ref)) byRef.set(ref, n.path);
+        if (!byText.has(key)) byText.set(key, n.path);
+        if (!ref && !unrefd.has(key)) unrefd.set(key, n.path);
       }
     }
 

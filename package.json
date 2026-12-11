@@ -9,6 +9,7 @@
     "test": "vitest run --dir test --testTimeout 30000"
   },
   "devDependencies": {
+    "chart.js": "4.6.3",
     "vitest": "5.1.2"
   }
 }
