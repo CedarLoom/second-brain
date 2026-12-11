@@ -11,7 +11,7 @@ track-record keeps career evidence in its own store, `~/track-record/wins/`, whi
 - Career tracking becomes a capability of second-brain. The eight modes (log, digest, harvest, challenge, criteria, case, next, brag) become the `career` skill, which reads and writes achievement lines in the vault through the core.
 - Achievements, praise and asks are lines under `## Wins` with the fields of [data-model.md §2](../architecture/data-model.md). Digests, cases and brag documents are derived documents under `career/`, never a second record.
 - `criteria.md` merges into `goals.md ## Review criteria`.
-- `CedarLoom/second-brain` becomes the monorepo with core and capability packages. No standalone track-record package or distribution exists; the `CedarLoom/track-record` repository is archived.
+- `CedarLoom/second-brain` becomes the monorepo with core and capability packages. No standalone track-record package or distribution exists; the `CedarLoom/track-record` repository gets archived.
 - `sb import track-record` migrates existing data with a dry run. It never deletes `~/track-record/`; the user does after checking.
 
 ## Consequences
@@ -26,7 +26,7 @@ track-record keeps career evidence in its own store, `~/track-record/wins/`, whi
 From [migration-plan.md §2](../architecture/migration-plan.md):
 
 - **Two repositories with a shared backend package:** ongoing cross-repository coordination for a single maintainer.
-- **One repository, one plugin:** loses track-record's standalone audience.
+- **One repository, one plugin:** no packages, so hosts without the plugin get no CLI or MCP server through npm.
 - **second-brain core with track-record as a dependent plugin:** two release trains, same cost as the shared package.
 - **A new repository replacing both:** costs the second-brain name, stars, issues and history for no gain.
 

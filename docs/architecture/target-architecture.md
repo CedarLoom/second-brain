@@ -24,7 +24,7 @@ Labels used throughout: **[existing]** shipped today, **[verified]** an external
 7. **UI is optional and layered** (research-and-comparison.md §5): Obsidian (Bases, Tasks) for editing; the existing static dashboard for zero-install views; an optional local web app with entity pages, kanban with write-back, timeline and a relationship graph, embeddable in the CedarLoom app.
 8. **Adopt, don't build**: Hermes (runtime), Obsidian (editor), MCP and Agent Skills (interfaces), SQLite FTS5 (search), Cytoscape.js (graph), Chart.js (charts, already vendored). **Do not operate** Khoj, Graphiti, Letta, Mem0 or a vector database in the core design; each has a named revisit trigger in research-and-comparison.md.
 
-Repository result: `CedarLoom/second-brain` becomes a pnpm TypeScript monorepo holding the core, index, CLI, MCP server, optional UI, all skills (including the career skills) and host adapters. Career tracking lives only there: no standalone track-record package or distribution exists, and the `CedarLoom/track-record` repository is archived.
+Repository result: `CedarLoom/second-brain` becomes a pnpm TypeScript monorepo holding the core, index, CLI, MCP server, optional UI, all skills (including the career skills) and host adapters. Career tracking lives only there: no standalone track-record package or distribution exists, and the `CedarLoom/track-record` repository gets archived.
 
 ---
 
@@ -287,7 +287,7 @@ Packs stay as the switch for *what* is filed (worklog, crm, commitments, where, 
 
 ### 5.9 Repository strategy
 
-**Decision: option 3 + 4 combined: one product repo with a core and capability packages; the track-record repository is archived.** Rationale and consequences are in [migration-plan.md](migration-plan.md) §2. In short: one schema, one release train, one test suite, one set of host manifests.
+**Decision: option 3: one product repo with a core and capability packages; the track-record repository gets archived.** Rationale and consequences are in [migration-plan.md](migration-plan.md) §2. In short: one schema, one release train, one test suite, one set of host manifests.
 
 ### 5.10 Technology stack
 

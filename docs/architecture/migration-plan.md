@@ -24,12 +24,12 @@ Breaking changes are allowed. The guiding rule from both repos' AGENTS.md applie
 | Option | Versioning/releases | Duplication | Install | Verdict |
 |---|---|---|---|---|
 | 1. Two repos, shared backend package | two trains + a shared package to version | schema copied or depended on | two plugins | Ongoing cross-repo coordination for a single maintainer |
-| 2. Merge into one repo, one plugin | one train | none | one plugin | Loses track-record's standalone audience |
+| 2. Merge into one repo, one plugin | one train | none | one plugin | No packages: hosts without the plugin get no CLI or MCP server through npm |
 | 3. Core + domain packages in one repo | one train, packages versioned together | none | one plugin + optional packages | Good |
 | 4. second-brain core, track-record as plugin | two trains | plugin depends on core version | two plugins | Same as 1 |
 | 5. New repo replacing both | new history, redirects | none | one plugin | Costs the second-brain name, stars, issues for no gain |
 
-**Decision: 3.** second-brain becomes the monorepo (no new repository: its name already describes the product, its issues and history carry over). Career tracking lives only in second-brain: no standalone track-record package or distribution exists, and the `CedarLoom/track-record` repository is archived.
+**Decision: 3.** second-brain becomes the monorepo (no new repository: its name already describes the product, its issues and history carry over). Career tracking lives only in second-brain: no standalone track-record package or distribution exists, and the `CedarLoom/track-record` repository gets archived.
 
 Consequences:
 
@@ -91,7 +91,7 @@ Rollback: every step is one git commit in the vault; `git revert <commit>` resto
 
 | Item | Decision |
 |---|---|
-| `track-record` repo | archived |
+| `track-record` repo | archive |
 | `criteria.md` | removed after import |
 | `nudge.sh`, `antigravity.sh` | removed |
 | Gemini CLI support | already replaced by Antigravity (#36) |
