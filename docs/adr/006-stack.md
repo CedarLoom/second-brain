@@ -8,7 +8,7 @@ The scripts are about 3,050 lines of untyped `.mjs`, with ad hoc YAML and inline
 
 ## Decision
 
-second-brain follows these handbook decisions as written:
+These handbook decisions own the shared stack, and second-brain follows them except where the table below departs:
 
 - [0001 TypeScript on Node.js](https://github.com/LandinHaus/handbook/blob/main/docs/decisions/0001-typescript-on-node.md)
 - [0002 pnpm workspaces](https://github.com/LandinHaus/handbook/blob/main/docs/decisions/0002-pnpm-workspaces.md)
@@ -17,20 +17,20 @@ second-brain follows these handbook decisions as written:
 - [0011 Vitest, Playwright and axe](https://github.com/LandinHaus/handbook/blob/main/docs/decisions/0011-vitest-playwright-axe.md)
 - [0012 Oxlint and Biome](https://github.com/LandinHaus/handbook/blob/main/docs/decisions/0012-oxlint-and-biome.md)
 - [0014 Dev containers](https://github.com/LandinHaus/handbook/blob/main/docs/decisions/0014-dev-containers.md), for development and tests
-- [0015 Shared CI workflows](https://github.com/LandinHaus/handbook/blob/main/docs/decisions/0015-shared-ci-workflows.md), for releases
+- [0015 Shared CI workflows](https://github.com/LandinHaus/handbook/blob/main/docs/decisions/0015-shared-ci-workflows.md)
 
 second-brain's own choices:
 
 | Layer | Choice |
 |---|---|
-| Runtime floor | Node.js 26 or later for every package, the plugin scripts and the npm CLI included |
+| Runtime floor | Node.js 26 or later for every package, the plugin scripts and the npm CLI included: a departure from 0001 |
 | Markdown | `yaml` for front matter and a small hand-written line parser, tested by golden round-trip files |
 | Index | `node:sqlite` with FTS5 in WAL mode; `better-sqlite3` only if a Node build lacks FTS5 |
 | MCP | the official TypeScript SDK |
 | Charts and graphs | Chart.js and Cytoscape.js |
 | Git | the `git` CLI through `execFile` |
 
-- Runtime floor: 0001 lets a package that runs on its users' machines support older LTS lines. second-brain does not use that range: the index needs `node:sqlite`, a release candidate only from Node 26, and one line keeps CI to one job.
+- Runtime floor: 0001 requires a package that runs on its users' machines, such as the plugin or the CLI, to support every Node.js LTS line its users' tools still support, with CI on the oldest and newest. second-brain departs from that: one Node line keeps CI to one job, and the index plans on `node:sqlite`, a release candidate only from Node 26. If the CI smoke test (Q2) picks `better-sqlite3`, this departure is reopened.
 - Packages: `schema`, `core`, `index`, `cli`, `mcp`, `server`, `dashboard`, `ui` under `packages/` ([target-architecture.md §5.11](../architecture/target-architecture.md)).
 - The CLI and MCP server publish to npm as `@cedarloom/second-brain`, run with `npx @cedarloom/second-brain`. Plugin installs stay unchanged.
 - Users need no container for the core. One is offered only for the optional HTTP server with Hermes on a home server.
@@ -38,7 +38,7 @@ second-brain's own choices:
 ## Consequences
 
 - One language for core, CLI, MCP, server and UI, sharing the zod schemas.
-- Users on Node.js 24 must upgrade to run the plugin scripts and the CLI.
+- The plugin and the CLI no longer support Node.js 24, and CI no longer tests it.
 - `node:sqlite` is a release candidate in Node 26 and stable in Node 27. Whether FTS5 is compiled in on every platform is open (Q2); a CI smoke test in phase 1 decides between `node:sqlite` and `better-sqlite3`.
 - Vectors stay optional: a plain table with cosine in JavaScript, and sqlite-vec once it leaves alpha.
 - Runtime dependencies stay few: `yaml`, `zod`, the MCP SDK, Fastify for the server only and the React stack for the UI only.

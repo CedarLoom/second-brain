@@ -293,7 +293,7 @@ Packs stay as the switch for *what* is filed (worklog, crm, commitments, where, 
 
 | Layer | Choice | Why |
 |---|---|---|
-| Language | TypeScript, Node.js 26 or later (`node:sqlite` runs unflagged) | Org standard; Node type stripping already used in cedarloom; one language for core, CLI, MCP, server, UI |
+| Language | TypeScript, Node.js 26 or later | Org standard; Node type stripping already used in cedarloom; one language for core, CLI, MCP, server, UI |
 | Package manager / repo | pnpm workspace, release-please, Conventional Commits | Same as cedarloom, app, directory |
 | Lint / format / test | biome, oxlint, knip, Vitest, Playwright + axe (UI) | Same as app |
 | Validation | zod | Already used by app; generates JSON Schema for MCP tool inputs |
