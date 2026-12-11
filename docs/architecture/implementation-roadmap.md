@@ -41,7 +41,7 @@ Deliverables
 - Core write operations for every record type in data-model.md §8, with: lock file, mtime check, rules screen on new text, people consent check, roles-mode rewrite, duplicate check, block id, `(source: …)` enforcement, audit append, git commit per batch, typed events.
 - `preview` + `confirmation_token` for supersede, tick-on-behalf, forget, health fixes.
 - `sb` CLI exposing all operations with `--json`; `sb doctor` prints scheduler lines.
-- Port `vault.mjs`, `rules.mjs`, `health.mjs`, deterministic parts of `daily.mjs`, `obsidian.mjs`, `tools.mjs`; switch `hooks/core.mjs` from `scripts/vault.mjs` to `packages/core`; delete the ported scripts. `scripts/dashboard.mjs` stays until P3 replaces it.
+- Port `vault.mjs`, `rules.mjs`, `health.mjs`, deterministic parts of `daily.mjs`, `obsidian.mjs`, `tools.mjs`; switch `hooks/core.mjs` and `scripts/dashboard.mjs` from `scripts/vault.mjs` to `packages/core`; delete the ported scripts. `scripts/dashboard.mjs` stays until P3 replaces it.
 - Skills (daily, weekly, ingest, ask, employer, templates, setup) rewritten to call `sb`.
 - Obsidian spike (Q4): Tasks plugin keeps `^id` on tick.
 
@@ -51,6 +51,7 @@ Acceptance
 - Every agent write produces exactly one audit entry and appears in one git commit.
 - Existing skill evals pass at least at their previous rate.
 - Session-start and session-end hooks load and run on every supported host with the ported core (hook tests).
+- The daily run and the dashboard command still write the dashboard (dashboard tests).
 
 ## P3. Index and retrieval (M–L)
 
