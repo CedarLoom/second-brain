@@ -1,8 +1,8 @@
 // The dashboard page: renders the data that scripts/dashboard.mjs embeds, with Chart.js on the CedarLoom tokens.
 // Names, decision and task text reach the page as text nodes and attribute values only; markup comes from the fixed icons.
 // ?share=1 names each person by rank, hides organizations, decision and task text and the notes of a folder project; it
-// keeps project names. In roles mode the people are group labels: the page drops the People tab, the people to get back
-// to and ?share=1.
+// keeps project names. In roles mode the people are group labels: the page drops the People tab and ?share=1, and Needs
+// attention lists the groups not heard from.
 (() => {
   'use strict';
   const data = JSON.parse(document.getElementById('data').textContent);
@@ -366,11 +366,11 @@
     ];
     // The Monday that starts week i of a series of n weeks ending `ahead` weeks after this one.
     const weekOf = (i, n, ahead) => fmt(iso(monday(TODAY) + (ahead - (n - 1 - i)) * 7 * DAY));
-    const quiet = data.roles ? [] : byContact().filter((p) => daysSince(p) === null || daysSince(p) >= 14);
+    const quiet = byContact().filter((p) => daysSince(p) === null || daysSince(p) >= 14);
     const lede = [];
     if (overdueTasks.length) lede.push(plural(overdueTasks.length, 'overdue task'));
     if (lateCommits.length) lede.push(plural(lateCommits.length, 'late commitment'));
-    if (quiet.length) lede.push(`${plural(quiet.length, 'person', 'people')} to get back to`);
+    if (quiet.length) lede.push(`${data.roles ? plural(quiet.length, 'group') : plural(quiet.length, 'person', 'people')} to get back to`);
     const hour = new Date().getHours();
     return [
       pageHead(
@@ -432,7 +432,7 @@
       const late = f === 'all' ? items : items.filter((x) => x.kind === f);
       const shown = state.attAll ? late : late.slice(0, LIMIT);
       const nTasks = items.filter((x) => x.kind === 'tasks').length;
-      const filters = [['all', 'All', items.length + quiet.length], ['tasks', 'Tasks', nTasks], ['commitments', 'Commitments', items.length - nTasks], ...(data.roles ? [] : [['people', 'People', quiet.length]])];
+      const filters = [['all', 'All', items.length + quiet.length], ['tasks', 'Tasks', nTasks], ['commitments', 'Commitments', items.length - nTasks], ['people', data.roles ? 'Groups' : 'People', quiet.length]];
       const groups = [];
       if (f !== 'people') {
         groups.push(
@@ -453,7 +453,7 @@
           ),
         );
       }
-      if (!data.roles && (f === 'all' || f === 'people')) {
+      if (f === 'all' || f === 'people') {
         groups.push(
           el(
             'div',
@@ -479,7 +479,7 @@
                     );
                   }),
                 )
-              : el('p', { class: 'sub quiet', text: 'Everyone heard from you in the last 14 days.' }),
+              : el('p', { class: 'sub quiet', text: `${data.roles ? 'Every group' : 'Everyone'} heard from you in the last 14 days.` }),
           ),
         );
       }
