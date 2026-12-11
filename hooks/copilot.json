@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [{ "type": "command", "bash": "node \"$PLUGIN_ROOT/hooks/hook.mjs\" --host copilot start" }],
+    "sessionEnd": [{ "type": "command", "bash": "node \"$PLUGIN_ROOT/hooks/hook.mjs\" --host copilot end" }]
+  }
+}

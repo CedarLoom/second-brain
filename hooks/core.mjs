@@ -36,7 +36,7 @@ export function onSessionStart() {
   try {
     const config = loadConfig();
     if (!config) {
-      return `second-brain: no vault set up yet (no ${configPath()}). When the user asks for one, have them run the second-brain brain-setup skill (/second-brain:brain-setup in Claude Code, $brain-setup in Codex, /brain-setup in Antigravity).`;
+      return `second-brain: no vault set up yet (no ${configPath()}). When the user asks for one, have them run the second-brain brain-setup skill (/second-brain:brain-setup in Claude Code and Copilot CLI, $brain-setup in Codex, /brain-setup in Antigravity).`;
     }
     const roles = config.people === 'roles' ? '\nsecond-brain people: roles. Write each person as a group label, by People modes in the core file; never a name.' : '';
     const head = `second-brain vault: ${ensureVault(config.vault)} (config ${configPath()}).\n${templateLines(config.templates)}${roles}`;
