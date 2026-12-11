@@ -25,8 +25,9 @@ test('the marketplace lists this plugin from the repository root', () => {
   assert.deepEqual(market.plugins.map((p) => [p.name, p.source]), [['second-brain', './']]);
 });
 
-// Some importers of Agent Skills reject an unquoted or folded description and angle brackets in it, and expect extra
-// keys under metadata (https://agentskills.io/specification). Quotes and backslashes inside would need escapes.
+// Some importers of Agent Skills reject an unquoted or folded description and angle brackets in it, and expect version
+// and tags under metadata, a map of strings (https://agentskills.io/specification). Quotes and backslashes inside
+// would need escapes.
 function skillHeaderErrors(text) {
   const header = text.match(/^---\n([\s\S]*?)\n---\n/)?.[1] ?? '';
   const keys = [...header.matchAll(/^([\w-]+):/gm)].map((m) => m[1]);
@@ -37,13 +38,13 @@ function skillHeaderErrors(text) {
 }
 
 test('every skill header has a quoted one-line description and extra keys under metadata', () => {
-  const skills = readdirSync(join(root, 'skills'));
+  const skills = readdirSync(join(root, 'skills'), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name);
   assert.ok(skills.length > 0);
   for (const s of skills) assert.deepEqual(skillHeaderErrors(readFileSync(join(root, 'skills', s, 'SKILL.md'), 'utf8')), [], s);
 });
 
 test('the skill header check names each break', () => {
-  const good = '---\nname: dig\ndescription: "Research a question."\nmetadata:\n  version: 1.0.0\n  tags: [research]\n---\nBody.\n';
+  const good = '---\nname: dig\ndescription: "Research a question."\nmetadata:\n  version: "1.0.0"\n  tags: research\n---\nBody.\n';
   assert.deepEqual(skillHeaderErrors(good), []);
   const quoteless = ['description is not one quoted line without < or >'];
   const cases = [
@@ -51,8 +52,8 @@ test('the skill header check names each break', () => {
     [good.replace('a question', 'a <topic>'), quoteless],
     [good.replace('"Research a question."', '>-\n  Research a question.'), quoteless],
     [good.replace('"Research a question."', `"${'a'.repeat(1025)}"`), quoteless],
-    [good.replace('metadata:\n  version: 1.0.0\n', 'version: 1.0.0\nmetadata:\n'), ['version outside metadata']],
-    [good.replace('metadata:\n  version: 1.0.0\n  tags: [research]\n', 'tags: [research]\n'), ['tags outside metadata']],
+    [good.replace('metadata:\n  version: "1.0.0"\n', 'version: "1.0.0"\nmetadata:\n'), ['version outside metadata']],
+    [good.replace('metadata:\n  version: "1.0.0"\n  tags: research\n', 'tags: research\n'), ['tags outside metadata']],
   ];
   for (const [text, errors] of cases) assert.deepEqual(skillHeaderErrors(text), errors, text);
 });
