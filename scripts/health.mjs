@@ -333,15 +333,16 @@ export function check(vault, config, { date = localDate(), all = false, filed = 
 
   // Front matter.
   const fields = coreFields();
+  // A project note: projects/<name>.md, or projects/<name>/<name>.md of a folder project.
+  const projectNote = (n) => /^projects\/([^/]+)(?:\/\1)?\.md$/.test(n.path);
   for (const n of notes.filter((x) => x.fm)) {
     if (!n.fm.ok) {
       find('front-matter-broken', n.path, '');
       continue;
     }
     for (const f of fields.filter((x) => x.every && !(x.name in n.fm.keys))) {
-      // The two keys the note itself gives: a daily note's date and a project note's name, for notes at the top of their folder.
-      const top = n.path.split('/').length === 2;
-      const own = top && f.name === 'date' && n.folder === 'daily' && isDate(n.name) ? n.name : top && f.name === 'project' && n.folder === 'projects' ? n.name : null;
+      // The two keys the note itself gives: the date of a daily note at the top of daily/, and a project note's name.
+      const own = f.name === 'date' && dailyNote(n) ? n.name : f.name === 'project' && projectNote(n) ? n.name : null;
       find('front-matter-missing', n.path, f.name, own === null ? {} : { fix: 'auto', change: [{ op: 'add', path: n.path, line: row(f.name, own) }] });
     }
     const valued = fields.filter((x) => (x.list || x.date) && (x.every || x.folder === n.folder));
@@ -368,14 +369,18 @@ export function check(vault, config, { date = localDate(), all = false, filed = 
     }
   }
 
-  // Duplicate people and projects, and aliases on two notes.
+  // Duplicate people and projects, and aliases on two notes. People notes count in any folder of people/, such as
+  // people/<group>/; of projects/, the project notes, flat or of a folder project.
   const names = (n) => [n.name, ...asList(n.fm?.keys?.aliases)];
+  const entity = { people: () => true, projects: projectNote };
+  // A merge links the kept note by name, or by its path while another note has that name, so the link names one note.
+  const linkTo = (n) => (notes.filter((x) => x.name.toLowerCase() === n.name.toLowerCase()).length > 1 ? n.path.slice(0, -3) : n.name);
   // A note whose front matter a change may touch: none, or a block that is not broken.
   const editable = (n) => n.fm === null || n.fm.ok;
   const mails = (n) => new Set(n.text.toLowerCase().match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g) ?? []);
   const pairs = new Set();
   for (const folder of ['people', 'projects']) {
-    const group = notes.filter((n) => n.folder === folder && n.path.split('/').length === 2 && !merged(n));
+    const group = notes.filter((n) => n.folder === folder && entity[folder](n) && !merged(n));
     for (const [i, a] of group.entries()) {
       for (const b of group.slice(i + 1)) {
         // The same name, or a name or alias of one among the other's, or a shared mail address.
@@ -385,7 +390,7 @@ export function check(vault, config, { date = localDate(), all = false, filed = 
         pairs.add(`${a.path}\0${b.path}`);
         const [kept, dup] = b.rows.length > a.rows.length ? [b, a] : [a, b];
         // The aliases first: a merge that stops after them still counts as a duplicate, so its question stays open.
-        const change = [...addAliases(kept, names(dup)), { op: 'add', path: dup.path, line: `merged_into: ${JSON.stringify(`[[${kept.name}]]`)}` }];
+        const change = [...addAliases(kept, names(dup)), { op: 'add', path: dup.path, line: `merged_into: ${JSON.stringify(`[[${linkTo(kept)}]]`)}` }];
         const ask = `Merge ${dup.path} into ${kept.path}? ${dup.path} gets merged_into and keeps its text; its names become aliases of ${kept.path}.`;
         // The duplicate's path, then the kept one's: a question whose direction changed gets a new id.
         find('duplicate', dup.path, kept.path, editable(a) && editable(b) ? { ask, change } : {});

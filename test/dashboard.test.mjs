@@ -149,8 +149,8 @@ test('the dashboard embeds the counts and decisions of the vault and none of its
     plain('Doe, Jane'),
   ]);
   assert.deepEqual(data.projects, [
-    { name: 'billing', status: null, open: 0, overdue: 0, done: 0, last: '2026-11-25' },
-    { name: 'web-shop', status: 'active', open: 4, overdue: 2, done: 1, last: '2026-12-05' },
+    { name: 'billing', status: null, open: 0, overdue: 0, done: 0, last: '2026-11-25', notes: [] },
+    { name: 'web-shop', status: 'active', open: 4, overdue: 2, done: 1, last: '2026-12-05', notes: [] },
   ]);
   // Newest first, one date in the notes' order reversed, undated last.
   assert.deepEqual(data.decisions, [
@@ -330,4 +330,41 @@ test('with the dashboard off, neither run writes or prints the data', () => {
     assert.equal(r.stdout, `dashboard off in ${file}: nothing written\n`);
   }
   assert.deepEqual(readdirSync(join(home, 'config')), ['config.json']);
+});
+
+test('a folder project counts with its notes and lists them under it; a person in a group folder counts', () => {
+  const { home, run, write } = scratch();
+  write('projects/flat.md', '# flat\n\n## Tasks\n- [ ] Flat task\n');
+  // Beside a flat note of the same name, a folder is no project.
+  write('projects/flat/flat.md', '# flat\n\n## Tasks\n- [ ] Second flat task\n');
+  write('projects/big/big.md', '---\nstatus: active\n---\n# big\n\n## Tasks\n- [ ] Big task\n');
+  write('projects/big/designs/cart.md', '# cart\n\n## Tasks\n- [x] Cart task\n\n## Decisions\n- 2026-11-02 Cart stays (source: chat)\n');
+  write('projects/big/kickoff.md', '# kickoff\n\n## Tasks\n- [ ] Kickoff task [due:: 2020-01-01]\n');
+  // A note named with a mail address stays off the page; a folder without its project note is no project.
+  write('projects/big/sam@example.com.md', '# mail\n');
+  write('projects/loose/notes.md', '# notes\n\n## Tasks\n- [ ] Loose task\n');
+  write('people/team/Kim Ng.md', '# Kim Ng\n\n## Log\n- 2026-11-03 Paired [project:: big] (source: chat)\n');
+  const r = run('dashboard.mjs', ['--json']);
+  assert.equal(r.status, 0, r.stderr);
+  const data = JSON.parse(r.stdout);
+  assert.deepEqual(data.projects, [
+    { name: 'big', status: 'active', open: 2, overdue: 1, done: 1, last: '2026-11-02', notes: ['designs/cart', 'kickoff'] },
+    { name: 'flat', status: null, open: 1, overdue: 0, done: 0, last: null, notes: [] },
+  ]);
+  assert.deepEqual(data.tasks.map((t) => [t.j, t.text, t.note]), [
+    [0, 'Big task', 'projects/big/big.md'],
+    [1, 'Flat task', 'projects/flat.md'],
+    [0, 'Cart task', 'projects/big/designs/cart.md'],
+    [0, 'Kickoff task', 'projects/big/kickoff.md'],
+  ]);
+  assert.deepEqual(data.decisions, [{ d: '2026-11-02', j: 0, t: 'Cart stays', s: null }]);
+  assert.deepEqual(data.people.map((p) => p.name), ['Kim Ng']);
+  assert.deepEqual(data.interactions, [{ p: 0, d: '2026-11-03', s: 'log', j: 0 }]);
+  assert.doesNotMatch(r.stdout, /sam@example\.com|Loose|Second/);
+  // In roles mode a note's name could be a person's, so no note is listed.
+  const file = join(home, 'config/config.json');
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), people: 'roles' }));
+  const roles = run('dashboard.mjs', ['--json']);
+  assert.equal(roles.status, 0, roles.stderr);
+  assert.deepEqual(JSON.parse(roles.stdout).projects.map((x) => x.notes), [[], []]);
 });

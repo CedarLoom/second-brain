@@ -12,7 +12,7 @@ When the request names another target, such as a database, a pipeline or a repos
 The scripts are in `<plugin root>/scripts/`, where the plugin root is two folders above this skill's folder.
 
 1. Find the vault: run `node <plugin root>/scripts/vault.mjs ensure`. It prints the vault path. On an error, show the message to the user and stop.
-2. List the project notes: the `.md` files in the vault's `projects/`. A project's name is its file name without `.md`. A note named `general.md` or `skipped.md`, in any case, or starting with a dot is never a match.
+2. List the project notes: the `.md` files at the top of the vault's `projects/`, and `projects/<name>/<name>.md` of each project folder. A project's name is its file name without `.md`; the other notes in a project folder are no projects. A note named `general.md` or `skipped.md`, in any case, or starting with a dot is never a match.
 3. Pick the folder for each file, and one for each folder the user hands over, from what the user says and the folder's name; read none of a folder's files:
    - The project the user names, when it has a note.
    - Else the project whose name, or whose `repos`, `keywords` or `refs` in its front matter, a handed file's name or text, or a folder's name, names. Read only the handed files, the folders' names and the notes' front matter for this.
@@ -24,4 +24,4 @@ The scripts are in `<plugin root>/scripts/`, where the plugin root is two folder
    It prints each saved path. An item it cannot save is reported with an error and the others go on; show each error to the user. An error about the inbox folder, such as a missing project note, saves nothing: show it and stop.
 5. Tell the user each saved path and its folder: the project, or `inbox/general/` because no project fit or the choice was open. The daily run reads only `.eml`, `.msg`, `.txt`, `.md` and `.json` files: for another type, say that the daily run will leave it in the inbox.
 
-Ingest reads only the handed files and the project notes. It sends nothing and files nothing into notes: the daily run screens the inbox by `rules.md` and files the items into `projects/<project>.md`.
+Ingest reads only the handed files and the project notes. It sends nothing and files nothing into notes: the daily run screens the inbox by `rules.md` and files the items into the project note.

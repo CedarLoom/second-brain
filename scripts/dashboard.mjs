@@ -10,10 +10,10 @@
 // a project note: no log or win text, and no aliases or mail addresses outside a decision's or task's text. It inlines
 // the libraries of vendor/ and scripts/dashboard-page.js, allows only them by hash and loads nothing.
 import { createHash } from 'node:crypto';
-import { appendFileSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { isAbsolute, join, relative, sep } from 'node:path';
+import { appendFileSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, isAbsolute, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { configPath, DUE, GROUPS, homeDir, isDate, levels, loadConfig, localDate, uncomment } from './vault.mjs';
+import { configPath, DUE, GROUPS, homeDir, isDate, levels, loadConfig, localDate, notePaths, uncomment } from './vault.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const SCRIPTS = ['vendor/chart.js/chart.umd.min.js', 'vendor/chartjs-chart-matrix/chartjs-chart-matrix.min.js', 'vendor/cytoscape/cytoscape.min.js', 'scripts/dashboard-page.js'];
@@ -31,19 +31,19 @@ const FRONT = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/;
 // A line's text as the page shows it: no fields, and a [[link]] as its target, not its display text.
 const plain = (text) => text.replace(FIELD, '').replace(/\[\[([^\]|]*)(?:\|[^\]]*)?\]\]/g, '$1').replace(/\s+/g, ' ').trim();
 
-// The .md notes of a vault folder; a missing folder has none. The dashboard creates nothing in the vault.
+// The .md notes of a vault folder and its subfolders, each with its path in the folder and its name; a missing folder has
+// none. The dashboard creates nothing in the vault.
 function notes(vault, dir) {
   let entries;
   try {
-    entries = readdirSync(join(vault, dir), { withFileTypes: true });
+    entries = notePaths(vault, dir);
   } catch (e) {
     if (e.code === 'ENOENT') return [];
     throw e;
   }
   return entries
-    .filter((e) => e.isFile() && e.name.endsWith('.md') && !e.name.startsWith('.'))
-    .sort((a, b) => (a.name < b.name ? -1 : 1))
-    .map((e) => ({ name: e.name.slice(0, -3).normalize('NFC'), text: readFileSync(join(vault, dir, e.name), 'utf8') }));
+    .filter((e) => e.file)
+    .map(({ path }) => ({ path: path.normalize('NFC'), name: basename(path, '.md').normalize('NFC'), text: readFileSync(join(vault, dir, path), 'utf8') }));
 }
 
 const read = (file) => {
@@ -129,10 +129,15 @@ function collect(vault, today, roles) {
   // A list splits at commas outside [[links]], so [[Doe, Jane]] stays one person.
   const persons = (raw) => [...new Set((String(raw).match(/(?:\[\[[^\]]*\]\]|[^,])+/g) ?? []).map((v) => person(v)).filter((p) => p >= 0))];
 
-  // A note named with a mail address stays out, as in people/.
-  const projectNotes = notes(vault, 'projects').filter((n) => !n.name.includes('@'));
+  // A project note is projects/<name>.md, or <name>/<name>.md of a folder project, whose other notes belong to it and are
+  // listed by their path in the folder. A note whose path holds a mail address stays out, as in people/.
+  const inProjects = notes(vault, 'projects').filter((n) => !n.path.includes('@'));
+  const projectNotes = inProjects.filter((n) => n.path === `${n.name}.md` || (n.path === `${n.name}/${n.name}.md` && !inProjects.some((x) => x.path === `${n.name}.md`)));
   const projects = projectNotes.map((n) => n.name);
   const projectKeys = new Map(projects.map((p, i) => [key(p), i]));
+  // The project of each note in projects/: its own, or the folder project's; a note of a folder without one is left out.
+  const owner = (n) => projectNotes.findIndex((p) => p === n || (p.path.includes('/') && n.path.startsWith(`${p.name}/`)));
+  const folderNotes = inProjects.filter((n) => !projectNotes.includes(n) && owner(n) >= 0);
   // Only a project with a note counts, so a field's free text never reaches the page.
   const project = (raw) => (typeof raw === 'string' ? projectKeys.get(key(clean(raw))) ?? -1 : -1);
   // Per project note: its status and its last dated line's date.
@@ -148,7 +153,7 @@ function collect(vault, today, roles) {
   const contact = (p, d, s, j) => p >= 0 && isDate(d) && interactions.push({ p, d, s, j });
 
   // People notes first, so their aliases resolve the names in fields and meetings. In roles mode only the group notes.
-  const peopleNotes = notes(vault, 'people').filter((n) => !n.name.includes('@') && (!roles || byKey.has(key(n.name))));
+  const peopleNotes = notes(vault, 'people').filter((n) => !n.path.includes('@') && (!roles || byKey.has(key(n.name))));
   const aliases = [];
   for (const n of peopleNotes) {
     const fm = frontMatter(n.text);
@@ -187,10 +192,11 @@ function collect(vault, today, roles) {
   const wins = [];
   const commitments = [];
   const meetings = [];
-  for (const [dir, list] of [['projects', projectNotes], ['daily', notes(vault, 'daily')]]) {
+  // Daily notes at the top of daily/ only.
+  for (const [dir, list] of [['projects', [...projectNotes, ...folderNotes]], ['daily', notes(vault, 'daily').filter((n) => !n.path.includes('/'))]]) {
     for (const n of list) {
       const noteDate = dir === 'daily' && isDate(n.name) ? n.name : null;
-      const noteProject = dir === 'projects' ? projects.indexOf(n.name) : project(frontMatter(n.text).project);
+      const noteProject = dir === 'projects' ? owner(n) : project(frontMatter(n.text).project);
       let open = [];
       for (const { level, h2, h3, row } of rows(n.text)) {
         // The review and the weekly status are views that may repeat a line of a note; the note counts it once.
@@ -225,7 +231,7 @@ function collect(vault, today, roles) {
           }
           if (h2 === 'Tasks' && TASK_STATES[item[1]]) {
             const m = own.match(DUE);
-            const t = { j: noteProject, text: plain(own.replace(/^- \[.\] /, '').replace(DUE, ' ')), state: TASK_STATES[item[1]], due: [m?.[1], m?.[2]].find(isDate) ?? null, note: `projects/${n.name}.md` };
+            const t = { j: noteProject, text: plain(own.replace(/^- \[.\] /, '').replace(DUE, ' ')), state: TASK_STATES[item[1]], due: [m?.[1], m?.[2]].find(isDate) ?? null, note: `projects/${n.path}` };
             tasks.push(t);
             if (t.state !== 'done') open.push(t);
           }
@@ -268,7 +274,9 @@ function collect(vault, today, roles) {
       const { status, last } = state[j];
       const own = tasks.filter((t) => t.j === j);
       const open = own.filter((t) => t.state !== 'done');
-      return { name, status, open: open.length, overdue: open.filter((t) => t.due && t.due < today).length, done: own.length - open.length, last };
+      // In roles mode a note's name could be a person's.
+      const listed = roles ? [] : folderNotes.filter((n) => owner(n) === j).map((n) => n.path.slice(name.length + 1, -3));
+      return { name, status, open: open.length, overdue: open.filter((t) => t.due && t.due < today).length, done: own.length - open.length, last, notes: listed };
     }),
     // Newest first and undated last. A note appends new lines, so one date and the undated keep the notes' order reversed.
     decisions: decisions.reverse().sort((a, b) => (b.d ?? '').localeCompare(a.d ?? '')),

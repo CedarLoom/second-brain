@@ -1,6 +1,6 @@
 // The dashboard page: renders the data that scripts/dashboard.mjs embeds, with Chart.js, chartjs-chart-matrix and Cytoscape.js.
 // Names, decision and task text reach the page as text nodes only. ?share=1 names each person by rank, hides the
-// organization, the decision text and the task text; it keeps project names. In roles mode the people are group labels: the page drops the per-person
+// organization, the decision text, the task text and the notes of a folder project; it keeps project names. In roles mode the people are group labels: the page drops the per-person
 // views and ?share=1, and groups the network and the commitments by label.
 (() => {
   'use strict';
@@ -232,8 +232,9 @@
       .map((x, j) => ({ ...x, decisions: data.decisions.filter((d) => d.j === j && d.d && d.d >= m.since && d.d <= today).length, wins: m.wins.filter((w) => w.j === j).length }))
       .sort((a, b) => b.overdue - a.overdue);
     const sets = [['Open tasks', 'open'], ['Overdue tasks', 'overdue'], ['Decisions', 'decisions'], ['Wins', 'wins']];
-    const rows = ps.map((x) => [x.name, x.status ?? '', x.open, x.overdue, x.decisions, x.wins, x.last ?? '']);
-    view(parent, 'Projects by overdue tasks', ['Project', 'Status', 'Open tasks', 'Overdue tasks', 'Decisions', 'Wins', 'Last dated line'], rows, () =>
+    // A folder project's notes, by their path in its folder; a note's name could be a person's, so the shared view hides them.
+    const rows = ps.map((x) => [x.name, x.status ?? '', x.open, x.overdue, x.decisions, x.wins, x.last ?? '', ...(share ? [] : [x.notes.join(', ')])]);
+    view(parent, 'Projects by overdue tasks', ['Project', 'Status', 'Open tasks', 'Overdue tasks', 'Decisions', 'Wins', 'Last dated line', ...(share ? [] : ['Notes'])], rows, () =>
       bars(ps.map((x) => x.name), sets.map(([label, k]) => [label, ps.map((x) => x[k])]), true, { scales: { x: { beginAtZero: true, ticks: { precision: 0 } } } }), barHeight(ps.length * 4));
   }
 
