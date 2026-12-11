@@ -1,6 +1,6 @@
 ---
 name: ingest
-description: Save the items the user hands to their second brain with "ingest this", files, folders or pasted text, into the vault's inbox, in the folder of the project each belongs to or in inbox/general/, for the daily run to file. Not for a request that names another target, such as a database, a pipeline or a repository.
+description: "Save the items the user hands to their second brain with 'ingest this', files, folders or pasted text, into the vault's inbox, in the folder of the project each belongs to or in inbox/general/, for the daily run to file. Not for a request that names another target, such as a database, a pipeline or a repository."
 ---
 
 # Ingest

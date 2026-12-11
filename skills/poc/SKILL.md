@@ -1,6 +1,6 @@
 ---
 name: poc
-description: Build a small proof of concept in the vault, or file it as one issue in a repository the user names when CedarLoom is installed.
+description: "Build a small proof of concept in the vault, or file it as one issue in a repository the user names when CedarLoom is installed."
 disable-model-invocation: true
 ---
 

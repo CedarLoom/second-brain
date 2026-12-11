@@ -1,6 +1,6 @@
 ---
 name: templates
-description: List the template packs of your second brain and switch one on or off.
+description: "List the template packs of your second brain and switch one on or off."
 disable-model-invocation: true
 ---
 

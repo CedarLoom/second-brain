@@ -1,6 +1,6 @@
 ---
 name: ask
-description: Answer a question from the vault, citing the note behind each claim, or say plainly that the vault holds no answer.
+description: "Answer a question from the vault, citing the note behind each claim, or say plainly that the vault holds no answer."
 disable-model-invocation: true
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: employer
-description: Note your employer's rules for the vault and your review criteria, in plain sentences with sources, from the company documents you name.
+description: "Note your employer's rules for the vault and your review criteria, in plain sentences with sources, from the company documents you name."
 disable-model-invocation: true
 ---
 

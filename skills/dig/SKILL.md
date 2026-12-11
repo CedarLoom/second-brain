@@ -1,6 +1,6 @@
 ---
 name: dig
-description: Research a question into a note in the vault, with sources, linked from the project note. A question about an error gets a fix note titled with the error text.
+description: "Research a question into a note in the vault, with sources, linked from the project note. A question about an error gets a fix note titled with the error text."
 disable-model-invocation: true
 ---
 
