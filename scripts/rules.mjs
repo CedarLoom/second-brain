@@ -54,7 +54,7 @@ const SECRETS = [
   ['OpenAI API key', /sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}/],
   // The quote, brackets and bar end a URL, so JSON, HTML and tables give no finding and placeholders such as
   // <db_password>, ${DB_PASS} or [password] are none; the lookahead skips $(DB_PASS), $DB_PASS and ****.
-  ['URL with password', /:\/\/[^\s\/?#@:"<>{|[\]]*:(?!\$\(|\$[A-Z_][A-Z0-9_]*@|\*+@)[^\s\/?#@"<>{|[\]]+@/],
+  ['URL with password', /:\/\/[^\s\/?#@:"<>{|[\]]*:(?!\$\([A-Z_][A-Z0-9_]*\)@|\$[A-Z_][A-Z0-9_]*@|\*+@)[^\s\/?#@"<>{|[\]]+@/],
 ];
 
 // The conflicts block of a daily review, up to the next heading or the end. Its lines name each rule, so it would flag itself.

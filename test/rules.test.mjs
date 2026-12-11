@@ -106,6 +106,7 @@ const secrets = {
   redis: 'redis://:' + tail(12) + '@cache.internal:6379',
   dollar: 'postgres://app:$' + tail(12) + '@db.internal/app',
   star: 'amqp://app:*' + tail(12) + '@mq.internal',
+  paren: 'postgres://app:$(' + tail(12) + '@db.internal/app',
   caret: 'postgres://app:' + tail(6) + '^`}\\' + tail(6) + '@db.internal/app',
   restricted: 'rk_' + 'live_' + tail(26),
   xapp: 'xapp-' + '1-' + tail(30),
@@ -134,7 +135,7 @@ test('audit names the note, line and kind of each likely secret, never the secre
     writeFileSync(at('projects/keys.md'), [
       '# Keys', s.key, `aws ${s.aws}`, `google ${s.google}`, `gh ${s.github}`, `gitlab ${s.gitlab}`, `slack ${s.slack}`, `hook ${s.hook}`,
       `stripe ${s.stripe}`, `ant ${s.anthropic}`, `openai ${s.openai}`, '```', s.url, '```', s.redis,
-      `restricted ${s.restricted}`, `app ${s.xapp}`, `openai ${s.svcacct}`, s.dollar, s.star, s.caret, '',
+      `restricted ${s.restricted}`, `app ${s.xapp}`, `openai ${s.svcacct}`, s.dollar, s.star, s.caret, s.paren, '',
     ].join('\n'));
     writeFileSync(at('projects/misses.md'), [
       'https://user@host.example/a', 'AKIA1234', '-----BEGIN PUBLIC KEY-----', 'Bot tokens start with xoxb- and are long.',
@@ -167,6 +168,7 @@ test('audit names the note, line and kind of each likely secret, never the secre
       'projects/keys.md\tline 2\tprivate key',
       'projects/keys.md\tline 20\tURL with password',
       'projects/keys.md\tline 21\tURL with password',
+      'projects/keys.md\tline 22\tURL with password',
       'projects/keys.md\tline 3\tAWS access key',
       'projects/keys.md\tline 4\tGoogle API key',
       'projects/keys.md\tline 5\tGitHub token',
