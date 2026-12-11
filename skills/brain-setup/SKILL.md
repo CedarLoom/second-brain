@@ -1,6 +1,6 @@
 ---
 name: brain-setup
-description: Set up or change your second brain. A basic setup asks only for the vault folder and whether skills may use the web, and switches on the default template packs; `full` runs every round: the vault folder, the template packs and their setup, your employer's rules and review criteria, your rules, and Obsidian.
+description: "Set up or change your second brain. A basic setup asks only for the vault folder and whether skills may use the web, and switches on the default template packs; `full` runs every round: the vault folder, the template packs and their setup, your employer's rules and review criteria, your rules, and Obsidian."
 disable-model-invocation: true
 ---
 

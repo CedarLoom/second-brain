@@ -1,6 +1,6 @@
 ---
 name: weekly
-description: Draft the weekly status for your manager into today's daily note, from the week's wins, done tasks and commitments, and decisions, each with its source.
+description: "Draft the weekly status for your manager into today's daily note, from the week's wins, done tasks and commitments, and decisions, each with its source."
 disable-model-invocation: true
 ---
 

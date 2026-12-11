@@ -1,6 +1,6 @@
 ---
 name: daily
-description: Turn what landed in the vault's inbox into notes by the core and the active template packs, archive the raw files, and write the day's review.
+description: "Turn what landed in the vault's inbox into notes by the core and the active template packs, archive the raw files, and write the day's review."
 disable-model-invocation: true
 ---
 
