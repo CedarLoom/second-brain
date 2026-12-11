@@ -1,40 +1,39 @@
 // The shapes of the vault's notes, line records, inline fields and config, by docs/architecture/data-model.md and
-// templates/core.md. Their JSON Schema is z.toJSONSchema(<schema>).
+// templates/core.md.
 import { z } from 'zod';
 
 export const IsoDate = z.iso.date();
+// A value of one line: a line break would write further lines or headings into a note.
+const text = z.string().trim().regex(/^[^\r\n]+$/);
 // A person as a note writes them: a name, a [[link]] while crm is on, or a group label in roles mode.
-export const Person = z.string().trim().min(1);
+export const Person = text;
 // A goal's id in goals.md, such as g-cust.
 export const GoalId = z.string().regex(/^g-[0-9a-z-]+$/);
 // A line's block id without its caret: the record's prefix and a base36 number.
 const blockId = (prefix: string) => z.string().regex(new RegExp(`^${prefix}[0-9a-z]+$`));
 export const BlockId = blockId('[tcdlakm]');
 // What a line's `(source: …)` holds, such as `mail 2026-12-05 "Billing draft"`, `chat` or a URL.
-export const Source = z.string().trim().min(1);
-const text = z.string().trim().min(1);
+export const Source = text;
 
 const DecisionStatus = z.enum(['accepted', 'superseded']);
 const ClaimStatus = z.enum(['hypothesis', 'supported', 'refuted', 'outdated']);
-const AchievementType = z.enum(['win', 'praise', 'ask']);
 
 // The known inline fields, `[field:: value]` on a line. Each line record takes the ones its kind allows.
 export const InlineFields = z.strictObject({
   due: IsoDate,
+  created: IsoDate,
   completion: IsoDate,
+  cancelled: IsoDate,
   ref: text,
   owe: Person,
   wait: Person,
   project: text,
   reopens: blockId('t'),
   supersedes: blockId('d'),
-  type: AchievementType,
+  type: z.enum(['win', 'praise', 'ask']),
   kind: z.enum(['delivery', 'collaboration', 'docs', 'company', 'learned']),
   effect: text,
   part: text,
-  said: text,
-  asked: text,
-  answer: text,
   seen: z.array(Person),
   // Repeatable on a line: one [criterion:: …] per value.
   criterion: z.array(text),
@@ -55,16 +54,17 @@ const TaskState = z.enum(['open', 'doing', 'done', 'cancelled']);
 export const Task = record('task', 't', {
   state: TaskState,
   text,
-  fields: InlineFields.pick({ due: true, completion: true, ref: true, reopens: true }),
+  fields: InlineFields.pick({ due: true, created: true, completion: true, cancelled: true, ref: true, reopens: true }),
 });
 export const Commitment = record('commitment', 'c', {
   state: TaskState,
   text,
-  fields: InlineFields.pick({ owe: true, wait: true, due: true, completion: true })
+  fields: InlineFields.pick({ owe: true, wait: true, due: true, completion: true, project: true })
     .refine((f) => f.owe !== undefined || f.wait !== undefined, 'a commitment names whom the user owes or waits for'),
 });
 export const Decision = record('decision', 'd', {
-  date: IsoDate,
+  // Decision lines of existing vaults have no leading date.
+  date: IsoDate.optional(),
   text,
   fields: InlineFields.pick({ supersedes: true, ref: true }).extend({ status: DecisionStatus }),
 });
@@ -77,8 +77,8 @@ export const Achievement = record('achievement', 'a', {
   date: IsoDate,
   text,
   fields: InlineFields.pick({
-    kind: true, effect: true, part: true, said: true, asked: true, answer: true, seen: true, criterion: true, goal: true,
-  }).extend({ type: AchievementType.default('win') }).required({ kind: true }),
+    type: true, kind: true, effect: true, part: true, seen: true, criterion: true, goal: true, project: true,
+  }).required({ kind: true }),
 });
 // A claim line holds no text beside its fields.
 export const Claim = record('claim', 'k', {
@@ -86,7 +86,7 @@ export const Claim = record('claim', 'k', {
     .extend({ status: ClaimStatus })
     .required({ claim: true }),
 });
-// A `### HH:MM title` block under `## Meetings` in the daily note of its date.
+// A `### HH:MM title` block under `## Meetings` in the daily note of its date. Its source stands on the outcome lines.
 export const Meeting = record('meeting', 'm', {
   date: IsoDate,
   time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
@@ -134,7 +134,7 @@ export const ResearchFront = NoteFront.extend({
 }).partial();
 export const DailyFront = NoteFront;
 
-// $SECOND_BRAIN_HOME/config.json, as scripts/vault.mjs reads it. A path is absolute or starts with ~/; where it may
+// $SECOND_BRAIN_HOME/config.json, with the keys scripts/vault.mjs reads. A path is absolute or starts with ~/; where it may
 // lie is checked where it is used.
 const path = z.string().regex(/^(\/|~\/|~$)/);
 export const Config = z.looseObject({
@@ -148,3 +148,6 @@ export const Config = z.looseObject({
   exports: path.optional(),
 });
 export type Config = z.infer<typeof Config>;
+
+// The JSON Schema of what a schema accepts. It leaves out the owe-or-wait check of Commitment, which zod alone makes.
+export const jsonSchema = (schema: z.ZodType) => z.toJSONSchema(schema, { io: 'input' });

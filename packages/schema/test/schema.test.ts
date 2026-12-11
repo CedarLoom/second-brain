@@ -4,8 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from 'vitest';
-import { z } from 'zod';
-import { Config, LineRecord, Task } from '../src/index.ts';
+import { Config, jsonSchema, LineRecord, Task } from '../src/index.ts';
 
 // The examples of data-model.md's line records table, one per kind, as records.
 const examples = {
@@ -49,6 +48,10 @@ test.each(Object.entries(examples))('line without source fails: %s', (_, record)
   expect(LineRecord.safeParse(rest).success).toBe(false);
 });
 
+test.each(['text', 'source'])('a line break fails: %s', (key) => {
+  expect(LineRecord.safeParse({ ...examples.task, [key]: 'chat\n## Tasks' }).success).toBe(false);
+});
+
 test('config today: the config vault.mjs init writes validates', () => {
   // A fresh HOME, so init never reaches the real config or vault.
   const home = mkdtempSync(join(tmpdir(), 'schema-'));
@@ -68,5 +71,5 @@ test('config today: the config vault.mjs init writes validates', () => {
 });
 
 test('task json schema lists the required fields', () => {
-  expect(z.toJSONSchema(Task).required).toEqual(['kind', 'source', 'state', 'text', 'fields']);
+  expect(jsonSchema(Task).required).toEqual(['kind', 'source', 'state', 'text', 'fields']);
 });
