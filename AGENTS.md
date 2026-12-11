@@ -15,10 +15,16 @@ Commands run on the host. The dev container in `.devcontainer/` holds the toolch
 
 ## Repo rules
 
-- Critical: a script or hook that writes, moves or deletes in the vault. The vault holds the user's notes.
-- Critical: a script that writes, moves or deletes in the exports folder. Another assistant writes there; the plugin moves its files to `_done/` and writes only `topics.txt`.
-- Critical: a change that lets a session pointer, a log line or a note carry transcript or file content.
-- Critical: a change to which rule `node scripts/rules.mjs screen` applies to an inbox file.
+- Critical:
+  - A script or hook change that adds or alters a move or a delete of a file in the vault. The vault holds the user's notes; a run's own temporary file is not one.
+  - A change to the guard of vault writes: `writeNew` and `ensureVault` in `scripts/vault.mjs`; `update`, `readNote`, `writeAll`, `addLines` and `homeChange` in `scripts/daily.mjs`.
+  - A script or hook that writes in the vault in any other way than the elevated item names. Examples: it changes or removes a note's lines, or appends outside `update`, as to `skipped.log`.
+  - A script that writes, moves or deletes in the exports folder. Another assistant writes there; the plugin moves its files to `_done/` and writes only `topics.txt`.
+  - A change that lets a session pointer, a log line or a note carry transcript or file content.
+  - A change to which rule `node scripts/rules.mjs screen` applies to an inbox file.
+- Elevated:
+  - A script or hook that creates a missing note outside `inbox/` and `archive/` through `ensureVault` or `update`. Its tests run it against a scratch `HOME`.
+  - A script or hook that adds lines to such a note through `update` with `addLines`, `homeChange` or an append at the note's end. Its tests run it against a scratch `HOME`.
 - Every action is pinned to a full commit SHA with its version comment; each job gets the least `permissions` it needs.
 - No em dashes or emojis in tracked text.
 
