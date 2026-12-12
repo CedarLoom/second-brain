@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process';
 import {
-  existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync,
+  chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync,
   unlinkSync, utimesSync, writeFileSync,
 } from 'node:fs';
 import { hostname, tmpdir } from 'node:os';
@@ -136,7 +136,7 @@ test.each([
   const lock = readFileSync(lockFile());
   const start = Date.now();
   await expect(append(home, read(vault, path), [log], { wait: 300 }))
-    .rejects.toThrow(new LockError(`the vault lock ${lockFile()} is held by ${who}`));
+    .rejects.toThrow(new LockError(`the vault lock ${lockFile()} is held by ${who}; remove it if no write runs`));
   expect(Date.now() - start).toBeGreaterThanOrEqual(300);
   expect(readFileSync(note, 'utf8')).toBe(plain);
   expect(readFileSync(lockFile())).toEqual(lock);
@@ -158,6 +158,8 @@ test.each<[string, Addition]>([
   ['trailing blanks', { kind: 'log', text: '- 2026-12-12 a (source: chat) ' }],
   ['no list line', { kind: 'log', text: '## Log (source: chat)' }],
   ['a code fence', { kind: 'log', text: '- ```js (source: chat)' }],
+  ['an ordered marker', { kind: 'log', text: '2. 2026-12-12 a (source: chat)' }],
+  ['a lone surrogate', { kind: 'log', text: '- 2026-12-12 a\ud83d (source: chat)' }],
   ['a meeting as a list line', { kind: 'meeting', text: '- 10:00 Sync (source: chat)' }],
   ['a meeting at level 2', { kind: 'meeting', text: '## 10:00 Sync' }],
   ['a meeting with a block id', { kind: 'meeting', text: '### 10:00 Sync ^m1' }],
@@ -176,6 +178,14 @@ test.each([
   writeFileSync(note, text);
   await expect(append(home, read(vault, path), [log])).rejects.toThrow(error);
   expect(readFileSync(note, 'utf8')).toBe(text);
+});
+
+test('refuses a read-only note', async () => {
+  chmodSync(note, 0o444);
+  await expect(append(home, read(vault, path), [log])).rejects.toThrow(`${path} is read-only`);
+  expect(readFileSync(note, 'utf8')).toBe(plain);
+  expect(statSync(note).mode & 0o777).toBe(0o444);
+  expect(readdirSync(home)).toEqual([]);
 });
 
 test.each([

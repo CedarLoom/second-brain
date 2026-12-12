@@ -2,7 +2,7 @@
 // caller read it, and gives each new line a block id. Every other line of the note stays byte for byte.
 import { randomBytes, randomInt } from 'node:crypto';
 import {
-  type BigIntStats, closeSync, constants, fchmodSync, fstatSync, fsyncSync, linkSync, lstatSync, openSync, readFileSync,
+  accessSync, type BigIntStats, closeSync, constants, fchmodSync, fstatSync, fsyncSync, linkSync, lstatSync, openSync, readFileSync,
   realpathSync, renameSync, rmSync, unlinkSync, writeFileSync,
 } from 'node:fs';
 import { hostname } from 'node:os';
@@ -101,11 +101,14 @@ export function read(vault: string, path: string): Snapshot {
   return { vault, path, ...load(locate(vault, path), path) };
 }
 
-// Each addition is one line that the note's structure keeps where it lands: a top-level list line with a source and
-// no block id that opens no code block, or for a meeting a heading below the `## Meetings` level.
+// Each addition is one line that the note's structure keeps where it lands: a top-level `- ` list line with a source and
+// no block id that opens no code block, or for a meeting a heading below the `## Meetings` level. An ordered marker
+// such as `2.` cannot interrupt a paragraph, so the line would join the user's text above it.
 function validate({ kind, text }: Addition) {
   if (!Object.hasOwn(kinds, kind)) throw new Error(`unknown kind: ${kind}`);
   if (/[\r\n]/.test(text)) throw new Error(`a ${kind} line holds a line break: ${JSON.stringify(text)}`);
+  // A lone surrogate would reach the note as U+FFFD, unlike the text append returns.
+  if (!text.isWellFormed()) throw new Error(`a ${kind} line holds a lone surrogate: ${JSON.stringify(text)}`);
   if (kind === 'meeting') {
     if (!/^#{3,6} [^\r\n]*[^\s#]$/.test(text) || / \^[A-Za-z0-9-]+$/.test(text)) {
       throw new Error(`a meeting line is a ### heading without a block id: ${text}`);
@@ -113,9 +116,9 @@ function validate({ kind, text }: Addition) {
     return;
   }
   const line = parseLine(text);
-  if (!line || line.indent !== '' || line.end !== '' || line.id !== undefined || line.author !== 'agent' ||
-    /^(`{3,}|~{3,})/.test(line.text)) {
-    throw new Error(`a ${kind} line is a top-level list line with a (source: ...) and without a block id: ${text}`);
+  if (!line || line.indent !== '' || line.marker !== '-' || line.end !== '' || line.id !== undefined ||
+    line.author !== 'agent' || /^(`{3,}|~{3,})/.test(line.text)) {
+    throw new Error(`a ${kind} line is a top-level - list line with a (source: ...) and without a block id: ${text}`);
   }
 }
 
@@ -169,13 +172,21 @@ function breakLock(file: string, seen: NonNullable<ReturnType<typeof holder>>) {
 }
 
 // Takes the vault lock in the config folder and returns its release. The lock appears with its content by a hard link
-// of a written file, so it is never empty. A dead holder's lock is broken; a live one is waited for until `wait` ms.
+// of a written and synced file, so it is never empty. A dead holder's lock is broken; a live one is waited for until
+// `wait` ms. A lock of another host stays: a process in another pid namespace that shares the config folder looks dead
+// from here, and breaking its lock would lose its write.
 async function lock(home: string, wait: number) {
   if (!isAbsolute(home)) throw new Error(`the config folder must be an absolute path: ${home}`);
   const file = join(home, 'vault.lock');
   const mine = join(home, `.vault.lock.${process.pid}.${randomBytes(4).toString('hex')}`);
-  writeFileSync(mine, `${JSON.stringify({ pid: process.pid, host: hostname() })}\n`, { flag: 'wx', mode: 0o600 });
   try {
+    const fd = openSync(mine, 'wx', 0o600);
+    try {
+      writeFileSync(fd, `${JSON.stringify({ pid: process.pid, host: hostname() })}\n`);
+      fsyncSync(fd);
+    } finally {
+      closeSync(fd);
+    }
     const end = Date.now() + wait;
     for (;;) {
       try {
@@ -192,7 +203,7 @@ async function lock(home: string, wait: number) {
             `remove ${file}.break when no write runs`);
         }
         const who = lock?.pid === undefined ? 'an unknown process' : `process ${lock.pid} on ${String(lock.host)}`;
-        throw new LockError(`the vault lock ${file} is held by ${who}`);
+        throw new LockError(`the vault lock ${file} is held by ${who}; remove it if no write runs`);
       }
       await sleep(POLL_MS);
     }
@@ -297,6 +308,12 @@ export async function append(home: string, snapshot: Snapshot, additions: Additi
     const now = load(file, snapshot.path);
     if (!same(now.stat, snapshot.stat) || now.text !== snapshot.text) {
       throw new ConflictError(`${snapshot.path} changed after it was read; read it again`);
+    }
+    // The rename needs no write access to the note, so a note the user made read-only is refused here.
+    try {
+      accessSync(file, constants.W_OK);
+    } catch {
+      throw new Error(`${snapshot.path} is read-only`);
     }
     const { text, added } = insert(now.text, snapshot.path, additions);
     replace(file, snapshot.path, text, now.stat);
