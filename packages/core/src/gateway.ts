@@ -309,18 +309,18 @@ function replace(file: string, path: string, text: string, read: Stat) {
   }
 }
 
-// Appends one line to `audit.jsonl` in the config folder, readable only by the user, also when an earlier version
-// made it readable by others. It names the batch's client, ids and commit, never a note's text or path: a path can
-// name a person.
-function audit(home: string, entry: object) {
+// Opens `audit.jsonl` in the config folder for one line, readable only by the user, also when an earlier version made
+// it readable by others. Opened before the note is written, so a log that cannot take the batch's line refuses it.
+function openAudit(home: string) {
   const flags = constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | constants.O_NOFOLLOW;
   const fd = openSync(join(home, 'audit.jsonl'), flags, 0o600);
   try {
     fchmodSync(fd, 0o600);
-    writeSync(fd, `${JSON.stringify(entry)}\n`);
-  } finally {
+  } catch (error) {
     closeSync(fd);
+    throw error;
   }
+  return fd;
 }
 
 // Appends the lines to the note of the snapshot, each under its kind's heading with a new block id, and returns them.
@@ -357,26 +357,32 @@ export async function append(
     const { text, added } = insert(now.text, snapshot.path, additions);
     // The note's path in the repository: through the real folders, as git does not follow a symbolic link.
     const path = relative(root, file).split(sep).join('/');
-    // Before the write, so a git error writes nothing.
-    const base = prepare(root, path);
-    replace(file, snapshot.path, text, now.stat);
-    const ids = added.map((entry) => entry.id);
-    let sha = null;
-    let uncommitted: Uncommitted | undefined;
-    let failure;
-    if ('uncommitted' in base) {
-      uncommitted = base.uncommitted;
-    } else {
-      try {
-        sha = commit(base, text, `${client}: add ${ids.join(' ')} to ${path}`);
-      } catch (error) {
-        uncommitted = 'commit-failed';
-        failure = error as Error;
+    // Before the write, so an error of the audit log or of git writes nothing.
+    const log = openAudit(home);
+    try {
+      const base = prepare(root, path, now.text);
+      replace(file, snapshot.path, text, now.stat);
+      const ids = added.map((entry) => entry.id);
+      let sha = null;
+      let uncommitted: Uncommitted | undefined;
+      let failure;
+      if ('uncommitted' in base) {
+        uncommitted = base.uncommitted;
+      } else {
+        try {
+          sha = commit(base, text, `${client}: add ${ids.join(' ')} to ${path}`);
+        } catch (error) {
+          uncommitted = 'commit-failed';
+          failure = error as Error;
+        }
       }
+      const at = new Date().toISOString();
+      // The batch's client, ids and commit, never a note's text or path: a path can name a person.
+      writeSync(log, `${JSON.stringify({ at, client, op: 'append', ids, commit: sha, ...(uncommitted && { uncommitted }) })}\n`);
+      result = { added, at, failure };
+    } finally {
+      closeSync(log);
     }
-    const at = new Date().toISOString();
-    audit(home, { at, client, op: 'append', ids, commit: sha, ...(uncommitted && { uncommitted }) });
-    result = { added, at, failure };
   } finally {
     release();
   }

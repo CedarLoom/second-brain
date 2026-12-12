@@ -7,8 +7,8 @@ import { dirname, join } from 'node:path';
 
 // Why a batch has no commit.
 export type Uncommitted = 'no-repository' | 'detached-head' | 'note-not-clean' | 'commit-failed';
-// A note that can take the batch's commit: the branch head and the note's mode in it.
-export type Base = { root: string; path: string; head: string; mode: string };
+// A note that can take the batch's commit: the branch head and the note's mode and blob in it.
+export type Base = { root: string; path: string; head: string; mode: string; blob: string };
 
 // Variables that point git at another repository, index or object store, as `git rev-parse --local-env-vars` lists
 // them. A caller such as a git hook sets them; the vault's repository must not depend on them.
@@ -37,24 +37,30 @@ function git(root: string, args: string[], options?: Parameters<typeof run>[2]) 
   return result.stdout.trim();
 }
 
-// The base of the note's commit, or why the batch gets none. `root` is the vault's real path and `path` the note's
-// path in it. A note with changes that are not in HEAD, staged or not, gets no commit: the commit would carry them.
-export function prepare(root: string, path: string): Base | { uncommitted: Uncommitted } {
+// The base of the note's commit, or why the batch gets none. `root` is the vault's real path, `path` the note's path
+// in it and `text` the note as the gateway read it. A note with changes that are not in HEAD, staged or not, gets no
+// commit: the commit would carry them. So does a note that HEAD holds under another case or in a submodule.
+export function prepare(root: string, path: string, text: string): Base | { uncommitted: Uncommitted } {
   if (!existsSync(join(root, '.git'))) return { uncommitted: 'no-repository' };
   if (run(root, ['symbolic-ref', '-q', 'HEAD']).status !== 0) return { uncommitted: 'detached-head' };
-  // Prints nothing only for a note that is tracked and equal in HEAD, the index and the working tree.
+  // Nothing staged and nothing untracked or ignored at the note's path.
   if (git(root, ['status', '--porcelain=v1', '-z', '--ignored', '--untracked-files=all', '--', path]) !== '') {
     return { uncommitted: 'note-not-clean' };
   }
   const head = git(root, ['rev-parse', '--verify', 'HEAD^{commit}']);
-  const mode = git(root, ['ls-tree', '-z', head, '--', path]).split(' ')[0];
-  return { root, path, head, mode };
+  const entry = /^(100644|100755) blob ([0-9a-f]+)\t([^\0]*)\0$/.exec(run(root, ['ls-tree', '-z', head, '--', path]).stdout);
+  // The text read, not the working tree as status sees it: status skips a note marked assume-unchanged or
+  // skip-worktree.
+  if (!entry || entry[3] !== path || git(root, ['hash-object', `--path=${path}`, '--stdin'], { input: text }) !== entry[2]) {
+    return { uncommitted: 'note-not-clean' };
+  }
+  return { root, path, head, mode: entry[1], blob: entry[2] };
 }
 
 // Commits `text` as the note of `base` on top of its head and returns the commit. The tree is the head's with only the
 // note changed, built in a temporary index, so the user's staged changes stay staged. The branch moves only if it
-// still points at the head.
-export function commit({ root, path, head, mode }: Base, text: string, message: string) {
+// still points at the head; else the user's index gets the note's entry of the head back.
+export function commit({ root, path, head, mode, blob: before }: Base, text: string, message: string) {
   const blob = git(root, ['hash-object', '-w', `--path=${path}`, '--stdin'], { input: text });
   const dir = mkdtempSync(join(tmpdir(), 'sb-index-'));
   try {
@@ -65,7 +71,12 @@ export function commit({ root, path, head, mode }: Base, text: string, message: 
     const sha = git(root, ['commit-tree', tree, '-p', head, '-F', '-'], { input: message });
     // The user's index takes the note as committed, so the next commit keeps the batch's lines.
     git(root, ['update-index', '--cacheinfo', `${mode},${blob},${path}`]);
-    git(root, ['update-ref', '-m', message, 'HEAD', sha, head]);
+    try {
+      git(root, ['update-ref', '-m', message, 'HEAD', sha, head]);
+    } catch (error) {
+      git(root, ['update-index', '--cacheinfo', `${mode},${before},${path}`]);
+      throw error;
+    }
     return sha;
   } finally {
     rmSync(dir, { recursive: true, force: true });

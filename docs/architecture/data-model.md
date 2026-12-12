@@ -190,7 +190,7 @@ MCP tool names mirror CLI paths (`achievement_add`, `search`, `related`, `timeli
 
 ## 9. Event model (internal)
 
-The core emits typed events after each committed write; consumers are the index (incremental sync), the audit log, the dashboard regenerator and, optionally, a webhook to Hermes.
+The core emits typed events after each write, committed or not; consumers are the index (incremental sync), the audit log, the dashboard regenerator and, optionally, a webhook to Hermes.
 
 ```ts
 type VaultEvent =
@@ -204,7 +204,7 @@ type VaultEvent =
 
 Events are not a second store: they are emitted, logged (ids only) and dropped. Rebuild never depends on them.
 
-Each gateway batch appends one line to `audit.jsonl` in the config folder (mode 0600), without note text or path: `{"at":"2026-12-12T09:00:00.000Z","client":"cli","op":"append","ids":["l0p9zz"],"commit":"<sha>"}`. The batch commits to the vault's own repository inside the vault lock, with the message `<client>: add <ids> to <note>`, and holds only the note. When there is no commit, `commit` is null and `uncommitted` says why: `no-repository` (no `.git` in the vault; the core never runs `git init`), `detached-head`, `note-not-clean` (the note has changes that are not in HEAD, which the commit would carry) or `commit-failed`.
+Each gateway batch appends one line to `audit.jsonl` in the config folder (mode 0600), without note text or path: `{"at":"2026-12-12T09:00:00.000Z","client":"cli","op":"append","ids":["l0p9zz"],"commit":"<sha>"}`. The batch commits to the vault's own repository inside the vault lock, with the message `<client>: add <ids> to <note>`, and holds only the note. When there is no commit, `commit` is null and `uncommitted` says why: `no-repository` (no `.git` in the vault; the core never runs `git init`), `detached-head`, `note-not-clean` (the note has changes that are not in HEAD, which the commit would carry, or HEAD does not hold it under that path) or `commit-failed`.
 
 ## 10. Configuration
 
