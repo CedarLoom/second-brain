@@ -69,7 +69,7 @@ Track-record field mapping: Type→`type`, Kind→`kind`, Result→`effect`, My 
 ## 4. Identity
 
 - **Notes:** vault-relative path is the id; names unique per kind (health check exists); aliases resolve.
-- **Lines:** block id assigned by the core on write. Lines without an id (user-written lines and lines written before block ids) get a provisional index id `h:<sha1(note,normalized text,n)>`, where `n` counts earlier lines in the same note with the same normalized text. Two identical lines therefore get two ids, and a rebuild gives each the same id again while their order holds. The core adds a block id to an existing line only inside an allowed in-place edit of that line (tick, supersede).
+- **Lines:** block id assigned by the core on write. Lines without an id (user-written lines and lines written before block ids) get a provisional index id `h:<sha1(note,normalized text,n)>`, where `n` counts earlier lines in the same note with the same normalized text. Two identical lines therefore get two ids, and a rebuild gives each the same id again while their order holds. The normalized text is the line's text and source with runs of blanks as one blank, without the list marker, checkbox, Tasks plugin fields and block id, so a tick keeps the id. A block id that a second line repeats, such as a copied line, stays with the first line in path order; the copy gets a provisional id. The core adds a block id to an existing line only inside an allowed in-place edit of that line (tick, supersede).
 - **External:** `ref` (tracker URL/id) on tasks/decisions; `refs` on projects.
 - Index ids are stable across rebuilds because they derive from block ids or content.
 
