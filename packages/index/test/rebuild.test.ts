@@ -142,6 +142,8 @@ test('the index is readable only by its owner and loads the task counts of tasks
 test('list lines and links in a code fence are no records and no links', () => {
   const source = vault({
     'projects/demo.md': '## Tasks\n\n```\n- [ ] An example task\n[[Sam Lee]]\n```\n- [ ] A real task\n',
+    // A byte order mark before a fence on line 1.
+    'projects/bom.md': '﻿```\n[[Sam Lee]]\n```\n',
   });
   const db = build(source);
   expect(rows(db, 'SELECT text, line FROM items')).toEqual([{ text: 'A real task', line: 7 }]);

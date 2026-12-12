@@ -74,7 +74,8 @@ function noteKind(path: string) {
 function unfenced(lines: string[]) {
   let fence: string | undefined;
   return lines.map((line) => {
-    const text = line.replace(/\r?\n$/, '');
+    // Line 1 of a note without front matter may start with a byte order mark.
+    const text = line.replace(/\r?\n$/, '').replace(/^﻿/, '');
     const marker = fenceMarker.exec(text)?.[1];
     if (fence) {
       if (marker?.startsWith(fence) && text.trim() === marker) fence = undefined;
