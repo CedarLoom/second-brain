@@ -34,6 +34,15 @@ function frontMatter(lines: string[]): FrontMatter | undefined {
   return { lines: block, data: data as Record<string, unknown> };
 }
 
+// The heading text without a closing run of `#`, as in `## Log ##`. A loop, as a regex here backtracks
+// polynomially on long runs of blanks.
+function title(rest: string) {
+  const text = rest.trim();
+  let end = text.length;
+  while (end > 0 && text[end - 1] === '#') end--;
+  return end === 0 || text[end - 1] === ' ' || text[end - 1] === '\t' ? text.slice(0, end).trimEnd() : text;
+}
+
 export function parse(text: string): Note {
   const lines = text.match(/[^\n]*\n|[^\n]+$/g) ?? [];
   const front = frontMatter(lines);
@@ -42,17 +51,16 @@ export function parse(text: string): Note {
   let fence: string | undefined;
   for (const line of lines.slice(front?.lines.length ?? 0)) {
     const text = content(line);
-    // A backtick after a backtick marker makes it an inline code span, such as ```npm i```, and no fence.
-    const marker = /^ {0,3}(`{3,}(?!.*`)|~{3,})/.exec(text)?.[1];
+    const marker = /^ {0,3}(`{3,}|~{3,})/.exec(text)?.[1];
     if (fence) {
       if (marker?.startsWith(fence) && text.trim() === marker) fence = undefined;
-    } else if (marker) {
+    } else if (marker && !(marker[0] === '`' && text.trimStart().slice(marker.length).includes('`'))) {
+      // Not when a backtick follows a backtick marker: that is an inline code span, such as ```npm i```.
       fence = marker;
     } else {
-      // The title leaves out a closing run of `#`, as in `## Log ##`.
-      const heading = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/.exec(text);
+      const heading = /^ {0,3}(#{1,6})(?:[ \t]|$)/.exec(text);
       if (heading) {
-        note.sections.push({ level: heading[1].length, title: heading[2] ?? '', heading: line, lines: [] });
+        note.sections.push({ level: heading[1].length, title: title(text.slice(heading[0].length)), heading: line, lines: [] });
         continue;
       }
     }
