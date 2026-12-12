@@ -1,7 +1,8 @@
-// A list line split into its parts: indent, marker, checkbox, text, source and block id. serializeLine joins the parts
-// with the blanks the parser removed, so serializeLine(parseLine(line)) returns the line byte for byte.
-// `fields` and `author` are read from the parts; serializeLine does not write them.
+// A list line split into its parts: indent, marker, checkbox, text, source, Tasks plugin dates and block id.
+// serializeLine joins the parts with the blanks the parser removed, so serializeLine(parseLine(line)) returns the line
+// byte for byte. `fields` and `author` are read from the parts; serializeLine does not write them.
 export type Line = {
+  // The blanks before the marker; on line 1 of a note also its byte order mark.
   indent: string;
   // `-`, `*`, `+`, or an ordered marker such as `1.` or `1)`.
   marker: string;
@@ -11,30 +12,43 @@ export type Line = {
   text: string;
   // The value of the `(source: ...)` suffix.
   source?: string;
+  // The Tasks plugin dates at the end of the line before the block id, each with its leading blank. A tick in
+  // Obsidian writes the done date there, after the source (ADR-002).
+  stamps?: string;
   // The block id of the ` ^id` suffix, without the caret.
   id?: string;
-  // `\n`, `\r\n`, or empty on a last line without a line ending.
-  eol: string;
-  // The `[key:: value]` fields of the text by key, in line order. A due date of the Tasks plugin counts as `due`.
+  // The blanks after the last part, then `\n`, `\r\n`, or nothing on a last line without a line ending.
+  end: string;
+  // The `[key:: value]` fields of the text by key, in line order, and the Tasks plugin dates outside them. A block
+  // reference such as `^d1a2b3` loses its caret, as packages/schema expects.
   fields: Record<string, string[]>;
   // An agent line ends with a source; a line without one is the user's.
   author: 'agent' | 'user';
 };
 
 // A marker and one blank; a checkbox counts only with a blank after it.
-const head = /^([ \t]*)([-*+]|\d{1,9}[.)]) (?:\[(.)\] )?/u;
+const head = /^(﻿?[ \t]*)([-*+]|\d{1,9}[.)]) (?:\[(.)\] )?/u;
 // `- - -` and `* * *` are thematic breaks, not list items.
-const rule = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
+const rule = /^﻿? {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
 const blockId = / \^([A-Za-z0-9-]+)$/;
 const sourceOpen = ' (source: ';
 const fieldKey = /\[([\w-]+)::/y;
-// The due date the Obsidian Tasks plugin writes: the calendar emoji, an optional variation selector, then the date.
-const tasksDue = /\u{1F4C5}\u{FE0F}?[ \t]*(\d{4}-\d{2}-\d{2})/gu;
+// The date fields of the Tasks plugin's emoji format, by its DefaultTaskSerializer of 8.7.0: a symbol, an optional
+// variation selector, optional spaces and the date.
+const tasksKey: Record<string, string> = {
+  '\u{1F4C5}': 'due', '\u{1F4C6}': 'due', '\u{1F5D3}': 'due', '\u{2795}': 'created', '\u{2705}': 'completion',
+  '\u{274C}': 'cancelled',
+};
+const tasksDate = /([\u{1F4C5}\u{1F4C6}\u{1F5D3}\u{2795}\u{2705}\u{274C}])\u{FE0F}? *(\d{4}-\d{2}-\d{2})/gu;
+const stampRun = new RegExp(`(?: ${tasksDate.source})+$`, 'u');
 
-function fieldsOf(text: string) {
+function fieldsOf(text: string, stamps: string) {
   // No prototype: a field named `__proto__` is a key like any other.
   const fields: Record<string, string[]> = Object.create(null);
   const add = (key: string, value: string) => (fields[key] ??= []).push(value);
+  // The text outside the fields, where a Tasks date counts: one inside a field's value is that value's.
+  let outside = '';
+  let from = 0;
   for (let i = text.indexOf('['); i !== -1; i = text.indexOf('[', i + 1)) {
     fieldKey.lastIndex = i;
     const key = fieldKey.exec(text);
@@ -48,11 +62,24 @@ function fieldsOf(text: string) {
     }
     // A field that never closes ends the scan: every later bracket lies inside it.
     if (end === text.length) break;
-    add(key[1], text.slice(i + key[0].length, end).trim());
+    add(key[1], text.slice(i + key[0].length, end).trim().replace(/^\^(?=[A-Za-z0-9-]+$)/, ''));
+    outside += text.slice(from, i) + ' ';
+    from = end + 1;
     i = end;
   }
-  for (const due of text.matchAll(tasksDue)) add('due', due[1]);
+  outside += text.slice(from) + stamps;
+  for (const [, symbol, date] of outside.matchAll(tasksDate)) add(tasksKey[symbol], date);
   return fields;
+}
+
+// The index of the `(` that the `)` closing `rest` matches, or -1.
+function opening(rest: string) {
+  let depth = 0;
+  for (let i = rest.length - 1; i >= 0; i--) {
+    if (rest[i] === ')') depth++;
+    else if (rest[i] === '(' && --depth === 0) return i;
+  }
+  return -1;
 }
 
 // The record of a list line with or without its line ending, or undefined for any other line.
@@ -62,25 +89,32 @@ export function parseLine(line: string): Line | undefined {
   const match = head.exec(rest);
   if (!match || rule.test(rest)) return undefined;
   rest = rest.slice(match[0].length);
+  const blanks = /[ \t]*$/.exec(rest)![0];
+  rest = rest.slice(0, rest.length - blanks.length);
   const id = blockId.exec(rest);
   if (id) rest = rest.slice(0, id.index);
-  // The last `(source: ` that the closing parenthesis at the end matches, so the text may hold one of its own.
-  const open = rest.endsWith(')') ? rest.lastIndexOf(sourceOpen) : -1;
-  const source = open === -1 ? undefined : rest.slice(open + sourceOpen.length, -1);
-  const text = open === -1 ? rest : rest.slice(0, open);
+  const stamps = stampRun.exec(rest)?.[0];
+  if (stamps) rest = rest.slice(0, rest.length - stamps.length);
+  // A source is the parenthesis that closes the rest, so `(source: a (b))` holds `a (b)` and a line that ends with
+  // `(see notes)` has none.
+  const open = rest.endsWith(')') ? opening(rest) - 1 : -1;
+  const source = open >= 0 && rest.startsWith(sourceOpen, open) ? rest.slice(open + sourceOpen.length, -1) : undefined;
+  const text = source === undefined ? rest : rest.slice(0, open);
   return {
     indent: match[1],
     marker: match[2],
     ...(match[3] !== undefined && { checkbox: match[3] }),
     text,
     ...(source !== undefined && { source }),
+    ...(stamps && { stamps }),
     ...(id && { id: id[1] }),
-    eol,
-    fields: fieldsOf(text),
+    end: blanks + eol,
+    fields: fieldsOf(text, stamps ?? ''),
     author: source === undefined ? 'user' : 'agent',
   };
 }
 
 export const serializeLine = (line: Line) =>
   `${line.indent}${line.marker} ${line.checkbox === undefined ? '' : `[${line.checkbox}] `}${line.text}` +
-  `${line.source === undefined ? '' : `${sourceOpen}${line.source})`}${line.id === undefined ? '' : ` ^${line.id}`}${line.eol}`;
+  `${line.source === undefined ? '' : `${sourceOpen}${line.source})`}${line.stamps ?? ''}` +
+  `${line.id === undefined ? '' : ` ^${line.id}`}${line.end}`;
