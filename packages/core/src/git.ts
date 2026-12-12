@@ -50,8 +50,8 @@ export function prepare(root: string, path: string, text: string): Base | { unco
   const head = git(root, ['rev-parse', '--verify', 'HEAD^{commit}']);
   const entry = /^(100644|100755) blob ([0-9a-f]+)\t([^\0]*)\0$/.exec(run(root, ['ls-tree', '-z', head, '--', path]).stdout);
   // The text read, not the working tree as status sees it: status skips a note marked assume-unchanged or
-  // skip-worktree.
-  if (!entry || entry[3] !== path || git(root, ['hash-object', `--path=${path}`, '--stdin'], { input: text }) !== entry[2]) {
+  // skip-worktree. Git on macOS lists a name with decomposed accents composed, so names compare in NFC.
+  if (!entry || entry[3].normalize('NFC') !== path.normalize('NFC') || git(root, ['hash-object', `--path=${path}`, '--stdin'], { input: text }) !== entry[2]) {
     return { uncommitted: 'note-not-clean' };
   }
   return { root, path, head, mode: entry[1], blob: entry[2] };

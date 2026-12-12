@@ -73,6 +73,15 @@ test('one batch gives one audit line without note text, one commit naming the cl
   expect(events).toEqual([{ type: 'item.added', id, kind: 'log', note: path, client: 'cli', at: entry.at }]);
 });
 
+test('a note whose name has decomposed accents gets its commit', async () => {
+  const name = 'projects/Jose\u0301.md';
+  writeFileSync(join(vault, name), plain);
+  repository();
+  const [added] = await append(home, read(vault, name), [log], { client: 'cli' });
+  expect(JSON.parse(auditLines()[0])).toMatchObject({ ids: [added.id], commit: git(vault, 'rev-parse', 'HEAD').trim() });
+  expect(git(vault, 'status', '--porcelain')).toBe('');
+});
+
 test('the commit runs inside the lock and holds only batch files; staged changes stay staged', async () => {
   const start = repository();
   writeFileSync(join(vault, 'other.md'), 'other, staged\n');
