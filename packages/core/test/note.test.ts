@@ -135,9 +135,9 @@ test.each([
   ],
   [
     'byte order mark',
-    '﻿---\n# a comment: 1\n---\n## Log ##\n',
+    '\uFEFF---\n# a comment: 1\n---\n## Log ##\n',
     {
-      front: { lines: ['﻿---\n', '# a comment: 1\n', '---\n'], data: {} },
+      front: { lines: ['\uFEFF---\n', '# a comment: 1\n', '---\n'], data: {} },
       lines: [],
       sections: [{ level: 2, title: 'Log', heading: '## Log ##\n', lines: [] }],
     },
@@ -149,8 +149,8 @@ test.each([
   ],
   [
     'byte order mark before a heading',
-    '﻿# Title\n- a\n',
-    { lines: [], sections: [{ level: 1, title: 'Title', heading: '﻿# Title\n', lines: ['- a\n'] }] },
+    '\uFEFF# Title\n- a\n',
+    { lines: [], sections: [{ level: 1, title: 'Title', heading: '\uFEFF# Title\n', lines: ['- a\n'] }] },
   ],
   [
     'inline code span at line start',
