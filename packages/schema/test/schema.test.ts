@@ -76,19 +76,9 @@ test('config today: the config vault.mjs init writes validates', () => {
   }
 });
 
-// The win, praise and ask lines of data-model.md's line records table, as records.
+// The praise and ask lines of data-model.md's line records table, as records. Its win line is the achievement of the
+// data-model examples above.
 test.each([
-  [
-    'win',
-    {
-      kind: 'achievement', date: '2026-12-09', text: 'Shipped new billing page',
-      fields: {
-        type: 'win', kind: 'delivery', effect: 'support tickets down a third', part: 'built the page and the migration',
-        seen: ['Riya Patel'], criterion: ['Customer impact'], goal: 'g-cust',
-      },
-      source: 'chat', id: 'a5m1rt',
-    },
-  ],
   [
     'praise',
     {
@@ -120,13 +110,22 @@ test('goals levels: a goals.md with Levels, Review dates and Scale', () => {
     audience: ['Maria Ortiz, my manager: cares about shipping on time.'],
     reviewCriteria: {
       levels: { current: 'Engineer II', target: 'Senior Engineer' },
-      reviewDates: [{ date: '2026-06-15', text: 'mid-year review' }],
+      reviewDates: [{ date: '2026-06-15', text: 'mid-year review' }, { date: '2027-03-15' }],
       scale: ['Below', 'Meets', 'Exceeds'],
-      criteria: ['Technical impact', 'Collaboration', 'Communication'],
+      criteria: [
+        {
+          name: 'Technical scope', current: 'leads features within one team', target: 'shapes systems across teams',
+          source: 'Engineering career ladder, Technical skills',
+        },
+        { name: 'Mentoring', current: 'unclear: ask your manager', target: 'grows senior engineers' },
+      ],
+      sources: ['Engineering career ladder: https://wiki.example.com/ladder, read 2026-12-08'],
     },
   };
   expect(Goals.parse(goals)).toEqual(goals);
-  expect(Goals.safeParse({ ...goals, reviewCriteria: { ...goals.reviewCriteria, reviewDates: [{ date: 'June', text: 'mid-year review' }] } }).success).toBe(false);
+  const review = goals.reviewCriteria;
+  expect(Goals.safeParse({ ...goals, reviewCriteria: { ...review, reviewDates: [{ date: 'June' }] } }).success).toBe(false);
+  expect(Goals.safeParse({ ...goals, reviewCriteria: { ...review, criteria: [{ name: 'Scope: technical' }] } }).success).toBe(false);
 });
 
 test('task json schema lists the required fields', () => {

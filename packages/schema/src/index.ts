@@ -115,12 +115,21 @@ export const Goals = z.strictObject({
   reviewCriteria: z.strictObject({
     // `### Levels`: the user's current and target level, such as `Current: Engineer II`.
     levels: z.strictObject({ current: text, target: text }).partial(),
-    // `### Review dates`, such as `- 2026-06-15: mid-year review`.
-    reviewDates: z.array(z.strictObject({ date: IsoDate, text })),
+    // `### Review dates`: one date per line, `2027-03-15`, or with a label, `- 2026-06-15: mid-year review`.
+    reviewDates: z.array(z.strictObject({ date: IsoDate, text: text.optional() })),
     // `### Scale`: the rating steps from lowest to highest, such as `Below, Meets, Exceeds`.
     scale: z.array(text),
-    // `### Criteria`: the names a `[criterion:: …]` takes.
-    criteria: z.array(text),
+    // `### Criteria`, one line per criterion, such as `- Mentoring: at Senior Engineer: <expectation>; at Staff Engineer:
+    // <expectation> (source: Engineering career ladder, Leadership)`. Its name, one line without a colon, is the value a
+    // `[criterion:: …]` takes; current and target hold the expectation at each level.
+    criteria: z.array(z.strictObject({
+      name: z.string().regex(/^[^\s:](?:[^:\r\n]*[^\s:])?$/),
+      current: text.optional(),
+      target: text.optional(),
+      source: Source.optional(),
+    })),
+    // `### Sources`: the documents the scale, review dates and criteria come from.
+    sources: z.array(text),
   }),
 });
 export type Goals = z.infer<typeof Goals>;
