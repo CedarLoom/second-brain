@@ -42,10 +42,10 @@ All agent-written lines end with `(source: …)` and, **new**, a block id ` ^<pr
 | Decision | `## Decisions` | `- 2026-12-10 Keep old checkout until March [status:: accepted] **[supersedes:: ^d1a2b3]** (source: chat) ^d7xk2p` |
 | Log event | `## Log` | `- 2026-12-09 Moves to platform team in January [project:: platform] (source: chat) ^l0p9zz` |
 | Achievement | `## Wins` | `- 2026-12-09 Shipped new billing page [type:: win] [kind:: delivery] [effect:: support tickets down a third] [part:: built the page and the migration] [seen:: Riya Patel] [criterion:: Customer impact] [goal:: ^g-cust] (source: chat) ^a5m1rt` |
-| Praise | `## Wins` | `- 2026-11-20 Thanked for incident write-up [type:: praise] [kind:: docs] [said:: clearest postmortem this year] [seen:: Sam Lee] (source: notes) ^a…` |
-| Ask | `## Wins` | `- 2026-09-10 Asked to lead billing project [type:: ask] [kind:: company] [asked:: lead billing next quarter] [answer:: yes from Q1] (source: notes) ^a…` |
-| Claim | `## Claims` in a research note | `- [claim:: Paylane fees drop above 10k tx/month] [status:: supported] [confidence:: medium] [src:: s2] (source: dig 2026-12-10) ^k4…` |
-| Meeting | `## Meetings` in daily note | `### 10:00 Billing sync ^m…` + outcome lines |
+| Praise | `## Wins` | `- 2026-11-20 Thanked for incident write-up [type:: praise] [kind:: docs] [said:: clearest postmortem this year] [seen:: Sam Lee] (source: notes) ^a2w7nc` |
+| Ask | `## Wins` | `- 2026-09-10 Asked to lead billing project [type:: ask] [kind:: company] [asked:: lead billing next quarter] [answer:: yes from Q1] (source: notes) ^a9d4hs` |
+| Claim | `## Claims` in a research note | `- [claim:: Paylane fees drop above 10k tx/month] [status:: supported] [confidence:: medium] [src:: s2] (source: dig 2026-12-10) ^k4r8vj` |
+| Meeting | `## Meetings` in daily note | `### 10:00 Billing sync ^m6b0te` + outcome lines |
 
 New inline fields: `type` (win/praise/ask, default win), `part`, `said`, `asked`, `answer`, `goal`, `supersedes`, `reopens` (on tasks), `claim`, `status` (on claims: hypothesis/supported/refuted/outdated), `confidence` (low/medium/high), `src` (source id inside the note's `sources`).
 
