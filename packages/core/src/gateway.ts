@@ -122,16 +122,23 @@ function validate({ kind, text }: Addition) {
   }
 }
 
-// The holder of the lock file as its content names it; undefined when the file is gone.
+// The holder of the lock file as its content names it; undefined when the file is gone. The inode and the content
+// come from one open file, so they belong to the same lock.
 function holder(file: string) {
-  let text;
-  let ino;
+  let fd;
   try {
-    ino = lstatSync(file, { bigint: true }).ino;
-    text = readFileSync(file, 'utf8');
+    fd = openSync(file, 'r');
   } catch (error) {
     if (code(error) === 'ENOENT') return undefined;
     throw error;
+  }
+  let text;
+  let ino;
+  try {
+    ino = fstatSync(fd, { bigint: true }).ino;
+    text = readFileSync(fd, 'utf8');
+  } finally {
+    closeSync(fd);
   }
   let pid;
   let host;
