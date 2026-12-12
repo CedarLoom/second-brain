@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -30,7 +30,7 @@ function vault(files: Record<string, string>) {
   return dir;
 }
 
-// Rebuilds the vault into a fresh config folder and returns the folder and the opened index.
+// Opens the index of a config folder read-only.
 function read(home: string) {
   const db = new DatabaseSync(join(home, 'index.sqlite'), { readOnly: true });
   open.push(db);
@@ -77,17 +77,24 @@ test('two rebuilds give identical row dumps', () => {
 });
 
 test('a user line gets a provisional id that a tick keeps, and its twin another', () => {
-  const lines = ['- [ ] Call the bank\n', '- [ ] Call the bank\n'];
-  const source = vault({ 'projects/demo.md': `# Demo\n\n## Tasks\n\n${lines.join('')}` });
+  const note = (lines: string[]) => `# Demo\n\n## Tasks\n\n${lines.join('\n')}\n`;
+  const source = vault({
+    'projects/demo.md': note(['- [ ] Call the bank', '- [ ] Call the bank', '- [ ] Send the plan (source: chat)']),
+  });
   const ids = () => rows(build(source), 'SELECT id, line, author FROM items');
-  const expected = [
+  const expected = (author: string) => [
     { id: 'h:3d46dab9e33a16c4c678dbe86a83fefaf55a61b9', line: 5, author: 'user' },
     { id: 'h:123281564fa73b35850f950631b0ffb0dfe6fe30', line: 6, author: 'user' },
+    { id: 'h:c43f45b820106aff6a522a37bf67ca7b5d4d76e8', line: 7, author },
   ];
-  expect(ids()).toEqual(expected);
-  // A tick in Obsidian with the Tasks plugin, which adds the done date.
-  writeFileSync(join(source, 'projects/demo.md'), `# Demo\n\n## Tasks\n\n- [x] Call the bank ✅ 2026-12-12\n${lines[1]}`);
-  expect(ids()).toEqual(expected);
+  expect(ids()).toEqual(expected('agent'));
+  // Ticks in Obsidian with the Tasks plugin: in its emoji format, then in its Dataview format, which writes the done
+  // date after the source, where the parser no longer finds the source.
+  writeFileSync(join(source, 'projects/demo.md'), note([
+    '- [x] Call the bank \u{2705} 2026-12-12', '- [x] Call the bank [completion:: 2026-12-12]',
+    '- [x] Send the plan (source: chat) [completion:: 2026-12-12]',
+  ]));
+  expect(ids()).toEqual(expected('user'));
 });
 
 test('a block id copied to a second line keeps the first line; the copy gets a provisional id', () => {
@@ -130,4 +137,30 @@ test('the index is readable only by its owner and loads the task counts of tasks
     { date: '2026-11-02', open: 5, done: 1 },
     { date: '2026-11-09', open: 2, done: 4 },
   ]);
+});
+
+test('list lines and links in a code fence are no records and no links', () => {
+  const source = vault({
+    'projects/demo.md': '## Tasks\n\n```\n- [ ] An example task\n[[Sam Lee]]\n```\n- [ ] A real task\n',
+  });
+  const db = build(source);
+  expect(rows(db, 'SELECT text, line FROM items')).toEqual([{ text: 'A real task', line: 7 }]);
+  expect(rows(db, "SELECT * FROM links WHERE rel = 'links_to'")).toEqual([]);
+});
+
+test('only the project note of a project folder is a project', () => {
+  const source = vault({ 'projects/shop/shop.md': '# Shop\n', 'projects/shop/designs.md': '# Designs\n', 'projects/cart.md': '' });
+  expect(rows(build(source), 'SELECT path, kind FROM notes')).toEqual([
+    { path: 'projects/cart.md', kind: 'project' },
+    { path: 'projects/shop/designs.md', kind: 'note' },
+    { path: 'projects/shop/shop.md', kind: 'project' },
+  ]);
+});
+
+test('a config folder in the vault gets no index', () => {
+  const source = vault({ 'projects/cart.md': '' });
+  const home = join(source, 'config');
+  mkdirSync(home);
+  expect(() => rebuild(source, home)).toThrow(/lies in the vault/);
+  expect(readdirSync(home)).toEqual([]);
 });

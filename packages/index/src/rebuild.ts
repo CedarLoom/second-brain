@@ -1,8 +1,8 @@
 // The full rebuild of the index from a vault, by docs/architecture/data-model.md. It reads the vault and writes only
 // index.sqlite (with its -wal and -shm files) in the config folder.
 import { createHash } from 'node:crypto';
-import { closeSync, existsSync, openSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { chmodSync, closeSync, existsSync, openSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { isAbsolute, join, relative, sep } from 'node:path';
 import { DatabaseSync, type SQLInputValue, type StatementSync } from 'node:sqlite';
 import { type Line, type Note, parse, parseLine } from '@second-brain/core';
 import { SCHEMA, SCHEMA_VERSION, TABLES } from './schema.ts';
@@ -16,8 +16,10 @@ type ItemRow = {
   occurred_on: string | null; recorded_at: string | null; fields: Fields; source: string | null; author: string | null;
 };
 
+// The kind of a note by its top folder. A project folder, projects/<name>/, holds its project note <name>.md; its
+// other notes, such as designs, are plain notes.
 const noteKinds = new Map([
-  ['projects', 'project'], ['people', 'person'], ['orgs', 'organization'], ['research', 'research'],
+  ['people', 'person'], ['orgs', 'organization'], ['research', 'research'],
   ['daily', 'daily'], ['poc', 'poc'], ['career', 'career'], ['views', 'view'],
 ]);
 const rootKinds = new Map([['goals.md', 'goals'], ['rules.md', 'rules']]);
@@ -35,6 +37,10 @@ const isoDate = /\d{4}-\d{2}-\d{2}/;
 const leadingDate = /^(\d{4}-\d{2}-\d{2})(?!\d)/;
 const wikilink = /\[\[([^[\]]+)\]\]/g;
 const dailyRow = /^(\d{4}-\d{2}-\d{2}),(\d+),(\d+)$/;
+// The fields a tick or cancel in the Tasks plugin's Dataview format adds to a line.
+const tickFields = /\[(?:completion|cancelled)::[^\]]*\]/g;
+// A code fence marker, by the rules of `parse` in packages/core.
+const fenceMarker = /^ {0,3}(`{3,}|~{3,})/;
 
 const sha = (algorithm: string, data: string | Buffer) => createHash(algorithm).update(data).digest('hex');
 const strings = (value: unknown) =>
@@ -58,8 +64,28 @@ function notePaths(vault: string, dir = ''): string[] {
 }
 
 function noteKind(path: string) {
-  const slash = path.indexOf('/');
-  return (slash === -1 ? rootKinds.get(path) : noteKinds.get(path.slice(0, slash))) ?? 'note';
+  const parts = path.slice(0, -'.md'.length).split('/');
+  if (parts[0] === 'projects' && (parts.length === 2 || (parts.length === 3 && parts[1] === parts[2]))) return 'project';
+  return (parts.length === 1 ? rootKinds.get(path) : noteKinds.get(parts[0])) ?? 'note';
+}
+
+// The lines outside code fences: a list line or link in a fence is an example, not a record. A fence never spans a
+// heading, as `parse` reads no heading inside one.
+function unfenced(lines: string[]) {
+  let fence: string | undefined;
+  return lines.map((line) => {
+    const text = line.replace(/\r?\n$/, '');
+    const marker = fenceMarker.exec(text)?.[1];
+    if (fence) {
+      if (marker?.startsWith(fence) && text.trim() === marker) fence = undefined;
+      return undefined;
+    }
+    if (marker && !(marker[0] === '`' && text.trimStart().slice(marker.length).includes('`'))) {
+      fence = marker;
+      return undefined;
+    }
+    return line;
+  });
 }
 
 // A list line under a record heading, or a meeting heading, before its id is known.
@@ -70,10 +96,13 @@ function listItem(path: string, kind: string, heading: string, line: number, rec
   const state = record.checkbox === undefined ? fields.status?.at(-1) ?? null : states.get(record.checkbox) ?? null;
   return {
     kind, note: path, heading, line, text: record.text.trim(), state,
-    occurred_on: leadingDate.exec(record.text)?.[1] ?? fields.completion?.[0] ?? null,
+    occurred_on: leadingDate.exec(record.text)?.[1] ?? fields.due?.[0] ?? fields.completion?.[0] ?? null,
     recorded_at: source?.match(isoDate)?.[0] ?? null,
     fields, source: source ?? null, author: record.author, block: record.id,
-    normalized: `${record.text}${source === undefined ? '' : ` (source: ${source})`}`.replace(/\s+/g, ' ').trim(),
+    // Without the fields of a tick, which in the Dataview format stand in the text, or after the source, where the
+    // parser then finds no source.
+    normalized: `${record.text}${source === undefined ? '' : ` (source: ${source})`}`.replace(tickFields, '')
+      .replace(/\s+/g, ' ').trim(),
   };
 }
 
@@ -87,7 +116,7 @@ function items(path: string, note: Note): Raw[] {
     const at = ++line;
     line += section.lines.length;
     if (section.level <= 2) meetings = section.level === 2 && section.title === 'Meetings';
-    const meeting = meetings && section.level === 3 ? meetingTitle.exec(section.title) : null;
+    const meeting = day !== null && meetings && section.level === 3 ? meetingTitle.exec(section.title) : null;
     if (meeting) {
       raws.push({
         kind: 'meeting', note: path, heading: 'Meetings', line: at, text: meeting[1], state: null, occurred_on: day,
@@ -98,8 +127,8 @@ function items(path: string, note: Note): Raw[] {
     }
     const kind = section.level === 2 ? itemKinds.get(section.title) : undefined;
     if (kind === undefined) continue;
-    section.lines.forEach((text, i) => {
-      const record = parseLine(text);
+    unfenced(section.lines).forEach((text, i) => {
+      const record = text === undefined ? undefined : parseLine(text);
       if (record !== undefined && record.indent === '') raws.push(listItem(path, kind, section.title, at + 1 + i, record));
     });
   }
@@ -181,7 +210,7 @@ function links(notes: NoteRow[], rows: ItemRow[]) {
     if (org !== null && note.kind === 'project') out.push([path, node(org), 'for_org']);
     for (const goal of strings(front.goals)) out.push([path, goal, 'advances']);
     for (const target of strings(front.merged_into)) out.push([path, node(target), 'merged_into']);
-    wikilinks(path, path, note.lines.join(''));
+    wikilinks(path, path, unfenced(note.lines).join(''));
   }
   for (const row of rows) {
     const { id, fields } = row;
@@ -238,13 +267,20 @@ function dailyCounts(home: string) {
 // Empties the index in `home`/index.sqlite and fills it from the vault in one transaction, so a reader sees the old or
 // the new index and never a part.
 export function rebuild(vault: string, home: string) {
+  // The native real paths, in the case stored on disk, so ~/Brain on a case-insensitive volume is still the vault ~/brain.
+  const up = relative(realpathSync.native(vault), realpathSync.native(home));
+  if (up.split(sep)[0] !== '..' && !isAbsolute(up)) {
+    throw new Error(`the config folder ${home} lies in the vault; the index is written outside the vault only`);
+  }
   const { notes, rows } = readVault(vault);
   const counts = dailyCounts(home);
   const file = join(home, 'index.sqlite');
   // The index holds the text of the user's notes: only its owner reads it. SQLite gives its -wal and -shm files the
   // mode of the database file.
   closeSync(openSync(file, 'a', 0o600));
-  const db = new DatabaseSync(file);
+  chmodSync(file, 0o600);
+  // A reader or another rebuild may hold the lock for a moment.
+  const db = new DatabaseSync(file, { timeout: 5000 });
   try {
     db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
     db.exec(SCHEMA);
