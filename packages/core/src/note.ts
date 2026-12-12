@@ -14,14 +14,23 @@ export type Note = { front?: FrontMatter; lines: string[]; sections: Section[] }
 const content = (line: string) => line.replace(/\r?\n$/, '');
 
 function frontMatter(lines: string[]): FrontMatter | undefined {
-  if (lines.length === 0 || content(lines[0]) !== '---') return undefined;
+  // A byte order mark stays on the opening line.
+  if (lines.length === 0 || content(lines[0]).replace(/^﻿/, '') !== '---') return undefined;
   const close = lines.findIndex((line, i) => i > 0 && content(line) === '---');
   if (close === -1) return { lines, error: 'the front matter opened on line 1 has no closing ---' };
   const block = lines.slice(0, close + 1);
-  const doc = parseDocument(block.slice(1, -1).join(''));
+  // logLevel error: a YAML warning goes nowhere instead of to stderr.
+  const doc = parseDocument(block.slice(1, -1).join(''), { logLevel: 'error' });
   if (doc.errors.length > 0) return { lines: block, error: doc.errors[0].message };
-  const data: unknown = doc.toJS() ?? {};
-  if (typeof data !== 'object' || Array.isArray(data)) return { lines: block, error: 'the front matter is not a mapping' };
+  let data: unknown;
+  try {
+    // An unresolved alias, such as `title: *Important*`, throws here and not in doc.errors.
+    data = doc.toJS() ?? {};
+  } catch (error) {
+    return { lines: block, error: (error as Error).message };
+  }
+  // A plain object only: a list, a scalar or a !!set is no mapping of keys.
+  if (Object.getPrototypeOf(data) !== Object.prototype) return { lines: block, error: 'the front matter is not a mapping' };
   return { lines: block, data: data as Record<string, unknown> };
 }
 
@@ -33,13 +42,15 @@ export function parse(text: string): Note {
   let fence: string | undefined;
   for (const line of lines.slice(front?.lines.length ?? 0)) {
     const text = content(line);
-    const marker = /^ {0,3}(`{3,}|~{3,})/.exec(text)?.[1];
+    // A backtick after a backtick marker makes it an inline code span, such as ```npm i```, and no fence.
+    const marker = /^ {0,3}(`{3,}(?!.*`)|~{3,})/.exec(text)?.[1];
     if (fence) {
       if (marker?.startsWith(fence) && text.trim() === marker) fence = undefined;
     } else if (marker) {
       fence = marker;
     } else {
-      const heading = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?[ \t]*$/.exec(text);
+      // The title leaves out a closing run of `#`, as in `## Log ##`.
+      const heading = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/.exec(text);
       if (heading) {
         note.sections.push({ level: heading[1].length, title: heading[2] ?? '', heading: line, lines: [] });
         continue;

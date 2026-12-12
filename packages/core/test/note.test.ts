@@ -90,7 +90,8 @@ test.each([
     '---\npeople: [Sam\n---\n## Log\n',
     {
       front: {
-        lines: ['---\n', 'people: [Sam\n', '---\n'],         error: 'Flow sequence in block collection must be sufficiently indented and end with a ] at line 2, column 1:\n\npeople: [Sam\n\n^\n',
+        lines: ['---\n', 'people: [Sam\n', '---\n'],
+        error: 'Flow sequence in block collection must be sufficiently indented and end with a ] at line 2, column 1:\n\npeople: [Sam\n\n^\n',
       },
       lines: [],
       sections: [{ level: 2, title: 'Log', heading: '## Log\n', lines: [] }],
@@ -114,6 +115,37 @@ test.each([
     'heading in a code block',
     '## Notes\n````sh\n# comment\n```\n````\n#tag\n',
     { lines: [], sections: [{ level: 2, title: 'Notes', heading: '## Notes\n', lines: ['````sh\n', '# comment\n', '```\n', '````\n', '#tag\n'] }] },
+  ],
+  [
+    'unresolved alias',
+    '---\ntitle: *Important*\n---\n',
+    {
+      front: {
+        lines: ['---\n', 'title: *Important*\n', '---\n'],
+        error: 'Unresolved alias (the anchor must be set before the alias): Important*',
+      },
+      lines: [],
+      sections: [],
+    },
+  ],
+  [
+    'front matter a set',
+    '---\n!!set\n? a\n---\n',
+    { front: { lines: ['---\n', '!!set\n', '? a\n', '---\n'], error: 'the front matter is not a mapping' }, lines: [], sections: [] },
+  ],
+  [
+    'byte order mark',
+    '﻿---\n# a comment: 1\n---\n## Log ##\n',
+    {
+      front: { lines: ['﻿---\n', '# a comment: 1\n', '---\n'], data: {} },
+      lines: [],
+      sections: [{ level: 2, title: 'Log', heading: '## Log ##\n', lines: [] }],
+    },
+  ],
+  [
+    'inline code span at line start',
+    '```npm i``` ran fine\n## Log\n',
+    { lines: ['```npm i``` ran fine\n'], sections: [{ level: 2, title: 'Log', heading: '## Log\n', lines: [] }] },
   ],
   ['empty', '', { lines: [], sections: [] }],
 ])('round trip edge cases: %s', (_, text, note) => {
