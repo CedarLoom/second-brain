@@ -80,31 +80,33 @@ test('a user line gets a provisional id that a tick keeps, and its twin another'
   const note = (lines: string[]) => `# Demo\n\n## Tasks\n\n${lines.join('\n')}\n`;
   const source = vault({
     'projects/demo.md': note([
-      '- [ ] Call the bank', '- [ ] Call the bank', '- [ ] Send the plan (source: chat 2026-12-01)',
+      '- [ ] Call the bank', '- [ ] Call the bank', '- [ ] Send the plan (source: chat 2026-12-01) \u{1F4C5} 2026-12-20',
     ]),
   });
   const ids = () => {
     const db = build(source);
     return [
-      rows(db, 'SELECT id, line, source, recorded_at, author FROM items'),
+      rows(db, 'SELECT id, line, due, source, recorded_at, author FROM items'),
       rows(db, "SELECT src, dst FROM links WHERE rel = 'derived_from'"),
     ];
   };
   const plan = 'h:6773765b2257e7704144958a581dbc87e83d2c56';
   const expected = [
     [
-      { id: 'h:3d46dab9e33a16c4c678dbe86a83fefaf55a61b9', line: 5, source: null, recorded_at: null, author: 'user' },
-      { id: 'h:123281564fa73b35850f950631b0ffb0dfe6fe30', line: 6, source: null, recorded_at: null, author: 'user' },
-      { id: plan, line: 7, source: 'chat 2026-12-01', recorded_at: '2026-12-01', author: 'agent' },
+      { id: 'h:3d46dab9e33a16c4c678dbe86a83fefaf55a61b9', line: 5, due: null, source: null, recorded_at: null, author: 'user' },
+      { id: 'h:123281564fa73b35850f950631b0ffb0dfe6fe30', line: 6, due: null, source: null, recorded_at: null, author: 'user' },
+      {
+        id: plan, line: 7, due: '2026-12-20', source: 'chat 2026-12-01', recorded_at: '2026-12-01', author: 'agent',
+      },
     ],
     [{ src: plan, dst: 'chat 2026-12-01' }],
   ];
   expect(ids()).toEqual(expected);
   // Ticks in Obsidian with the Tasks plugin: in its emoji format, then in its Dataview format, which writes the done
-  // date after the source.
+  // date after the source and after an emoji due date.
   writeFileSync(join(source, 'projects/demo.md'), note([
     '- [x] Call the bank \u{2705} 2026-12-12', '- [x] Call the bank [completion:: 2026-12-12]',
-    '- [x] Send the plan (source: chat 2026-12-01) [completion:: 2026-12-12]',
+    '- [x] Send the plan (source: chat 2026-12-01) \u{1F4C5} 2026-12-20 [completion:: 2026-12-12]',
   ]));
   expect(ids()).toEqual(expected);
 });

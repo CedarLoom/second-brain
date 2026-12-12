@@ -41,8 +41,8 @@ const wikilink = /\[\[([^[\]]+)\]\]/g;
 const dailyRow = /^(\d{4}-\d{2}-\d{2}),(\d+),(\d+)$/;
 // The fields a tick or cancel in the Tasks plugin's Dataview format adds to a line.
 const tickFields = /\[(?:completion|cancelled)::[^\]]*\]/g;
-// Those fields at the end of a line's text, where a tick writes them after the source.
-const trailingTicks = /(?:[ \t]+\[(?:completion|cancelled)::[^\]]*\])+$/;
+// One of those fields with its leading blanks.
+const tickField = /^[ \t]+\[(?:completion|cancelled)::[^\]]*\]$/;
 // A code fence marker, by the rules of `parse` in packages/core.
 const fenceMarker = /^ {0,3}(`{3,}|~{3,})/;
 
@@ -95,13 +95,29 @@ function unfenced(lines: string[]) {
 // A list line under a record heading, or a meeting heading, before its id is known.
 type Raw = Omit<ItemRow, 'id'> & { block?: string; normalized: string };
 
-// A tick in the Tasks plugin's Dataview format writes its field after the source, where parseLine finds no source: the
-// record as read with the tick fields before the source, so the tick keeps the line's source and author.
+// Where the run of tick fields that ends `text` starts, or text.length without one. A loop, as one regex over the run
+// backtracks without bound on a long line.
+function ticksStart(text: string) {
+  let start = text.length;
+  while (text[start - 1] === ']') {
+    const open = text.lastIndexOf('[', start - 1);
+    let blank = open;
+    while (blank > 0 && (text[blank - 1] === ' ' || text[blank - 1] === '\t')) blank--;
+    if (open === -1 || !tickField.test(text.slice(blank, start))) break;
+    start = blank;
+  }
+  return start;
+}
+
+// A tick in the Tasks plugin's Dataview format writes its field after the source, and after any emoji fields there,
+// where parseLine finds no source: the record as read with the tick fields before the source, so the tick keeps the
+// line's source, author and fields.
 function withSource(record: Line): Line {
-  const ticks = record.source === undefined ? trailingTicks.exec(record.text) : null;
-  const inner = ticks ? parseLine(`- [ ] ${record.text.slice(0, ticks.index)}`) : undefined;
-  if (!ticks || inner?.source === undefined) return record;
-  const moved = parseLine(`- [ ] ${inner.text}${ticks[0]} (source: ${inner.source})${record.stamps ?? ''}`);
+  const at = record.source === undefined ? ticksStart(record.text) : record.text.length;
+  const inner = at < record.text.length ? parseLine(`- [ ] ${record.text.slice(0, at)}`) : undefined;
+  if (inner?.source === undefined) return record;
+  const moved = parseLine(`- [ ] ${inner.text}${record.text.slice(at)} (source: ${inner.source})` +
+    `${inner.stamps ?? ''}${record.stamps ?? ''}`);
   if (moved?.source === undefined) return record;
   return { ...record, text: moved.text, source: moved.source, fields: moved.fields, author: moved.author };
 }
