@@ -1,7 +1,9 @@
 // The full rebuild of the index from a vault, by docs/architecture/data-model.md. It reads the vault and writes only
 // index.sqlite (with its -wal and -shm files) in the config folder.
 import { createHash } from 'node:crypto';
-import { chmodSync, closeSync, existsSync, openSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import {
+  chmodSync, closeSync, existsSync, lstatSync, openSync, readdirSync, readFileSync, realpathSync, statSync,
+} from 'node:fs';
 import { isAbsolute, join, relative, sep } from 'node:path';
 import { DatabaseSync, type SQLInputValue, type StatementSync } from 'node:sqlite';
 import { type Line, type Note, parse, parseLine } from '@second-brain/core';
@@ -39,6 +41,8 @@ const wikilink = /\[\[([^[\]]+)\]\]/g;
 const dailyRow = /^(\d{4}-\d{2}-\d{2}),(\d+),(\d+)$/;
 // The fields a tick or cancel in the Tasks plugin's Dataview format adds to a line.
 const tickFields = /\[(?:completion|cancelled)::[^\]]*\]/g;
+// Those fields at the end of a line's text, where a tick writes them after the source.
+const trailingTicks = /(?:[ \t]+\[(?:completion|cancelled)::[^\]]*\])+$/;
 // A code fence marker, by the rules of `parse` in packages/core.
 const fenceMarker = /^ {0,3}(`{3,}|~{3,})/;
 
@@ -74,8 +78,7 @@ function noteKind(path: string) {
 function unfenced(lines: string[]) {
   let fence: string | undefined;
   return lines.map((line) => {
-    // Line 1 of a note without front matter may start with a byte order mark.
-    const text = line.replace(/\r?\n$/, '').replace(/^﻿/, '');
+    const text = line.replace(/\r?\n$/, '');
     const marker = fenceMarker.exec(text)?.[1];
     if (fence) {
       if (marker?.startsWith(fence) && text.trim() === marker) fence = undefined;
@@ -92,6 +95,17 @@ function unfenced(lines: string[]) {
 // A list line under a record heading, or a meeting heading, before its id is known.
 type Raw = Omit<ItemRow, 'id'> & { block?: string; normalized: string };
 
+// A tick in the Tasks plugin's Dataview format writes its field after the source, where parseLine finds no source: the
+// record as read with the tick fields before the source, so the tick keeps the line's source and author.
+function withSource(record: Line): Line {
+  const ticks = record.source === undefined ? trailingTicks.exec(record.text) : null;
+  const inner = ticks ? parseLine(`- [ ] ${record.text.slice(0, ticks.index)}`) : undefined;
+  if (!ticks || inner?.source === undefined) return record;
+  const moved = parseLine(`- [ ] ${inner.text}${ticks[0]} (source: ${inner.source})${record.stamps ?? ''}`);
+  if (moved?.source === undefined) return record;
+  return { ...record, text: moved.text, source: moved.source, fields: moved.fields, author: moved.author };
+}
+
 function listItem(path: string, kind: string, heading: string, line: number, record: Line): Raw {
   const { fields, source } = record;
   const state = record.checkbox === undefined ? fields.status?.at(-1) ?? null : states.get(record.checkbox) ?? null;
@@ -100,8 +114,7 @@ function listItem(path: string, kind: string, heading: string, line: number, rec
     occurred_on: leadingDate.exec(record.text)?.[1] ?? fields.due?.[0] ?? fields.completion?.[0] ?? null,
     recorded_at: source?.match(isoDate)?.[0] ?? null,
     fields, source: source ?? null, author: record.author, block: record.id,
-    // Without the fields of a tick, which in the Dataview format stand in the text, or after the source, where the
-    // parser then finds no source.
+    // Without the fields of a tick, which in the Dataview format stand in the text.
     normalized: `${record.text}${source === undefined ? '' : ` (source: ${source})`}`.replace(tickFields, '')
       .replace(/\s+/g, ' ').trim(),
   };
@@ -130,7 +143,9 @@ function items(path: string, note: Note): Raw[] {
     if (kind === undefined) continue;
     unfenced(section.lines).forEach((text, i) => {
       const record = text === undefined ? undefined : parseLine(text);
-      if (record !== undefined && record.indent === '') raws.push(listItem(path, kind, section.title, at + 1 + i, record));
+      if (record !== undefined && record.indent === '') {
+        raws.push(listItem(path, kind, section.title, at + 1 + i, withSource(record)));
+      }
     });
   }
   return raws;
@@ -148,7 +163,8 @@ function readVault(vault: string) {
   for (const path of notePaths(vault)) {
     const file = join(vault, path);
     const bytes = readFileSync(file);
-    const source = bytes.toString('utf8');
+    // A byte order mark counts only at the start of the file, so a later line that starts with one opens no fence.
+    const source = bytes.toString('utf8').replace(/^\uFEFF/, '');
     const parsed = parse(source);
     const front = parsed.front && 'data' in parsed.front ? parsed.front.data : {};
     const lines = source.match(/[^\n]*\n|[^\n]+$/g) ?? [];
@@ -276,6 +292,12 @@ export function rebuild(vault: string, home: string) {
   const { notes, rows } = readVault(vault);
   const counts = dailyCounts(home);
   const file = join(home, 'index.sqlite');
+  // A symbolic link there could point into the vault, and SQLite and chmod follow it.
+  for (const path of [file, `${file}-wal`, `${file}-shm`]) {
+    if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) {
+      throw new Error(`${path} is a symbolic link; the index is written to regular files outside the vault only`);
+    }
+  }
   // The index holds the text of the user's notes: only its owner reads it. SQLite gives its -wal and -shm files the
   // mode of the database file.
   closeSync(openSync(file, 'a', 0o600));

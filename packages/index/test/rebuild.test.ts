@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -79,22 +79,34 @@ test('two rebuilds give identical row dumps', () => {
 test('a user line gets a provisional id that a tick keeps, and its twin another', () => {
   const note = (lines: string[]) => `# Demo\n\n## Tasks\n\n${lines.join('\n')}\n`;
   const source = vault({
-    'projects/demo.md': note(['- [ ] Call the bank', '- [ ] Call the bank', '- [ ] Send the plan (source: chat)']),
+    'projects/demo.md': note([
+      '- [ ] Call the bank', '- [ ] Call the bank', '- [ ] Send the plan (source: chat 2026-12-01)',
+    ]),
   });
-  const ids = () => rows(build(source), 'SELECT id, line, author FROM items');
-  const expected = (author: string) => [
-    { id: 'h:3d46dab9e33a16c4c678dbe86a83fefaf55a61b9', line: 5, author: 'user' },
-    { id: 'h:123281564fa73b35850f950631b0ffb0dfe6fe30', line: 6, author: 'user' },
-    { id: 'h:c43f45b820106aff6a522a37bf67ca7b5d4d76e8', line: 7, author },
+  const ids = () => {
+    const db = build(source);
+    return [
+      rows(db, 'SELECT id, line, source, recorded_at, author FROM items'),
+      rows(db, "SELECT src, dst FROM links WHERE rel = 'derived_from'"),
+    ];
+  };
+  const plan = 'h:6773765b2257e7704144958a581dbc87e83d2c56';
+  const expected = [
+    [
+      { id: 'h:3d46dab9e33a16c4c678dbe86a83fefaf55a61b9', line: 5, source: null, recorded_at: null, author: 'user' },
+      { id: 'h:123281564fa73b35850f950631b0ffb0dfe6fe30', line: 6, source: null, recorded_at: null, author: 'user' },
+      { id: plan, line: 7, source: 'chat 2026-12-01', recorded_at: '2026-12-01', author: 'agent' },
+    ],
+    [{ src: plan, dst: 'chat 2026-12-01' }],
   ];
-  expect(ids()).toEqual(expected('agent'));
+  expect(ids()).toEqual(expected);
   // Ticks in Obsidian with the Tasks plugin: in its emoji format, then in its Dataview format, which writes the done
-  // date after the source, where the parser no longer finds the source.
+  // date after the source.
   writeFileSync(join(source, 'projects/demo.md'), note([
     '- [x] Call the bank \u{2705} 2026-12-12', '- [x] Call the bank [completion:: 2026-12-12]',
-    '- [x] Send the plan (source: chat) [completion:: 2026-12-12]',
+    '- [x] Send the plan (source: chat 2026-12-01) [completion:: 2026-12-12]',
   ]));
-  expect(ids()).toEqual(expected('user'));
+  expect(ids()).toEqual(expected);
 });
 
 test('a block id copied to a second line keeps the first line; the copy gets a provisional id', () => {
@@ -143,10 +155,14 @@ test('list lines and links in a code fence are no records and no links', () => {
   const source = vault({
     'projects/demo.md': '## Tasks\n\n```\n- [ ] An example task\n[[Sam Lee]]\n```\n- [ ] A real task\n',
     // A byte order mark before a fence on line 1.
-    'projects/bom.md': '﻿```\n[[Sam Lee]]\n```\n',
+    'projects/bom.md': '\uFEFF```\n[[Sam Lee]]\n```\n',
+    // A byte order mark on a later line opens no fence.
+    'projects/late.md': '## Tasks\n\n\uFEFF```\n- [ ] A task after a mark\n',
   });
   const db = build(source);
-  expect(rows(db, 'SELECT text, line FROM items')).toEqual([{ text: 'A real task', line: 7 }]);
+  expect(rows(db, 'SELECT text, line FROM items')).toEqual([
+    { text: 'A real task', line: 7 }, { text: 'A task after a mark', line: 4 },
+  ]);
   expect(rows(db, "SELECT * FROM links WHERE rel = 'links_to'")).toEqual([]);
 });
 
@@ -165,4 +181,16 @@ test('a config folder in the vault gets no index', () => {
   mkdirSync(home);
   expect(() => rebuild(source, home)).toThrow(/lies in the vault/);
   expect(readdirSync(home)).toEqual([]);
+});
+
+test.each(['index.sqlite', 'index.sqlite-wal', 'index.sqlite-shm'])('a symbolic link at %s gets no index', (name) => {
+  const note = '# Cart\n';
+  const source = vault({ 'projects/cart.md': note });
+  const home = folder();
+  symlinkSync(join(source, 'projects/cart.md'), join(home, name));
+  const mode = statSync(join(source, 'projects/cart.md')).mode;
+  expect(() => rebuild(source, home)).toThrow(/is a symbolic link/);
+  expect(readdirSync(home)).toEqual([name]);
+  expect(statSync(join(source, 'projects/cart.md')).mode).toBe(mode);
+  expect(readFileSync(join(source, 'projects/cart.md'), 'utf8')).toBe(note);
 });
