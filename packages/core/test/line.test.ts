@@ -115,7 +115,7 @@ test('line round trip of irregular lines', () => {
     '- ',
     '- text ^not an id',
     '- [ ] Send draft (source: chat) ^t8f2k1 \t\n',
-    '﻿- [ ] Pay rent (source: chat) ^t1\n',
+    '\u{FEFF}- [ ] Pay rent (source: chat) ^t1\n',
   ];
   expect(lines.map((line) => serializeLine(parseLine(line)!))).toEqual(lines);
   expect(parseLine(lines[0])).toEqual({
@@ -125,7 +125,7 @@ test('line round trip of irregular lines', () => {
   expect(parseLine(lines[1])).toMatchObject({ text: 'Read the (source: book) chapter', source: 'chat' });
   expect(parseLine(lines[2])).toMatchObject({ text: '[ ]no blank after the box [due:: 2026-12-01', fields: {} });
   expect(parseLine(lines[5])).toMatchObject({ text: 'Send draft', source: 'chat', id: 't8f2k1', end: ' \t\n' });
-  expect(parseLine(lines[6])).toMatchObject({ indent: '﻿', text: 'Pay rent', source: 'chat', id: 't1' });
+  expect(parseLine(lines[6])).toMatchObject({ indent: '\u{FEFF}', text: 'Pay rent', source: 'chat', id: 't1' });
 });
 
 // ADR-002: a tick in Obsidian writes the done date between the source and the block id.
@@ -137,6 +137,15 @@ test('line ticked in Obsidian', () => {
     author: 'agent',
   });
   expect(serializeLine(parseLine(line)!)).toBe(line);
+  // An edit in the Tasks modal writes priority, recurrence and other dates there too.
+  const edited =
+    '- [x] Send report (source: chat) \u{23EB} \u{1F501} every week \u{23F3} 2026-12-15 \u{2705} 2026-12-12 ^t1a2b3';
+  expect(parseLine(edited)).toEqual({
+    indent: '', marker: '-', checkbox: 'x', text: 'Send report', source: 'chat',
+    stamps: ' \u{23EB} \u{1F501} every week \u{23F3} 2026-12-15 \u{2705} 2026-12-12', id: 't1a2b3', end: '',
+    fields: { scheduled: ['2026-12-15'], completion: ['2026-12-12'] }, author: 'agent',
+  });
+  expect(serializeLine(parseLine(edited)!)).toBe(edited);
 });
 
 test('legacy due marker', () => {

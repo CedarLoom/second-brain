@@ -1,4 +1,4 @@
-// A list line split into its parts: indent, marker, checkbox, text, source, Tasks plugin dates and block id.
+// A list line split into its parts: indent, marker, checkbox, text, source, Tasks plugin fields and block id.
 // serializeLine joins the parts with the blanks the parser removed, so serializeLine(parseLine(line)) returns the line
 // byte for byte. `fields` and `author` are read from the parts; serializeLine does not write them.
 export type Line = {
@@ -12,8 +12,8 @@ export type Line = {
   text: string;
   // The value of the `(source: ...)` suffix.
   source?: string;
-  // The Tasks plugin dates at the end of the line before the block id, each with its leading blank. A tick in
-  // Obsidian writes the done date there, after the source (ADR-002).
+  // The Tasks plugin fields at the end of the line before the block id, each with its leading blank. A tick in
+  // Obsidian writes the done date there, after the source (ADR-002), and an edit there writes the others.
   stamps?: string;
   // The block id of the ` ^id` suffix, without the caret.
   id?: string;
@@ -27,20 +27,44 @@ export type Line = {
 };
 
 // A marker and one blank; a checkbox counts only with a blank after it.
-const head = /^(﻿?[ \t]*)([-*+]|\d{1,9}[.)]) (?:\[(.)\] )?/u;
+const head = /^(\u{FEFF}?[ \t]*)([-*+]|\d{1,9}[.)]) (?:\[(.)\] )?/u;
 // `- - -` and `* * *` are thematic breaks, not list items.
-const rule = /^﻿? {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
+const rule = /^\u{FEFF}? {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/u;
 const blockId = / \^([A-Za-z0-9-]+)$/;
 const sourceOpen = ' (source: ';
 const fieldKey = /\[([\w-]+)::/y;
-// The date fields of the Tasks plugin's emoji format, by its DefaultTaskSerializer of 8.7.0: a symbol, an optional
-// variation selector, optional spaces and the date.
+
+// The fields of the Tasks plugin's emoji format, by its DefaultTaskSerializer of 8.7.0: a symbol, an optional
+// variation selector, optional spaces and the value. The plugin writes them after the description, so after a source.
+// Its dates count as fields under these keys.
 const tasksKey: Record<string, string> = {
-  '\u{1F4C5}': 'due', '\u{1F4C6}': 'due', '\u{1F5D3}': 'due', '\u{2795}': 'created', '\u{2705}': 'completion',
-  '\u{274C}': 'cancelled',
+  '\u{1F4C5}': 'due', '\u{1F4C6}': 'due', '\u{1F5D3}': 'due', '\u{2795}': 'created', '\u{1F6EB}': 'start',
+  '\u{23F3}': 'scheduled', '\u{231B}': 'scheduled', '\u{2705}': 'completion', '\u{274C}': 'cancelled',
 };
-const tasksDate = /([\u{1F4C5}\u{1F4C6}\u{1F5D3}\u{2795}\u{2705}\u{274C}])\u{FE0F}? *(\d{4}-\d{2}-\d{2})/gu;
-const stampRun = new RegExp(`(?: ${tasksDate.source})+$`, 'u');
+const dateSymbols = String.raw`\u{1F4C5}\u{1F4C6}\u{1F5D3}\u{2795}\u{1F6EB}\u{23F3}\u{231B}\u{2705}\u{274C}`;
+const tasksDate = new RegExp(String.raw`([${dateSymbols}])\u{FE0F}? *(\d{4}-\d{2}-\d{2})`, 'gu');
+// Priority, highest to lowest; recurrence, such as `every week`; on completion, such as `delete`; the ids the task
+// depends on; the task's own id.
+const prioritySymbols = String.raw`\u{1F53A}\u{23EB}\u{1F53C}\u{1F53D}\u{23EC}`;
+const tasksOther = [
+  String.raw`[${prioritySymbols}]\u{FE0F}?`,
+  String.raw`\u{1F501}\u{FE0F}? *[a-zA-Z0-9, !]+`,
+  String.raw`\u{1F3C1}\u{FE0F}? *[a-zA-Z]+`,
+  String.raw`\u{26D4}\u{FE0F}? *[a-zA-Z0-9_-]+(?: *, *[a-zA-Z0-9_-]+)*`,
+  String.raw`\u{1F194}\u{FE0F}? *[a-zA-Z0-9_-]+`,
+];
+// One field with its leading blank. No value holds a symbol, so a field starts at a blank before a symbol.
+const tasksField = new RegExp(`^ (?:${[tasksDate.source, ...tasksOther].join('|')})$`, 'u');
+const fieldStart = new RegExp(String.raw` (?=[${dateSymbols}${prioritySymbols}\u{1F501}\u{1F3C1}\u{26D4}\u{1F194}])`, 'gu');
+
+// The run of Tasks fields that ends `rest`, read back one field at a time: one regex over the whole run backtracks
+// without bound on a long line.
+function stampsOf(rest: string) {
+  const starts = Array.from(rest.matchAll(fieldStart), (match) => match.index);
+  let end = rest.length;
+  while (starts.length > 0 && tasksField.test(rest.slice(starts.at(-1), end))) end = starts.pop()!;
+  return rest.slice(end);
+}
 
 function fieldsOf(text: string, stamps: string) {
   // No prototype: a field named `__proto__` is a key like any other.
@@ -89,12 +113,15 @@ export function parseLine(line: string): Line | undefined {
   const match = head.exec(rest);
   if (!match || rule.test(rest)) return undefined;
   rest = rest.slice(match[0].length);
-  const blanks = /[ \t]*$/.exec(rest)![0];
-  rest = rest.slice(0, rest.length - blanks.length);
+  // A loop, as `/[ \t]*$/` takes quadratic time on a long run of blanks inside the line.
+  let cut = rest.length;
+  while (cut > 0 && (rest[cut - 1] === ' ' || rest[cut - 1] === '\t')) cut--;
+  const blanks = rest.slice(cut);
+  rest = rest.slice(0, cut);
   const id = blockId.exec(rest);
   if (id) rest = rest.slice(0, id.index);
-  const stamps = stampRun.exec(rest)?.[0];
-  if (stamps) rest = rest.slice(0, rest.length - stamps.length);
+  const stamps = stampsOf(rest);
+  rest = rest.slice(0, rest.length - stamps.length);
   // A source is the parenthesis that closes the rest, so `(source: a (b))` holds `a (b)` and a line that ends with
   // `(see notes)` has none.
   const open = rest.endsWith(')') ? opening(rest) - 1 : -1;
@@ -109,7 +136,7 @@ export function parseLine(line: string): Line | undefined {
     ...(stamps && { stamps }),
     ...(id && { id: id[1] }),
     end: blanks + eol,
-    fields: fieldsOf(text, stamps ?? ''),
+    fields: fieldsOf(text, stamps),
     author: source === undefined ? 'user' : 'agent',
   };
 }
