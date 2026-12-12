@@ -12,10 +12,11 @@ export type Section = { level: number; title: string; heading: string; lines: st
 export type Note = { front?: FrontMatter; lines: string[]; sections: Section[] };
 
 const content = (line: string) => line.replace(/\r?\n$/, '');
+// Line 1 without its byte order mark, which the line itself keeps.
+const first = (line: string) => content(line).replace(/^\uFEFF/, '');
 
 function frontMatter(lines: string[]): FrontMatter | undefined {
-  // A byte order mark stays on the opening line.
-  if (lines.length === 0 || content(lines[0]).replace(/^﻿/, '') !== '---') return undefined;
+  if (lines.length === 0 || first(lines[0]) !== '---') return undefined;
   const close = lines.findIndex((line, i) => i > 0 && content(line) === '---');
   if (close === -1) return { lines, error: 'the front matter opened on line 1 has no closing ---' };
   const block = lines.slice(0, close + 1);
@@ -25,12 +26,15 @@ function frontMatter(lines: string[]): FrontMatter | undefined {
   let data: unknown;
   try {
     // An unresolved alias, such as `title: *Important*`, throws here and not in doc.errors.
-    data = doc.toJS() ?? {};
+    // An empty or comment-only block is an empty mapping; an explicit null, such as `null` or `~`, is none.
+    data = doc.contents === null ? {} : doc.toJS();
   } catch (error) {
     return { lines: block, error: (error as Error).message };
   }
   // A plain object only: a list, a scalar or a !!set is no mapping of keys.
-  if (Object.getPrototypeOf(data) !== Object.prototype) return { lines: block, error: 'the front matter is not a mapping' };
+  if (data === null || Object.getPrototypeOf(data) !== Object.prototype) {
+    return { lines: block, error: 'the front matter is not a mapping' };
+  }
   return { lines: block, data: data as Record<string, unknown> };
 }
 
@@ -49,8 +53,9 @@ export function parse(text: string): Note {
   const note: Note = { front, lines: [], sections: [] };
   // The opening marker of the code block the line is in: a `#` line in it is code, not a heading.
   let fence: string | undefined;
-  for (const line of lines.slice(front?.lines.length ?? 0)) {
-    const text = content(line);
+  for (let i = front?.lines.length ?? 0; i < lines.length; i++) {
+    const line = lines[i];
+    const text = i === 0 ? first(line) : content(line);
     const marker = /^ {0,3}(`{3,}|~{3,})/.exec(text)?.[1];
     if (fence) {
       if (marker?.startsWith(fence) && text.trim() === marker) fence = undefined;

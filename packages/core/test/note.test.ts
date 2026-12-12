@@ -143,6 +143,16 @@ test.each([
     },
   ],
   [
+    'front matter null',
+    '---\nnull\n---\n',
+    { front: { lines: ['---\n', 'null\n', '---\n'], error: 'the front matter is not a mapping' }, lines: [], sections: [] },
+  ],
+  [
+    'byte order mark before a heading',
+    '﻿# Title\n- a\n',
+    { lines: [], sections: [{ level: 1, title: 'Title', heading: '﻿# Title\n', lines: ['- a\n'] }] },
+  ],
+  [
     'inline code span at line start',
     '```npm i``` ran fine\n## Log\n',
     { lines: ['```npm i``` ran fine\n'], sections: [{ level: 2, title: 'Log', heading: '## Log\n', lines: [] }] },
